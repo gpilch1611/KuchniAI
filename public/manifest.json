@@ -1,0 +1,34 @@
+{
+  "name": "KuchniAI — Przepisy z AI",
+  "short_name": "KuchniAI",
+  "description": "Kulinarne przepisy generowane przez AI, planer posiłków i społeczność kulinarna.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f0f0f",
+  "theme_color": "#f59e0b",
+  "lang": "pl",
+  "categories": ["food", "lifestyle"],
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230f0f0f'/><text y='72' x='50' text-anchor='middle' font-size='62'>🍳</text></svg>",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Generuj przepis AI",
+      "short_name": "Generuj",
+      "url": "/?action=generate",
+      "icons": [{"src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>✨</text></svg>", "sizes": "any"}]
+    },
+    {
+      "name": "Odkryj przepisy",
+      "short_name": "Odkryj",
+      "url": "/?view=dis",
+      "icons": [{"src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>🌍</text></svg>", "sizes": "any"}]
+    }
+  ]
+}

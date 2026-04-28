@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="KuchniAI — przepisy kulinarne generowane przez AI, planer posiłków i społeczność kulinarna." />
+    <meta name="theme-color" content="#f59e0b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="KuchniAI" />
+    <meta name="msapplication-TileColor" content="#f59e0b" />
+
+    <!-- Open Graph -->
+    <meta property="og:title" content="KuchniAI — Przepisy z AI" />
+    <meta property="og:description" content="Generuj przepisy przez AI, planuj posiłki i dołącz do kulinarnej społeczności." />
+    <meta property="og:type" content="website" />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="shortcut icon" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.json" />
+    <title>KuchniAI</title>
+
+    <style>
+      /* Prevent FOUC on startup */
+      body { margin: 0; background: #0f0f0f; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/main.jsx"></script>
+    <script>
+      // PWA service worker registration (skip on localhost/dev)
+      const isLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname);
+      if ('serviceWorker' in navigator && !isLocalhost) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+    </script>
+  </body>
+</html>
