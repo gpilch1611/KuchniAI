@@ -7,10 +7,10 @@ import { Btn, Ip } from './ui.jsx';
  * @param {Object} props
  * @param {{C:Object,t:Object,FT:string,FB:string,lang:string,isMobile:boolean,dark:boolean,ss2:Object}} props.ui Theme/text/ui tokens.
  * @param {{sess:Object|null,view:string,isPublicView:boolean,isFavoritesView:boolean,tl:Object,showAds:boolean}} props.ctx View/session flags.
- * @param {{pub:Array,priv:Array,favs:Array,selectedRecipe?:Object,selectedId?:string,selectedType?:string,displayedRecipes:Array,baseRecipes:Array}} props.data Recipe collections and current selection.
+ * @param {{pub:Array,priv:Array,favs:Array,aiHist?:Array,selectedRecipe?:Object,selectedId?:string,selectedType?:string,displayedRecipes:Array,baseRecipes:Array}} props.data Recipe collections and current selection.
  * @param {{srch:string,setSrch:Function,srchFocused:boolean,setSrchFocused:Function,searchSuggestions:Array,filtersActive:boolean,resetDiscoverFilters:Function,sort:string,setSort:Function,fM:string,setFM:Function,fF:string,setFF:Function,discoverTab:string,setDiscoverTab:Function}} props.filters Discover/search state.
  * @param {{openSelection:Function,resetSelection:Function}} props.selection Selection handlers.
- * @param {{setShowAuth:Function,setShowSub:Function,setShowAdd:Function,setShowReport:Function,setCookRecipe:Function,setViewingUser:Function}} props.modals Modal openers.
+ * @param {{setShowAuth:Function,setShowSub:Function,setShowAdd:Function,setShowReport:Function,setCookRecipe:Function,setViewingUser:Function,setShowHist:Function}} props.modals Modal openers.
  * @param {{updPub:Function,tglFav:Function,inShop:Function,toggleShop:Function,updPr:Function,delPr:Function,doShr:Function,doUns:Function,adminDeleteRecipe:Function,setPub:Function,getRecipeTitleForLang:Function}} props.actions Data actions.
  * @param {{dragOverId?:string,clearDragOverRecipe:Function,onDragStartRecipe:Function,onDragOverRecipe:Function,onDropRecipe:Function}} props.dnd Drag-and-drop handlers.
  * @param {{HomeFeed:Function,RCard:Function,RRow:Function,PubD:Function,PrivD:Function,RecipeBattlesView:Function,FABBtn:Function}} props.components Injected subcomponents.
@@ -32,6 +32,7 @@ export default function MainRecipePanel({
     pub=[],
     priv=[],
     favs=[],
+    aiHist=[],
     selectedRecipe,
     selectedId,
     selectedType,
@@ -45,7 +46,7 @@ export default function MainRecipePanel({
     discoverTab,setDiscoverTab,
   }=filters;
   const {openSelection,resetSelection}=selection;
-  const {setShowAuth,setShowSub,setShowAdd,setShowReport,setCookRecipe,setViewingUser}=modals;
+  const {setShowAuth,setShowSub,setShowAdd,setShowReport,setCookRecipe,setViewingUser,setShowHist}=modals;
   const {
     updPub,tglFav,inShop,toggleShop,updPr,delPr,doShr,doUns,
     adminDeleteRecipe,setPub,getRecipeTitleForLang,
@@ -85,12 +86,12 @@ export default function MainRecipePanel({
           <select value={fM} onChange={e=>setFM(e.target.value)} style={ss2}><option value="all">{t.fAll}</option>{['chicken','beef','pork','fish','shrimp','eggs','tofu','other'].map(m=><option key={m} value={m}>{t[m]}</option>)}</select>
           <select value={fF} onChange={e=>setFF(e.target.value)} style={ss2}><option value="all">{t.fAll}</option>{['spicy','sweet','savory','mixed'].map(f=><option key={f} value={f}>{t[f]}</option>)}</select>
           <span style={{color:C.mu,fontSize:TYPO.xs,marginLeft:'auto',whiteSpace:'nowrap'}}>{displayedRecipes.length}/{baseRecipes.length} {t.rCnt}</span>
-          {sess&&tl.ads&&<button onClick={()=>setShowSub(true)} style={{background:`${C.am}18`,color:C.am,border:`1px solid ${C.am}33`,borderRadius:5,padding:'3px 8px',fontSize:11,cursor:'pointer',fontFamily:FB,fontWeight:700,flexShrink:0,lineHeight:1.25}}>↑ Pro</button>}
+          {sess&&tl.ads&&<Btn C={C} o={()=>setShowSub(true)} bg={`${C.am}18`} fg={C.am} ch="↑ Pro" s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.am}33`,borderRadius:5,padding:'3px 8px',fontSize:11,flexShrink:0,lineHeight:1.25}} />}
         </div>);
         const discoverTabsEl=isPublicView&&sess?(
           <div style={{display:'flex',gap:6,padding:isMobile?'8px 12px':'10px 14px',borderBottom:`1px solid ${C.bd}`,background:C.card}}>
-            <button onClick={()=>setDiscoverTab('recipes')} style={{background:discoverTab==='recipes'?`${C.am}22`:C.dim,color:discoverTab==='recipes'?C.am:C.mu,border:`1px solid ${discoverTab==='recipes'?C.am+'55':C.bd}`,borderRadius:9,padding:'7px 12px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:700}}>{lang==='pl'?'Przepisy':'Recipes'}</button>
-            <button onClick={()=>setDiscoverTab('battles')} style={{background:discoverTab==='battles'?`${C.am}22`:C.dim,color:discoverTab==='battles'?C.am:C.mu,border:`1px solid ${discoverTab==='battles'?C.am+'55':C.bd}`,borderRadius:9,padding:'7px 12px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:700}}>{lang==='pl'?'⚔️ Pojedynki':'⚔️ Battles'}</button>
+            <Btn C={C} o={()=>setDiscoverTab('recipes')} bg={discoverTab==='recipes'?`${C.am}22`:C.dim} fg={discoverTab==='recipes'?C.am:C.mu} ch={lang==='pl'?'Przepisy':'Recipes'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='recipes'?C.am+'55':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:700}} />
+            <Btn C={C} o={()=>setDiscoverTab('battles')} bg={discoverTab==='battles'?`${C.am}22`:C.dim} fg={discoverTab==='battles'?C.am:C.mu} ch={lang==='pl'?'⚔️ Pojedynki':'⚔️ Battles'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='battles'?C.am+'55':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:700}} />
           </div>
         ):null;
         const gridMin=isMobile?168:(isTabletOrUp?220:196);
@@ -142,7 +143,10 @@ export default function MainRecipePanel({
           <div style={{marginBottom:14}}>
             <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,marginBottom:8}}>
               <span style={{fontFamily:FT,fontSize:isMobile?14:15,color:C.tx}}>{t.favT}</span>
-              <span style={{fontSize:11,color:C.mu}}>{favoriteRecipes.length}</span>
+              <div style={{display:'flex',alignItems:'center',gap:8}}>
+                <Btn C={C} o={()=>setShowHist(true)} bg={`${C.pu}18`} fg={C.pu} ch={`${t.hT} (${aiHist.length})`} s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.pu}44`,borderRadius:999,padding:'4px 10px',fontSize:11,fontWeight:700}} />
+                <span style={{fontSize:11,color:C.mu}}>{favoriteRecipes.length}</span>
+              </div>
             </div>
             {favoriteRecipes.length===0?(
               <div style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:10,padding:'10px 12px',fontSize:12,color:C.mu}}>

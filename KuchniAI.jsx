@@ -3410,7 +3410,7 @@ const PROF_ANIM_STYLE={
 function ProfileView({ui,data,actions,admin}){
   const { C, t, lang, setLang, appTheme } = ui;
   const { sess, pub, priv, favs } = data;
-  const { onSelRecipe, onThemeChange, onShowPerkShop } = actions;
+  const { onThemeChange, onShowPerkShop } = actions;
   const { isAdmin, onOpenAdminPanel, embeddedAdminView } = admin;
   const [prof,setProf]=useState(()=>normalizeProfileMeta(getProfApp()));
   const [editBio,setEditBio]=useState(false);
@@ -3457,6 +3457,8 @@ function ProfileView({ui,data,actions,admin}){
   const avgRating=avgRatingVals.length?(avgRatingVals.reduce((a,b)=>a+b,0)/avgRatingVals.length).toFixed(1):null;
   const tier=getTier(sess);
   const animStyle=PROF_ANIM_STYLE[prof.animation]||{};
+  const tmpThemeMeta=PROF_PAGE_THEMES[tmpBg]||PROF_PAGE_THEMES.none;
+  const tmpThemeBg=tmpThemeMeta.bg||null;
   const tl2=tierOf(tier,TIERS);
   const profileScrollLogAtRef=useRef(0);
   const logProfileScroll=e=>{
@@ -3628,21 +3630,6 @@ function ProfileView({ui,data,actions,admin}){
           </button>)}
         </div>
       </div>
-      {/* My recipes small list */}
-      <div>
-        <Lb C={C} ch={lang==='pl'?'Moje przepisy':'My recipes'}/>
-        {priv.length===0?<div style={{color:C.mu,fontSize:13}}>{lang==='pl'?'Brak przepisów.':'No recipes yet.'}</div>:
-        <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
-          {priv.slice(0,16).map(r=><div key={r.id} onClick={()=>onSelRecipe&&onSelRecipe(r,'pr')} style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:8,padding:'6px 10px',cursor:'pointer',display:'flex',alignItems:'center',gap:5}} onMouseEnter={e=>e.currentTarget.style.background=C.hov} onMouseLeave={e=>e.currentTarget.style.background=C.dim}>
-            <span>{ME[r.meatType]||'🍽️'}</span>
-            <span style={{fontSize:12,color:C.tx,maxWidth:120,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.title}</span>
-          </div>)}
-        </div>}
-      </div>
-      {/* AI History button */}
-      <div>
-        <button onClick={()=>setShowHist(true)} style={{background:`${C.pu}18`,color:C.pu,border:`1px solid ${C.pu}44`,borderRadius:8,padding:'9px 16px',cursor:'pointer',fontSize:13,fontFamily:FB,fontWeight:600}}>{t.hT} ({aiHist.length})</button>
-      </div>
       {/* Favorites merged into My section */}
       <div>
         <Lb C={C} ch={lang==='pl'?'Ulubione':'Favorites'}/>
@@ -3666,7 +3653,22 @@ function ProfileView({ui,data,actions,admin}){
     {showNut&&<NutritionGoalsMdl C={C} t={t} onClose={()=>setShowNut(false)}/>}
     {showGam&&<GamMdl C={C} t={t} sess={sess} pub={pub} onClose={()=>setShowGam(false)}/>}
     {showHist&&<HistMdl C={C} t={t} hist={aiHist} onCl={()=>setShowHist(false)} onSel={id=>{setShowHist(false);onSelRecipe&&onSelRecipe({id},'pr');}}/>}
-    {showColorMdl&&<Mdl o={()=>setShowColorMdl(false)} ti={lang==='pl'?'Edytuj profil':'Edit profile'} C={C}><div style={{display:'flex',flexDirection:'column',gap:16,minWidth:300}}><div style={{background:C.dim,borderRadius:10,padding:'14px',textAlign:'center',border:`1px solid ${C.bd}`,position:'relative',overflow:'hidden'}}>{(PROF_PAGE_THEMES[tmpBg]?.decor||[]).map((d,i)=><span key={i} style={{position:'absolute',top:d.t,left:d.l,right:d.r,fontSize:d.fs,opacity:d.op,transform:`rotate(${d.ro||0}deg)`,pointerEvents:'none'}}>{d.e}</span>)}<div style={{fontSize:11,color:C.mu,marginBottom:8,textTransform:'uppercase',letterSpacing:'0.08em',position:'relative',zIndex:1}}>{lang==='pl'?'Podgląd':'Preview'}</div><span style={{fontFamily:FT,fontSize:20,fontWeight:700,color:tmpColor,...(PROF_ANIM_STYLE[tmpAnim]||{}),position:'relative',zIndex:1}}>{sess?.username||'Twój nick'}</span><div style={{fontSize:11,color:C.mu,marginTop:6,position:'relative',zIndex:1}}>{PROF_PAGE_THEMES[tmpBg]?.icon||'🌑'} {PROF_PAGE_THEMES[tmpBg]?.name||'Domyślne'}</div></div><div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Kolor':'Color'}</div><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{PROF_COLORS.map(c=><button key={c} onClick={()=>setTmpColor(c)} style={{width:26,height:26,borderRadius:'50%',background:c,border:`3px solid ${tmpColor===c?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===c?`0 0 8px ${c}`:'none'}} title={c}/>)}{PERKS.filter(p=>p.effect==='nick_color'&&hasPerk(p.id)).map(p=><button key={p.id} onClick={()=>setTmpColor(p.value)} style={{width:26,height:26,borderRadius:'50%',background:p.value,border:`3px solid ${tmpColor===p.value?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===p.value?`0 0 8px ${p.value}`:'none'}} title={p.name}/>)}</div></div><div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Animacja':'Animation'}</div><div style={{display:'flex',gap:5,flexWrap:'wrap'}}>{(()=>{const ba=[{id:'none',label:'brak'},{id:'glow',label:'glow'},{id:'rainbow',label:'rainbow'},{id:'pulse',label:'pulse'}];const pa=[{id:'fire',label:'🔥 fire',perkId:'nick_fire_anim'},{id:'galaxy',label:'🌌 galaxy',perkId:'nick_galaxy'}];const all=[...ba,...pa.filter(p=>hasPerk(p.perkId))];const locked=pa.filter(p=>!hasPerk(p.perkId));return(<>{all.map(a=><button key={a.id} onClick={()=>setTmpAnim(a.id)} style={{background:tmpAnim===a.id?`${C.am}22`:C.dim,color:tmpAnim===a.id?C.am:C.mu,border:`1px solid ${tmpAnim===a.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:tmpAnim===a.id?700:400}}>{a.label}</button>)}{locked.map(a=><button key={a.id} onClick={()=>{setShowColorMdl(false);onShowPerkShop&&onShowPerkShop();}} style={{background:C.dim,color:C.bd,border:`1px dashed ${C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,opacity:0.5}}>{a.label} 🔒</button>)}</>);})()}</div></div><div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Tło profilu':'Profile background'}</div><div style={{display:'flex',flexWrap:'wrap',gap:8}}>{Object.entries(PROF_PAGE_THEMES).map(([id,meta])=>{const tr={free:0,newsletter:1,basic:2,premium:3,pro:4};const ur=tr[tier]||0;const rr=tr[meta.tier||'free']||0;const owned=meta.free||ur>=rr||hasPerk('th_'+id);const active=tmpBg===id;return(<button key={id} onClick={()=>{if(!owned){alert(lang==='pl'?`Wymagany plan ${meta.tier}`:`Requires ${meta.tier} plan`);return;}setTmpBg(id);}} title={meta.name+(owned?'':` (${meta.tier})`)} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,background:active?`${C.am}22`:C.dim,border:`2px solid ${active?C.am:owned?C.bd:'#333'}`,borderRadius:8,padding:'6px 8px',cursor:owned?'pointer':'not-allowed',opacity:owned?1:0.45,minWidth:52}}><span style={{fontSize:20}}>{meta.icon}</span><span style={{fontSize:9,color:active?C.am:C.mu,maxWidth:52,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{meta.name.split(' ')[0]}</span></button>);})}</div></div><button onClick={()=>{save({color:tmpColor,animation:tmpAnim,profileTheme:tmpBg});setShowColorMdl(false);}} style={{background:C.am,color:'#000',border:'none',borderRadius:8,padding:'9px',fontWeight:700,fontSize:14,fontFamily:FB,cursor:'pointer'}}>{lang==='pl'?'Zapisz':'Save'}</button></div></Mdl>}
+    {showColorMdl&&(
+      <Mdl o={()=>setShowColorMdl(false)} ti={lang==='pl'?'Edytuj profil':'Edit profile'} C={C}>
+        <div style={{display:'flex',flexDirection:'column',gap:16,minWidth:300}}>
+          <div style={{background:tmpThemeBg||C.dim,borderRadius:10,padding:'14px',textAlign:'center',border:`1px solid ${C.bd}`,position:'relative',overflow:'hidden'}}>
+            {tmpThemeMeta.decor.map((d,i)=><span key={i} style={{position:'absolute',top:d.t,left:d.l,right:d.r,fontSize:d.fs,opacity:d.op,transform:`rotate(${d.ro||0}deg)`,pointerEvents:'none'}}>{d.e}</span>)}
+            <div style={{fontSize:11,color:tmpThemeBg?'rgba(255,255,255,0.75)':C.mu,marginBottom:8,textTransform:'uppercase',letterSpacing:'0.08em',position:'relative',zIndex:1}}>{lang==='pl'?'Podgląd':'Preview'}</div>
+            <span style={{fontFamily:FT,fontSize:20,fontWeight:700,color:tmpThemeBg?'#fff':tmpColor,...(PROF_ANIM_STYLE[tmpAnim]||{}),position:'relative',zIndex:1}}>{sess?.username||'Twój nick'}</span>
+            <div style={{fontSize:11,color:tmpThemeBg?'rgba(255,255,255,0.72)':C.mu,marginTop:6,position:'relative',zIndex:1}}>{tmpThemeMeta.icon||'🌑'} {tmpThemeMeta.name||'Domyślne'}</div>
+          </div>
+          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Kolor':'Color'}</div><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{PROF_COLORS.map(c=><button key={c} onClick={()=>setTmpColor(c)} style={{width:26,height:26,borderRadius:'50%',background:c,border:`3px solid ${tmpColor===c?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===c?`0 0 8px ${c}`:'none'}} title={c}/>)}{PERKS.filter(p=>p.effect==='nick_color'&&hasPerk(p.id)).map(p=><button key={p.id} onClick={()=>setTmpColor(p.value)} style={{width:26,height:26,borderRadius:'50%',background:p.value,border:`3px solid ${tmpColor===p.value?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===p.value?`0 0 8px ${p.value}`:'none'}} title={p.name}/>)}</div></div>
+          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Animacja':'Animation'}</div><div style={{display:'flex',gap:5,flexWrap:'wrap'}}>{(()=>{const ba=[{id:'none',label:'brak'},{id:'glow',label:'glow'},{id:'rainbow',label:'rainbow'},{id:'pulse',label:'pulse'}];const pa=[{id:'fire',label:'🔥 fire',perkId:'nick_fire_anim'},{id:'galaxy',label:'🌌 galaxy',perkId:'nick_galaxy'}];const all=[...ba,...pa.filter(p=>hasPerk(p.perkId))];const locked=pa.filter(p=>!hasPerk(p.perkId));return(<>{all.map(a=><button key={a.id} onClick={()=>setTmpAnim(a.id)} style={{background:tmpAnim===a.id?`${C.am}22`:C.dim,color:tmpAnim===a.id?C.am:C.mu,border:`1px solid ${tmpAnim===a.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:tmpAnim===a.id?700:400}}>{a.label}</button>)}{locked.map(a=><button key={a.id} onClick={()=>{setShowColorMdl(false);onShowPerkShop&&onShowPerkShop();}} style={{background:C.dim,color:C.bd,border:`1px dashed ${C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,opacity:0.5}}>{a.label} 🔒</button>)}</>);})()}</div></div>
+          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Tło profilu':'Profile background'}</div><div style={{display:'flex',flexWrap:'wrap',gap:8}}>{Object.entries(PROF_PAGE_THEMES).map(([id,meta])=>{const tr={free:0,newsletter:1,basic:2,premium:3,pro:4};const ur=tr[tier]||0;const rr=tr[meta.tier||'free']||0;const owned=meta.free||ur>=rr||hasPerk('th_'+id);const active=tmpBg===id;return(<button key={id} onClick={()=>{if(!owned){alert(lang==='pl'?`Wymagany plan ${meta.tier}`:`Requires ${meta.tier} plan`);return;}setTmpBg(id);}} title={meta.name+(owned?'':` (${meta.tier})`)} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,background:active?`${C.am}22`:C.dim,border:`2px solid ${active?C.am:owned?C.bd:'#333'}`,borderRadius:8,padding:'6px 8px',cursor:owned?'pointer':'not-allowed',opacity:owned?1:0.45,minWidth:52}}><span style={{fontSize:20}}>{meta.icon}</span><span style={{fontSize:9,color:active?C.am:C.mu,maxWidth:52,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{meta.name.split(' ')[0]}</span></button>);})}</div></div>
+          <button onClick={()=>{save({color:tmpColor,animation:tmpAnim,profileTheme:tmpBg});setShowColorMdl(false);}} style={{background:C.am,color:'#000',border:'none',borderRadius:8,padding:'9px',fontWeight:700,fontSize:14,fontFamily:FB,cursor:'pointer'}}>{lang==='pl'?'Zapisz':'Save'}</button>
+        </div>
+      </Mdl>
+    )}
   </div>);
 }
 
@@ -3701,7 +3703,10 @@ function HomeFeed({C,t,lang,pub,openSelection,setViewingUser,compact,onResetHome
       <button type="button" onClick={onResetHome} style={{background:C.dim,color:C.am,border:`1px solid ${C.am}44`,borderRadius:8,padding:'8px 14px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:700}}>{t.homeFullFeed}</button>
     </div>);
   }
-  const newest=[...pub].slice(0,12);
+  const sortNewest=(a,b)=>(new Date(b.publishedAt||b.createdAt||0).getTime()||0)-(new Date(a.publishedAt||a.createdAt||0).getTime()||0);
+  const proNewest=pub.filter(r=>r.authorTier==='pro').sort(sortNewest);
+  const otherNewest=pub.filter(r=>r.authorTier!=='pro').sort(sortNewest);
+  const newest=[...proNewest,...otherNewest].slice(0,12);
   const authorMap={};
   pub.forEach(r=>{
     const k=r.authorId||r.authorName;
@@ -4004,12 +4009,12 @@ export default function App(){
         state={{ view, sess, showProfileAdmin }}
         ui={{ C, t, lang, setLang, appTheme, isMobile, dark, ss2, FT, FB }}
         data={{
-          pub, priv, favs, tl, sel, selId, selT, disp, base, bootKey: perkShopKey, discoverTab,
+          pub, priv, favs, aiHist, tl, sel, selId, selT, disp, base, bootKey: perkShopKey, discoverTab,
           srch, srchFocused, searchSuggestions, filtersActive, resetDiscoverFilters, sort, fM, fF, dragOverId,
         }}
         actions={{
           openSelection, setView, setShowPerkShop, setShowProfileAdmin, setShowAdd, setShowReport, setCookRecipe, setViewingUser,
-          setShowAuth, setShowSub, setSrchFocused, resetSelection, setSort, setFM, setFF, setSrch, setDiscoverTab,
+          setShowAuth, setShowSub, setShowHist, setSrchFocused, resetSelection, setSort, setFM, setFF, setSrch, setDiscoverTab,
           tglFav, inShop, toggleShop, updPr, delPr, doShr, doUns, updPub, setPub, adminDeleteRecipe,
           onDragStartRecipe, onDragOverRecipe, onDropRecipe, clearDragOverRecipe, refPub, openDMWithUser,
           getRecipeTitleForLang, onThemeChange: id=>{setAppTheme(id);setAppTheme2(id);},

@@ -7,7 +7,7 @@ export default function AppViewport({
 }) {
   const { view, sess, showProfileAdmin } = state;
   const { C, t, lang, setLang, appTheme, isMobile, dark, ss2 } = ui;
-  const { pub, priv, favs, tl, sel, selId, selT, disp, base, bootKey, discoverTab } = data;
+  const { pub, priv, favs, aiHist, tl, sel, selId, selT, disp, base, bootKey, discoverTab } = data;
   const {
     openSelection,
     setView,
@@ -19,6 +19,7 @@ export default function AppViewport({
     setViewingUser,
     setShowAuth,
     setShowSub,
+    setShowHist,
     setSrchFocused,
     resetSelection,
     setSort,
@@ -91,7 +92,7 @@ export default function AppViewport({
         <MainRecipePanel
           ui={{ C, t, FT: ui.FT, FB: ui.FB, lang, isMobile, dark, ss2 }}
           ctx={{ sess, view, isPublicView: view === "dis", isFavoritesView: false, tl, showAds: tl.ads }}
-          data={{ pub, priv, favs, selectedRecipe: sel, selectedId: selId, selectedType: selT, displayedRecipes: disp, baseRecipes: base }}
+          data={{ pub, priv, favs, aiHist, selectedRecipe: sel, selectedId: selId, selectedType: selT, displayedRecipes: disp, baseRecipes: base }}
           filters={{
             srch: data.srch,
             setSrch,
@@ -110,7 +111,7 @@ export default function AppViewport({
             setDiscoverTab,
           }}
           selection={{ openSelection, resetSelection }}
-          modals={{ setShowAuth, setShowSub, setShowAdd, setShowReport, setCookRecipe, setViewingUser }}
+          modals={{ setShowAuth, setShowSub, setShowAdd, setShowReport, setCookRecipe, setViewingUser, setShowHist }}
           actions={{ updPub, tglFav, inShop, toggleShop, updPr, delPr, doShr, doUns, adminDeleteRecipe, setPub, getRecipeTitleForLang }}
           dnd={{ dragOverId: data.dragOverId, clearDragOverRecipe, onDragStartRecipe, onDragOverRecipe, onDropRecipe }}
           components={{ HomeFeed, RCard, RRow, PubD, PrivD, RecipeBattlesView, FABBtn }}
