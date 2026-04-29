@@ -7,7 +7,7 @@ export default function AppViewport({
 }) {
   const { view, sess, showProfileAdmin } = state;
   const { C, t, lang, setLang, appTheme, isMobile, dark, ss2 } = ui;
-  const { pub, priv, favs, aiHist, tl, sel, selId, selT, disp, base, bootKey, discoverTab } = data;
+  const { pub, priv, favs, aiHist, tl, sel, selId, selT, disp, base, bootKey, discoverTab, shopList } = data;
   const {
     openSelection,
     setView,
@@ -67,7 +67,7 @@ export default function AppViewport({
         <ProfileView
           key={bootKey}
           ui={{ C, t, lang, setLang, appTheme }}
-          data={{ sess, pub, priv, favs }}
+          data={{ sess, pub, priv, favs, shopList }}
           actions={{
             onSelRecipe: (r, type) => {
               openSelection(r.id, type);
@@ -75,6 +75,7 @@ export default function AppViewport({
             },
             onThemeChange,
             onShowPerkShop: () => setShowPerkShop(true),
+            onAddPlannedToShopping: actions.onAddPlannedToShopping,
           }}
           admin={{
             isAdmin: !!sess?.isAdmin,

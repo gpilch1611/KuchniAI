@@ -28,6 +28,7 @@ import {
   createCommunityGroup,
   joinCommunityGroup,
   leaveCommunityGroup,
+  getSocialModuleStatus,
 } from '../lib/api.js';
 
 export {
@@ -60,4 +61,5 @@ export {
   createCommunityGroup,
   joinCommunityGroup,
   leaveCommunityGroup,
+  getSocialModuleStatus,
 };

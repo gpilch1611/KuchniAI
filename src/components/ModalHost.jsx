@@ -3,9 +3,9 @@
  * @param {Object} props
  * @param {{AddChoiceMdl:Function,GenMdl:Function,ManMdl:Function,AuthMdl:Function,CookingMode:Function,ShoppingListMdl:Function,SubMdl:Function,NotifMdl:Function,HistMdl:Function,UpgradeMdl:Function,NutritionGoalsMdl:Function,CollectionsMdl:Function,MealPlannerMdl:Function,DietPrefsMdl:Function,GamMdl:Function,UserProfilePreview:Function,UserProfileFullView:Function,PerkShopMdl:Function,UnifiedShopMdl:Function,ChatFloatMdl:Function,OnboardingMdl:Function,ReportMdl:Function}} props.components Modal/component registry.
  * @param {{C:Object,t:Object,lang:string,isMobile:boolean}} props.ui Theme and locale data.
- * @param {{sess:Object|null,pub:Array,priv:Array,favs:Array,shopList:Array,aiHist:Array}} props.data Shared recipe/session data.
+ * @param {{sess:Object|null,pub:Array,priv:Array,favs:Array,shopList:Array,shopChecked:Object,aiHist:Array}} props.data Shared recipe/session data.
  * @param {{showAdd:boolean,showAI:boolean,showMan:boolean,showAuth:string|null,cookRecipe?:Object,showShop:boolean,showSub:boolean,showNotif:boolean,ns:Array,showHist:boolean,showUpgrade:string|null,showNut:boolean,showCols:boolean,showPlan:boolean,showDiet:boolean,showGam:boolean,viewingUser?:Object,viewingUserFull?:Object,showChatFloat:boolean,initialDMUser?:Object,showPerkShop:boolean,showUnifiedShop:boolean,showOnboard:boolean,showReport?:Object,aiCategory?:string,manCategory?:string}} props.state Modal visibility and transient UI state.
- * @param {{setShowAdd:Function,setShowAI:Function,setShowAuth:Function,setCookRecipe:Function,setShowShop:Function,setShopList:Function,setShowSub:Function,setShowNotif:Function,setShowHist:Function,setShowUpgrade:Function,setShowNut:Function,setShowCols:Function,setShowPlan:Function,setShowDiet:Function,setDietPrefs:Function,setShowGam:Function,setViewingUser:Function,setViewingUserFull:Function,setShowChatFloat:Function,setInitialDMUser:Function,setShowPerkShop:Function,setPerkShopKey:Function,setShowUnifiedShop:Function,setShowOnboard:Function,setShowReport:Function,clrNotif:Function}} props.setters State mutators.
+ * @param {{setShowAdd:Function,setShowAI:Function,setShowAuth:Function,setCookRecipe:Function,setShowShop:Function,setShopList:Function,setShopChecked:Function,setShowSub:Function,setShowNotif:Function,setShowHist:Function,setShowUpgrade:Function,setShowNut:Function,setShowCols:Function,setShowPlan:Function,setShowDiet:Function,setDietPrefs:Function,setShowGam:Function,setViewingUser:Function,setViewingUserFull:Function,setShowChatFloat:Function,setInitialDMUser:Function,setShowPerkShop:Function,setPerkShopKey:Function,setShowUnifiedShop:Function,setShowOnboard:Function,setShowReport:Function,clrNotif:Function}} props.setters State mutators.
  * @param {{closeAuth:Function,doLg:Function,onUpgraded:Function,openAI:Function,openManual:Function,closeAI:Function,closeManual:Function,aiDone:Function,manDone:Function,openSelection:Function,setView:Function,openDMWithUser:Function}} props.callbacks Flow callbacks.
  * @param {{getProfileMeta:Function,getProfApp:Function,getOnboarded:Function}} props.helpers Profile/helper adapters.
  */
@@ -19,7 +19,7 @@ export default function ModalHost({
   helpers,
 }) {
   const { C, t, lang, isMobile } = ui;
-  const { sess, pub, priv, favs, shopList, aiHist } = data;
+  const { sess, pub, priv, favs, shopList, shopChecked, aiHist } = data;
   const {
     showAdd, showAI, showMan, showAuth, cookRecipe, showShop, showSub,
     showNotif, ns, showHist, showUpgrade, showNut, showCols, showPlan,
@@ -28,7 +28,7 @@ export default function ModalHost({
     aiCategory, manCategory,
   } = state;
   const {
-    setShowAdd, setShowAI, setShowAuth, setCookRecipe, setShowShop, setShopList,
+    setShowAdd, setShowAI, setShowAuth, setCookRecipe, setShowShop, setShopList, setShopChecked,
     setShowSub, setShowNotif, setShowHist, setShowUpgrade, setShowNut, setShowCols,
     setShowPlan, setShowDiet, setDietPrefs, setShowGam, setViewingUser,
     setViewingUserFull, setShowChatFloat, setInitialDMUser, setShowPerkShop,
@@ -81,7 +81,7 @@ export default function ModalHost({
       {showMan && sess && <ManMdl C={C} t={t} lang={lang} onCl={closeManual} onSv={manDone} category={manCategory} />}
       {showAuth && <AuthMdl C={C} t={t} mode={showAuth} onSw={m => setShowAuth(m)} onCl={closeAuth} onLg={doLg} />}
       {cookRecipe && <CookingMode C={C} t={t} r={cookRecipe} onClose={() => setCookRecipe(null)} />}
-      {showShop && <ShoppingListMdl C={C} t={t} lang={lang} recipes={shopList} onRemove={id => setShopList(sl => sl.filter(x => x.id !== id))} onClear={() => setShopList([])} onClose={() => setShowShop(false)} />}
+      {showShop && <ShoppingListMdl C={C} t={t} lang={lang} recipes={shopList} checked={shopChecked} onCheckedChange={setShopChecked} onRemove={id => setShopList(sl => sl.filter(x => x.id !== id))} onClear={() => { setShopList([]); setShopChecked({}); }} onClose={() => setShowShop(false)} />}
       {showSub && sess && <SubMdl C={C} t={t} lang={lang} sess={sess} onCl={() => setShowSub(false)} onUpgraded={onUpgraded} />}
       {showNotif && sess && <NotifMdl C={C} t={t} sess={sess} pub={pub} ns={ns} onCl={() => setShowNotif(false)} onClr={clrNotif} />}
       {showHist && sess && <HistMdl C={C} t={t} hist={aiHist} onCl={() => setShowHist(false)} onSel={id => { openSelection(id, 'pr'); setView('my'); setShowHist(false); }} />}
@@ -93,7 +93,7 @@ export default function ModalHost({
       {showGam && sess && <GamMdl C={C} t={t} sess={sess} pub={pub} onClose={() => setShowGam(false)} />}
       {viewingUser && !viewingUserFull && <UserProfilePreview C={C} lang={lang} uid={viewingUser.id} username={viewingUser.username} pub={pub} sess={sess} onOpenDMUser={openDMWithUser} onClose={() => setViewingUser(null)} onViewFull={async () => { let pd = {}; try { pd = await getProfileMeta(viewingUser.id); } catch {} setViewingUserFull({ ...viewingUser, profData: pd }); setViewingUser(null); }} />}
       {viewingUserFull && <UserProfileFullView C={C} lang={lang} uid={viewingUserFull.id} username={viewingUserFull.username} pub={pub} onClose={() => setViewingUserFull(null)} profData={viewingUserFull.id === sess?.id ? getProfApp() : (viewingUserFull.profData || {})} />}
-      {sess && !showChatFloat && <button onClick={() => setShowChatFloat(true)} title={lang === 'pl' ? 'Otwórz czat' : 'Open chat'} style={{ position: 'fixed', right: 18, bottom: isMobile ? 'calc(68px + env(safe-area-inset-bottom))' : 18, zIndex: 1000, width: 52, height: 52, borderRadius: '50%', border: `1px solid ${C.bl}55`, background: `linear-gradient(135deg, ${C.bl}22, ${C.am}22)`, color: C.tx, cursor: 'pointer', fontSize: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(0,0,0,0.35)' }}>💬</button>}
+      {sess && !showChatFloat && <button type="button" onClick={() => setShowChatFloat(true)} title={lang === 'pl' ? 'Otwórz czat' : 'Open chat'} aria-label={lang === 'pl' ? 'Otwórz czat' : 'Open chat'} style={{ position: 'fixed', right: 18, bottom: isMobile ? 'calc(68px + env(safe-area-inset-bottom))' : 18, zIndex: 1000, width: 52, height: 52, minWidth: 52, minHeight: 52, borderRadius: '50%', border: `1px solid ${C.bl}55`, background: `linear-gradient(135deg, ${C.bl}22, ${C.am}22)`, color: C.tx, cursor: 'pointer', fontSize: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(0,0,0,0.35)', touchAction: 'manipulation' }}>💬</button>}
       {showPerkShop && sess && <PerkShopMdl C={C} t={t} lang={lang} sess={sess} onClose={() => setShowPerkShop(false)} onBought={handlePerkPurchase} />}
       {showUnifiedShop && sess && <UnifiedShopMdl C={C} t={t} lang={lang} sess={sess} onClose={() => setShowUnifiedShop(false)} onBought={handlePerkPurchase} onUpgraded={onUpgraded} />}
       {showChatFloat && sess && <ChatFloatMdl C={C} t={t} lang={lang} sess={sess} pub={pub} onClose={() => setShowChatFloat(false)} onViewUser={u => setViewingUser(u)} onOpenRecipe={recipeId => { const rec = (pub || []).find(r => String(r.id) === String(recipeId)); if (rec) { openSelection(rec.id, 'pub'); setView('dis'); setShowChatFloat(false); } }} initialDMUser={initialDMUser} onConsumeInitialDMUser={() => setInitialDMUser(null)} isMobile={isMobile} />}

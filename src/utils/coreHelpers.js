@@ -149,6 +149,36 @@ export const upsertConversationMeta=(prev,meta)=>{
   );
 };
 
+const toStableTs=value=>{
+  const ts=new Date(value||0).getTime();
+  return Number.isFinite(ts)&&ts>0?ts:0;
+};
+
+export const getRealtimeMessageKey=msg=>{
+  if(!msg||typeof msg!=='object')return '';
+  if(msg.id!=null&&msg.id!=='')return `id:${String(msg.id)}`;
+  const createdAt=msg.createdAt||msg.ts||msg.date||0;
+  const ts=toStableTs(createdAt);
+  const actor=msg.userId||msg.fromUserId||msg.sender_id||msg.userName||msg.fromUserName||'';
+  const target=msg.toUserId||msg.recipient_id||msg.groupId||msg.channel||'';
+  const text=String(msg.text||'').trim().slice(0,160);
+  return `sig:${actor}|${target}|${ts}|${text}`;
+};
+
+export const mergeRealtimeMessages=(prev,incoming,limit=300)=>{
+  const merged=[...(prev||[]),...(incoming||[])];
+  const deduped=[];
+  const seen=new Set();
+  for(const msg of merged){
+    const key=getRealtimeMessageKey(msg);
+    if(!key||seen.has(key))continue;
+    seen.add(key);
+    deduped.push(msg);
+  }
+  deduped.sort((a,b)=>toStableTs(a?.createdAt||a?.ts)-toStableTs(b?.createdAt||b?.ts));
+  return deduped.slice(-Math.max(1,limit));
+};
+
 export const getLeagueForLikes=(totalLikes,leagues)=>(
   (leagues||[]).find(l=>totalLikes>=l.min)||(leagues||[])[(leagues||[]).length-1]||null
 );
@@ -197,12 +227,40 @@ export const formatSecondsToClock=s=>(
 
 export const aggregateShoppingItems=(recipes,svcMap)=>{
   const map={};
+  const normalizeIngredientName=name=>String(name||'').toLowerCase().replace(/\s+/g,' ').trim();
+  const titleCaseIngredient=name=>normalizeIngredientName(name)
+    .split(' ')
+    .filter(Boolean)
+    .map(w=>w.charAt(0).toUpperCase()+w.slice(1))
+    .join(' ');
+  const normalizeUnit=unit=>{
+    const raw=String(unit||'').toLowerCase().replace(/\s+/g,' ').trim();
+    const aliases={
+      gram:'g',gramy:'g',grams:'g',
+      kilogram:'kg',kilogramy:'kg',kilograms:'kg',
+      mililitr:'ml',mililitry:'ml',milliliter:'ml',milliliters:'ml',
+      litr:'l',litry:'l',liter:'l',liters:'l',
+      sztuka:'szt',sztuki:'szt',sztuk:'szt',piece:'szt',pieces:'szt',pc:'szt',pcs:'szt',
+      lyzka:'łyżka','łyzki':'łyżka','lyżka':'łyżka','lyżki':'łyżka',tbsp:'łyżka',tablespoon:'łyżka',tablespoons:'łyżka',
+      lyzeczka:'łyżeczka','lyżeczka':'łyżeczka',lyzeczki:'łyżeczka','lyżeczki':'łyżeczka',tsp:'łyżeczka',teaspoon:'łyżeczka',teaspoons:'łyżeczka',
+      szklanki:'szklanka',cup:'szklanka',cups:'szklanka',
+      garsc:'garść',garsci:'garść','garści':'garść',handful:'garść',handfuls:'garść',
+    };
+    return aliases[raw]||raw;
+  };
   (recipes||[]).forEach(r=>{
     const sc=(svcMap?.[r.id]||r.portions||3)/(r.portions||3);
     (r.ingredients||[]).forEach(ig=>{
-      const k=`${ig.name}__${ig.unit}`;
+      const nName=normalizeIngredientName(ig?.name);
+      if(!nName)return;
+      const nUnit=normalizeUnit(ig?.unit);
+      const k=`${nName}__${nUnit}`;
       const amount=(map[k]?.amount||0)+ig.amount*sc;
-      map[k]={name:ig.name,unit:ig.unit,amount:parseFloat(amount.toFixed(1))};
+      map[k]={
+        name:map[k]?.name||titleCaseIngredient(ig?.name),
+        unit:nUnit,
+        amount:parseFloat(amount.toFixed(1)),
+      };
     });
   });
   return Object.values(map).sort((a,b)=>a.name.localeCompare(b.name));
@@ -263,32 +321,6 @@ export const buildUpdatedGamificationState=(currentGam,today,badges)=>{
     .filter(b=>b.cond(next)&&!(g.badges||[]).includes(b.id))
     .map(b=>b.id);
   next.badges=[...(g.badges||[]),...gained];
-  return next;
-};
-
-export const mergePantryItem=(pantry,name,amount,unit,createId)=>(
-  (pantry||[]).some(x=>x.name.toLowerCase()===String(name||'').toLowerCase())
-    ? (pantry||[]).map(x=>{
-        if(x.name.toLowerCase()!==String(name||'').toLowerCase())return x;
-        return {...x,amount:(x.amount||0)+amount,status:x.status==='out'?'low':x.status};
-      })
-    : [...(pantry||[]),{id:createId(),name,amount,unit,status:'have'}]
-);
-
-export const deductRecipeFromPantry=(pantry,recipe,scale=1)=>{
-  let next=[...(pantry||[])];
-  (recipe?.ingredients||[]).forEach(ig=>{
-    const amt=(ig?.amount||0)*scale;
-    next=next.map(x=>{
-      if(x.name.toLowerCase()!==String(ig?.name||'').toLowerCase())return x;
-      const newAmount=Math.max(0,(x.amount||0)-amt);
-      return{
-        ...x,
-        amount:newAmount,
-        status:newAmount<=0?'out':newAmount<amt*0.5?'low':'have',
-      };
-    });
-  });
   return next;
 };
 
@@ -354,3 +386,45 @@ export const getTabButtonStyle=(C,isActive,padding='8px 14px',fontSize=12)=>({
   fontFamily:"'DM Sans',system-ui,sans-serif",
   whiteSpace:'nowrap',
 });
+
+const FOCUSABLE_SELECTOR='button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export const getFocusableDialogNodes=container=>{
+  if(!container||typeof container.querySelectorAll!=='function')return[];
+  return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(el=>{
+    if(typeof el.closest==='function'&&el.closest('[inert], [aria-hidden="true"]'))return false;
+    if(el.offsetParent===null&&el.tagName!=='BODY'){
+      const st=typeof getComputedStyle==='function'?getComputedStyle(el):null;
+      if(st&&(st.visibility==='hidden'||st.display==='none'))return false;
+    }
+    return true;
+  });
+};
+
+/** Minimal Tab cycle within one dialog; nested dialogs ignore events when focus is inside inner `[role="dialog"]`. */
+export const handleDialogTabKeyDown=(e,panelEl)=>{
+  if(e.key!=='Tab'||e.altKey||!panelEl)return;
+  const owner=e.target instanceof Element?e.target.closest('[role="dialog"]'):null;
+  if(owner!==panelEl)return;
+  const nodes=getFocusableDialogNodes(panelEl);
+  if(nodes.length===0){
+    e.preventDefault();
+    panelEl.focus?.();
+    return;
+  }
+  const first=nodes[0];
+  const last=nodes[nodes.length-1];
+  const active=document.activeElement;
+  const inList=nodes.includes(active);
+  if(!e.shiftKey){
+    if(active===last||!inList){
+      e.preventDefault();
+      first.focus?.();
+    }
+  }else{
+    if(active===first||!inList){
+      e.preventDefault();
+      last.focus?.();
+    }
+  }
+};

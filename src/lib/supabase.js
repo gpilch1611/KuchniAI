@@ -17,6 +17,8 @@ const fail = () => {
 
 // Keep Supabase-like shape so calls such as supabase.auth.signUp(...)
 // fail with a clear config error instead of "is not a function".
+const noopSubscription = { unsubscribe: () => {} };
+
 const notConfiguredClient = {
   auth: {
     signUp: fail,
@@ -26,6 +28,7 @@ const notConfiguredClient = {
     getSession: fail,
     getUser: () => Promise.resolve({ data: { user: null }, error: null }),
     resend: fail,
+    onAuthStateChange: () => ({ data: { subscription: noopSubscription } }),
   },
   from: fail,
   rpc: fail,
@@ -48,3 +51,6 @@ export const supabase = (!isPlaceholder)
       },
     })
   : notConfiguredClient;
+
+/** False when .env has placeholder Supabase URL/key (stub client). */
+export const isSupabaseConfigured = !isPlaceholder;

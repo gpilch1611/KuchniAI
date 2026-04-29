@@ -1,52 +1,12 @@
 /* ── SZCZEGÓŁY PRZEPISU (prywatny i publiczny) ──────────────── */
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Tag, Dv, Lb, AdBanner, Btn, Ip } from './ui.jsx';
+import CostMdl from './CostMdl.jsx';
 import { MacCard, SvcSlider } from './RecipeCards.jsx';
 import { FT, FB, ME, UN, UN_EN, LAYOUT, BUTTON_PRESETS } from '../constants.js';
 import { cvt, printRecipe, myMemoryTranslate, gId, unitLabel } from '../utils.js';
-import { getCooked, toggleCooked, updateGamification, deductFromPantry, logToDaily, getPrices, savePrices } from '../storage.js';
+import { getCooked, toggleCooked, updateGamification, logToDaily } from '../storage.js';
 import { updateUserStreak } from '../lib/api.js';
-
-/* ── wycena kosztu przepisu ── */
-function CostMdl({C,t,r,svc,onClose}){
-  const [prices,setPricesState]=useState(getPrices);
-  const sc=svc/(r.portions||3);
-  const upd=(name,val)=>{const p={...getPrices(),[name]:parseFloat(val)||0};savePrices(p);setPricesState({...p});};
-  const total=(r.ingredients||[]).reduce((sum,ig)=>sum+((ig.amount*sc)/100)*(prices[ig.name]||0),0);
-  return(
-    <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.88)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:1100,padding:16}}
-      onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
-      <div style={{background:C.card,borderRadius:14,width:'100%',maxWidth:420,border:`1px solid ${C.bd}`,overflow:'hidden',boxShadow:'0 24px 60px rgba(0,0,0,0.5)',maxHeight:'90vh',display:'flex',flexDirection:'column'}}>
-        <div style={{padding:'12px 16px',borderBottom:`1px solid ${C.bd}`,display:'flex',alignItems:'center',justifyContent:'space-between',flexShrink:0}}>
-          <span style={{fontFamily:FT,fontSize:16,color:C.am}}>{t.costT}</span>
-          <Btn C={C} o={onClose} bg="none" fg={C.mu} ch="✕" s={{fontSize:20,lineHeight:1,minWidth:LAYOUT.touchTargetMin,padding:0}} />
-        </div>
-        <div style={{overflowY:'auto',flex:1,padding:'14px 16px'}}>
-          <div style={{display:'flex',gap:10,marginBottom:14,justifyContent:'center'}}>
-            <div style={{flex:1,background:C.dim,borderRadius:9,padding:'11px',textAlign:'center',border:`1px solid ${C.bd}`}}>
-              <div style={{fontFamily:FT,fontSize:24,color:C.am}}>{total.toFixed(2)} zł</div>
-              <div style={{color:C.mu,fontSize:11,marginTop:2}}>{t.costTotal}</div>
-            </div>
-            <div style={{flex:1,background:C.dim,borderRadius:9,padding:'11px',textAlign:'center',border:`1px solid ${C.bd}`}}>
-              <div style={{fontFamily:FT,fontSize:24,color:C.gr}}>{svc>0?(total/svc).toFixed(2):0} zł</div>
-              <div style={{color:C.mu,fontSize:11,marginTop:2}}>{t.costPer}</div>
-            </div>
-          </div>
-          <Lb C={C} ch={t.costSet}/>
-          <div style={{maxHeight:280,overflowY:'auto'}}>
-            {(r.ingredients||[]).map(ig=>(
-              <div key={ig.name} style={{display:'flex',alignItems:'center',gap:8,marginBottom:7}}>
-                <span style={{flex:1,fontSize:12,color:C.tx,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{ig.name}<span style={{color:C.mu,fontSize:10,marginLeft:4}}>({ig.amount}{ig.unit})</span></span>
-                <Ip C={C} v={prices[ig.name]||''} o={e=>upd(ig.name,e.target.value)} p="0.00" t="number" s={{width:72,minHeight:34,padding:'4px 7px',fontSize:12,textAlign:'right'}}/>
-                <span style={{color:C.mu,fontSize:10,flexShrink:0,width:46}}>{t.costUnit}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /* ── szczegóły prywatnego przepisu ── */
 export function PrivD({C,t,r,lang,onUpd,onDel,onShr,onUns,onCook,inShop,onShop,sessId}){
@@ -78,7 +38,7 @@ export function PrivD({C,t,r,lang,onUpd,onDel,onShr,onUns,onCook,inShop,onShop,s
     <div style={{height:'100%',overflowY:'auto',padding:'16px 18px 28px',color:C.tx}}>
       {/* nagłówek: zdjęcie + tytuł */}
       <div style={{display:'flex',gap:11,marginBottom:13}}>
-        <div onClick={()=>fRef.current.click()} style={{width:84,height:84,borderRadius:10,overflow:'hidden',background:C.dim,flexShrink:0,cursor:'pointer',border:`1px solid ${C.bd}`}}>
+        <div onClick={()=>fRef.current.click()} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fRef.current?.click();}}} role="button" tabIndex={0} style={{width:84,height:84,borderRadius:10,overflow:'hidden',background:C.dim,flexShrink:0,cursor:'pointer',border:`1px solid ${C.bd}`}}>
           {r.photo?<img src={r.photo} alt="" style={{width:'100%',height:'100%',objectFit:'cover'}}/>
             :<div style={{width:'100%',height:'100%',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:3,color:C.mu}}>
               <span style={{fontSize:22}}>{ME[r.meatType]||'🍽️'}</span>
@@ -132,13 +92,13 @@ export function PrivD({C,t,r,lang,onUpd,onDel,onShr,onUns,onCook,inShop,onShop,s
             <Btn C={C} o={()=>{setNotes(r.notes||'');setEditN(false);}} bg="none" fg={C.mu} ch="✕" s={{border:`1px solid ${C.bd}`,fontSize:12,padding:'5px 10px'}} />
           </div>
         </>)
-        :<div onClick={()=>setEditN(true)} style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:8,padding:'8px 10px',cursor:'text',fontSize:13,color:notes?C.tx:C.mu,lineHeight:1.6,minHeight:36}}>{notes||t.notH}</div>}
+        :<div onClick={()=>setEditN(true)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setEditN(true);}}} role="button" tabIndex={0} style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:8,padding:'8px 10px',cursor:'text',fontSize:13,color:notes?C.tx:C.mu,lineHeight:1.6,minHeight:36}}>{notes||t.notH}</div>}
       </div>
       {/* dodatkowe akcje */}
       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:5,marginBottom:5}}>
         <Btn C={C} o={()=>{
           const n=toggleCooked(r.id);const nowCooked=n.includes(r.id);setIsCooked(nowCooked);
-          if(nowCooked){const ng=updateGamification();deductFromPantry(r,sc);if(sessId)updateUserStreak(sessId,ng.streak,ng.totalCooked).catch(()=>{});}
+          if(nowCooked){const ng=updateGamification();if(sessId)updateUserStreak(sessId,ng.streak,ng.totalCooked).catch(()=>{});}
         }} bg={isCooked?`${C.gr}18`:C.dim} fg={isCooked?C.gr:C.mu} ch={isCooked?t.cooked:t.notCooked} s={{...BUTTON_PRESETS.compact,border:`1px solid ${isCooked?C.gr+'44':C.bd}`}} />
         <Btn C={C} o={()=>printRecipe(r)} bg={`${C.bl}18`} fg={C.bl} ch={t.pdf} s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.bl}44`}} />
       </div>
@@ -188,6 +148,7 @@ export function PrivD({C,t,r,lang,onUpd,onDel,onShr,onUns,onCook,inShop,onShop,s
 /* ── szczegóły publicznego przepisu ── */
 export function PubD({C,t,r,lang,sess,favs,showAds,onUpd,onFav,onAdmDel,onProf,onReport,onUpgrade,onCook,inShop,onShop}){
   const [cmt,setCmt]=useState('');
+  const [commentMsg,setCommentMsg]=useState(null);
   const [svc,setSvc]=useState(r.portions||3);
   const [imperial,setImperial]=useState(false);
   const [logged,setLogged]=useState(false);
@@ -198,6 +159,11 @@ export function PubD({C,t,r,lang,sess,favs,showAds,onUpd,onFav,onAdmDel,onProf,o
   const lkd=sess&&r.likes?.includes(sess.id);
   const isFv=favs?.includes(r.id);
   const ar=avgR(r.ratings);
+  useEffect(()=>{
+    if(!commentMsg)return;
+    const to=setTimeout(()=>setCommentMsg(null),2600);
+    return()=>clearTimeout(to);
+  },[commentMsg]);
 
   const doTranslate=async()=>{
     if(xlated){setXlated(null);return;}
@@ -213,12 +179,25 @@ export function PubD({C,t,r,lang,sess,favs,showAds,onUpd,onFav,onAdmDel,onProf,o
   const avgR=rr=>{const v=Object.values(rr||{});return v.length?(v.reduce((a,b)=>a+b,0)/v.length).toFixed(1):null;};
   const doLk=()=>{if(!sess)return;const l=r.likes||[];onUpd({likes:lkd?l.filter(x=>x!==sess.id):[...l,sess.id]});};
   const doR=n=>{if(!sess)return;onUpd({ratings:{...(r.ratings||{}),[sess.id]:n}});};
-  const doC=()=>{
+  const doC=async()=>{
     if(!sess||!cmt.trim())return;
     const c={id:gId(),userId:sess.id,userName:sess.username,text:cmt.trim(),createdAt:new Date().toISOString()};
-    onUpd({comments:[...(r.comments||[]),c]});setCmt('');
+    try{
+      await onUpd({comments:[...(r.comments||[]),c]});
+      setCommentMsg(lang==='pl'?'Komentarz dodany.':'Comment added.');
+      setCmt('');
+    }catch{
+      setCommentMsg(lang==='pl'?'Nie udało się dodać komentarza.':'Failed to add comment.');
+    }
   };
-  const dC=cid=>onUpd({comments:(r.comments||[]).filter(c=>c.id!==cid)});
+  const dC=async cid=>{
+    try{
+      await onUpd({comments:(r.comments||[]).filter(c=>c.id!==cid)});
+      setCommentMsg(lang==='pl'?'Komentarz usunięty.':'Comment deleted.');
+    }catch{
+      setCommentMsg(lang==='pl'?'Nie udało się usunąć komentarza.':'Failed to delete comment.');
+    }
+  };
 
   return(
     <div style={{height:'100%',overflowY:'auto',color:C.tx}}>
@@ -233,7 +212,7 @@ export function PubD({C,t,r,lang,sess,favs,showAds,onUpd,onFav,onAdmDel,onProf,o
           <div style={{flex:1,minWidth:0}}>
             <h1 style={{fontFamily:FT,fontSize:17,margin:'0 0 2px',lineHeight:1.3,color:C.tx}}>{r.title}</h1>
             {r.titleEN&&<div style={{color:C.mu,fontSize:11,marginBottom:3,fontStyle:'italic'}}>{r.titleEN}</div>}
-            <div onClick={()=>onProf&&onProf(r.authorId)} style={{color:C.mu,fontSize:11,marginBottom:4,cursor:'pointer'}}>{t.by} <strong style={{color:C.bl}}>{r.authorName}</strong></div>
+            <button type="button" onClick={()=>onProf&&onProf(r.authorId)} style={{color:C.mu,fontSize:11,marginBottom:4,cursor:'pointer',background:'none',border:'none',padding:0,textAlign:'left'}}>{t.by} <strong style={{color:C.bl}}>{r.authorName}</strong></button>
             {r.tags?.length>0&&<div style={{fontSize:11,color:C.pu,marginBottom:4}}>{r.tags.join(' ')}</div>}
             <div style={{display:'flex',gap:3,flexWrap:'wrap'}}>
               <Tag c={C.am}>⏱{r.timeMinutes}{t.min}</Tag>
@@ -306,6 +285,7 @@ export function PubD({C,t,r,lang,sess,favs,showAds,onUpd,onFav,onAdmDel,onProf,o
         <Dv C={C}/>
         {/* komentarze */}
         <h3 style={{fontFamily:FT,fontSize:13,color:C.am,margin:'0 0 9px'}}>💬 {r.comments?.length||0}</h3>
+        {!!commentMsg&&<div style={{fontSize:11,color:C.mu,background:C.dim,border:`1px solid ${C.bd}`,borderRadius:7,padding:'6px 8px',marginBottom:8}}>{commentMsg}</div>}
         {(r.comments||[]).map(c=>(
           <div key={c.id} style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:8,padding:'8px 10px',marginBottom:6}}>
             <div style={{display:'flex',justifyContent:'space-between',marginBottom:3}}>

@@ -9,11 +9,11 @@ export const GOALS_KEY     = 'kai_goals';
 export const DAILY_KEY     = 'kai_daily';
 export const COLL_KEY      = 'kai_collections';
 export const PLAN_KEY      = 'kai_planner';
-export const PANT_KEY      = 'kai_pantry';
 export const PREF_KEY      = 'kai_prefs';
 export const PRICE_KEY     = 'kai_prices';
 export const GAM_KEY       = 'kai_gam';
 export const SHOP_KEY      = 'kai_shop';
+export const SHOPPING_STATE_KEY = 'kai_shopping_state_v1';
 export const REPORTS_KEY   = 'kai_reports';
 export const ONBOARD_KEY   = 'kai_onboard';
 export const APP_THEME_KEY = 'kai_theme';
@@ -25,13 +25,14 @@ export const PLAN_HIST_KEY = 'kai_plan_hist';
 export const UNAME_CNT_KEY = 'kai_uname_cnt';
 export const GROUPS_KEY    = 'kai_groups';
 export const JOINED_KEY    = 'kai_joined';
+const SHOPPING_LEGACY_KEYS = ['kai_shopping_state', 'kai_shop_list', 'kai_shoplist'];
+const SHOPPING_LEGACY_CHECKED_KEYS = ['kai_shop_checked', 'kai_shopping_checked'];
 
 /* pomocnik do bezpiecznego parsowania */
 const safe = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; }
   catch { return fallback; }
 };
-
 /* ── ugotowane przepisy ── */
 export const getCooked   = () => safe(COOKED_KEY, []);
 export const setCooked   = ids => localStorage.setItem(COOKED_KEY, JSON.stringify(ids));
@@ -43,7 +44,11 @@ export const toggleCooked = id => {
 
 /* ── profil aplikacji ── */
 const PROF_DEFAULT = { avatar: '👨‍🍳', color: '#f59e0b', animation: 'none', bio: '', country: '', pinnedBadges: [] };
-export const getProfApp  = () => safe(PROF_KEY, null) || PROF_DEFAULT;
+export const getProfApp  = () => {
+  const raw = safe(PROF_KEY, null);
+  if (!raw || typeof raw !== 'object') return { ...PROF_DEFAULT };
+  return { ...PROF_DEFAULT, ...raw };
+};
 export const saveProfApp = p  => localStorage.setItem(PROF_KEY, JSON.stringify(p));
 
 /* ── historia odżywiania ── */
@@ -94,27 +99,50 @@ export const savePlanDone = d  => localStorage.setItem(PLAN_DONE_KEY, JSON.strin
 export const getPlanHist  = () => safe(PLAN_HIST_KEY, []);
 export const savePlanHist = h  => localStorage.setItem(PLAN_HIST_KEY, JSON.stringify(h));
 
-/* ── spiżarnia ── */
-export const getPantry  = () => safe(PANT_KEY, []);
-export const savePantry = p  => localStorage.setItem(PANT_KEY, JSON.stringify(p));
-export const addToPantry = (name, amount, unit) => {
-  const p   = getPantry();
-  const idx = p.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
-  if (idx >= 0) { p[idx].amount += amount; if (p[idx].status === 'out') p[idx].status = 'low'; }
-  else p.push({ id: Date.now().toString(36), name, amount, unit, status: 'have' });
-  savePantry(p);
+/* ── shopping list (lista + checked) ── */
+const normalizeShoppingState = raw => {
+  const obj = raw && typeof raw === 'object' ? raw : {};
+  const recipes = Array.isArray(obj.recipes)
+    ? obj.recipes.filter(r => r && typeof r === 'object' && r.id != null)
+    : Array.isArray(raw)
+      ? raw.filter(r => r && typeof r === 'object' && r.id != null)
+      : [];
+  const checked = obj.checked && typeof obj.checked === 'object' && !Array.isArray(obj.checked) ? obj.checked : {};
+  return { recipes, checked };
 };
-export const deductFromPantry = (r, sc) => {
-  const p = getPantry();
-  (r.ingredients || []).forEach(ig => {
-    const amt = ig.amount * sc;
-    const idx = p.findIndex(x => x.name.toLowerCase() === ig.name.toLowerCase());
-    if (idx >= 0) {
-      p[idx].amount = Math.max(0, (p[idx].amount || 0) - amt);
-      p[idx].status = p[idx].amount <= 0 ? 'out' : p[idx].amount < amt * 0.5 ? 'low' : 'have';
+
+export const getShoppingState = () => {
+  const current = normalizeShoppingState(safe(SHOPPING_STATE_KEY, null));
+  if (current.recipes.length || Object.keys(current.checked).length) return current;
+
+  // Defensive migration from older keys/shapes.
+  for (const key of SHOPPING_LEGACY_KEYS) {
+    const legacy = safe(key, null);
+    const migrated = normalizeShoppingState(legacy);
+    if (!migrated.recipes.length && !Object.keys(migrated.checked).length) continue;
+    for (const checkedKey of SHOPPING_LEGACY_CHECKED_KEYS) {
+      const legacyChecked = safe(checkedKey, null);
+      if (legacyChecked && typeof legacyChecked === 'object' && !Array.isArray(legacyChecked)) {
+        migrated.checked = legacyChecked;
+        break;
+      }
     }
-  });
-  savePantry(p);
+    localStorage.setItem(SHOPPING_STATE_KEY, JSON.stringify(migrated));
+    return migrated;
+  }
+
+  const onlyChecked = SHOPPING_LEGACY_CHECKED_KEYS.reduce((acc, key) => {
+    if (Object.keys(acc).length) return acc;
+    const parsed = safe(key, null);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    return acc;
+  }, {});
+  return { recipes: [], checked: onlyChecked };
+};
+
+export const saveShoppingState = s => {
+  const normalized = normalizeShoppingState(s);
+  localStorage.setItem(SHOPPING_STATE_KEY, JSON.stringify(normalized));
 };
 
 /* ── preferencje diety ── */

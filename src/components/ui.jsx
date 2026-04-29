@@ -1,18 +1,7 @@
 /* ── MAŁE KOMPONENTY UI ─────────────────────────────────────── */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useId } from 'react';
 import { FT, FB, LAYOUT, SPACING, TYPO } from '../constants.js';
-
-/* ładowanie fontów Google */
-export function GFonts(){
-  useEffect(()=>{
-    const l=document.createElement('link');
-    l.rel='stylesheet';
-    l.href='https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@300;400;500;600&display=swap';
-    document.head.appendChild(l);
-    return()=>{try{document.head.removeChild(l);}catch{}};
-  },[]);
-  return null;
-}
+import { handleDialogTabKeyDown } from '../utils/coreHelpers.js';
 
 /* kolorowy tag (etykietka) */
 export const Tag=({c,children,sm})=>(
@@ -106,14 +95,30 @@ export function Btn({ C, ch, o, d, bg, fg, s = {} }) {
 }
 
 /* okno modalne */
-export function Mdl({C,o,ti,children,mW=460}){
+export function Mdl({C,o,ti,children,mW=460,closeAria='Close'}){
+  const titleId=useId();
+  const panelRef=useRef(null);
+  const prevFocusRef=useRef(null);
+  useEffect(()=>{
+    prevFocusRef.current=document.activeElement;
+    const id=setTimeout(()=>{
+      const el=panelRef.current;
+      if(!el)return;
+      const first=el.querySelector('button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])');
+      (first||el).focus?.();
+    },0);
+    return()=>{
+      clearTimeout(id);
+      try{prevFocusRef.current?.focus?.();}catch{}
+    };
+  },[]);
   return(
-    <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.88)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:999,padding:16}}
+    <div role="presentation" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.88)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:3000,padding:16}}
       onClick={e=>{if(e.target===e.currentTarget)o();}}>
-      <div style={{background:C.card,borderRadius:14,width:'100%',maxWidth:mW,border:`1px solid ${C.bd}`,overflow:'hidden',boxShadow:'0 24px 60px rgba(0,0,0,0.5)',maxHeight:'90vh',display:'flex',flexDirection:'column'}}>
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={e=>handleDialogTabKeyDown(e,panelRef.current)} style={{background:C.card,borderRadius:14,width:'100%',maxWidth:mW,border:`1px solid ${C.bd}`,overflow:'hidden',boxShadow:'0 24px 60px rgba(0,0,0,0.5)',maxHeight:'90vh',display:'flex',flexDirection:'column',outline:'none'}}>
         <div style={{padding:'12px 16px',borderBottom:`1px solid ${C.bd}`,display:'flex',alignItems:'center',justifyContent:'space-between',flexShrink:0}}>
-          <span style={{fontFamily:FT,fontSize:16,color:C.am}}>{ti}</span>
-          <button onClick={o} style={{background:'none',border:'none',color:C.mu,cursor:'pointer',fontSize:20,lineHeight:1}}>✕</button>
+          <span id={titleId} style={{fontFamily:FT,fontSize:16,color:C.am}}>{ti}</span>
+          <button type="button" onClick={o} aria-label={closeAria} style={{background:'none',border:'none',color:C.mu,cursor:'pointer',fontSize:20,lineHeight:1,minWidth:40,minHeight:40}}>✕</button>
         </div>
         <div style={{overflowY:'auto',flex:1}}>{children}</div>
       </div>
@@ -123,10 +128,10 @@ export function Mdl({C,o,ti,children,mW=460}){
 
 /* baner reklamowy (klik → upgrade) */
 export const AdBanner=({C,t,onUpgrade})=>(
-  <div onClick={onUpgrade} style={{background:`${C.am}10`,border:`1px solid ${C.am}22`,padding:'6px 12px',display:'flex',alignItems:'center',justifyContent:'space-between',cursor:'pointer',flexShrink:0}}>
+  <button type="button" onClick={onUpgrade} style={{background:`${C.am}10`,border:`1px solid ${C.am}22`,padding:'6px 12px',display:'flex',alignItems:'center',justifyContent:'space-between',cursor:'pointer',flexShrink:0,width:'100%',textAlign:'left'}}>
     <span style={{color:C.tx,fontSize:11,lineHeight:1.35}}>{t.adBanner}</span>
     <span style={{background:C.am,color:'#000',borderRadius:5,padding:'2px 8px',fontSize:10,fontWeight:700}}>↑ Upgrade</span>
-  </div>
+  </button>
 );
 
 /* inline blok reklamowy */

@@ -17,3 +17,6 @@ pnpm-debug.log*
 supabase/temp/
 
 supabase/.temp/
+
+test-results/
+playwright-report/

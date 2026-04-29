@@ -23,7 +23,6 @@ export function useEscapeCloseStack(config) {
       if (config.showNut) { e.preventDefault(); config.setShowNut(false); return; }
       if (config.showCols) { e.preventDefault(); config.setShowCols(false); return; }
       if (config.showPlan) { e.preventDefault(); config.setShowPlan(false); return; }
-      if (config.showPantry) { e.preventDefault(); config.setShowPantry(false); return; }
       if (config.showDiet) { e.preventDefault(); config.setShowDiet(false); return; }
       if (config.showGam) { e.preventDefault(); config.setShowGam(false); return; }
       if (config.showAI) { e.preventDefault(); config.setShowAI(false); config.setAiCategory(null); return; }
@@ -51,7 +50,6 @@ export function useEscapeCloseStack(config) {
     config.showNut,
     config.showCols,
     config.showPlan,
-    config.showPantry,
     config.showDiet,
     config.showGam,
     config.showAI,
@@ -74,7 +72,6 @@ export function useEscapeCloseStack(config) {
     config.setShowNut,
     config.setShowCols,
     config.setShowPlan,
-    config.setShowPantry,
     config.setShowDiet,
     config.setShowGam,
     config.setShowAI,

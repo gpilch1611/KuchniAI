@@ -10,6 +10,8 @@ const CORS = {
   'Access-Control-Allow-Origin':  '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-correlation-id',
 };
+const PROMPT_VERSION = '2026-04-b1-v1';
+// Changelog (B1): prompt versioning + safer AI output normalization.
 
 const SYS = `Jesteś doświadczonym szefem kuchni tworzącym przepisy dla domowych kucharzy-amatorów. Pisz naturalnie, ciepło i konkretnie jak pomocny kucharz, nie jak suchy bot.
 
@@ -100,6 +102,125 @@ const isNonEmptyString = (v: unknown) => typeof v === 'string' && v.trim().lengt
 const isFiniteNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 const normalizeMode = (mode: unknown) => (typeof mode === 'string' ? mode.trim().toLowerCase() : '');
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const MAX_TEXT_LEN = 350;
+const MAX_TITLE_LEN = 120;
+const MAX_INGREDIENT_NAME_LEN = 120;
+const MAX_UNIT_LEN = 20;
+const MAX_STEP_LEN = 700;
+
+function sanitizeText(input: unknown, maxLen = MAX_TEXT_LEN): string {
+  if (typeof input !== 'string') return '';
+  return input
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizeTitle(input: unknown): string {
+  return sanitizeText(input, MAX_TITLE_LEN).replace(/^["'\s]+|["'\s]+$/g, '');
+}
+
+function normalizeIngredientUnit(input: unknown): string {
+  const cleaned = sanitizeText(input, MAX_UNIT_LEN).toLowerCase();
+  const unitMap: Record<string, string> = {
+    g: 'g',
+    gram: 'g',
+    grams: 'g',
+    gr: 'g',
+    kg: 'kg',
+    kilogram: 'kg',
+    kilograms: 'kg',
+    ml: 'ml',
+    l: 'l',
+    szt: 'szt',
+    sztuka: 'szt',
+    sztuki: 'szt',
+    szklanka: 'szklanka',
+    szklanki: 'szklanka',
+    cup: 'cup',
+    cups: 'cup',
+    tsp: 'łyżeczka',
+    teaspoon: 'łyżeczka',
+    teaspoons: 'łyżeczka',
+    'łyżeczki': 'łyżeczka',
+    tbsp: 'łyżka',
+    tablespoon: 'łyżka',
+    tablespoons: 'łyżka',
+    'łyżki': 'łyżka',
+    pinch: 'szczypta',
+  };
+  return unitMap[cleaned] ?? cleaned;
+}
+
+function normalizeRecipePayload(parsed: Record<string, unknown>): { ok: true; data: RecipePayload } | { ok: false; reason: string } {
+  const title = sanitizeTitle(parsed.title);
+  const meatType = sanitizeText(parsed.meatType, 20).toLowerCase();
+  const flavor = sanitizeText(parsed.flavor, 20).toLowerCase();
+  if (!title) return { ok: false, reason: 'missing or invalid title' };
+  if (!meatType) return { ok: false, reason: 'missing or invalid meatType' };
+  if (!flavor) return { ok: false, reason: 'missing or invalid flavor' };
+
+  const requiredNumberFields = ['portions', 'timeMinutes', 'calories', 'protein', 'carbs', 'fat'] as const;
+  for (const key of requiredNumberFields) {
+    if (!isFiniteNumber(parsed[key])) return { ok: false, reason: `missing or invalid ${key}` };
+  }
+
+  if (!Array.isArray(parsed.ingredients) || parsed.ingredients.length === 0) {
+    return { ok: false, reason: 'ingredients must be a non-empty array' };
+  }
+  if (!Array.isArray(parsed.steps) || parsed.steps.length === 0) {
+    return { ok: false, reason: 'steps must be a non-empty array' };
+  }
+
+  const ingredients: Array<{ name: string; amount: number; unit: string }> = [];
+  for (let i = 0; i < parsed.ingredients.length; i++) {
+    const ingredient = parsed.ingredients[i];
+    if (!isObj(ingredient)) return { ok: false, reason: `ingredient ${i} is not an object` };
+    const name = sanitizeText(ingredient.name, MAX_INGREDIENT_NAME_LEN);
+    const unit = normalizeIngredientUnit(ingredient.unit);
+    const amount = typeof ingredient.amount === 'number' ? ingredient.amount : Number(ingredient.amount);
+    if (!name) return { ok: false, reason: `ingredient ${i} has invalid name` };
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: `ingredient ${i} has invalid amount` };
+    if (!unit) return { ok: false, reason: `ingredient ${i} has invalid unit` };
+    ingredients.push({
+      name: name.charAt(0).toLowerCase() + name.slice(1),
+      amount,
+      unit,
+    });
+  }
+
+  const steps: string[] = [];
+  for (let i = 0; i < parsed.steps.length; i++) {
+    const step = sanitizeText(parsed.steps[i], MAX_STEP_LEN);
+    if (!step) continue;
+    steps.push(step);
+  }
+  if (steps.length === 0) return { ok: false, reason: 'steps must contain at least one non-empty step' };
+  if (ingredients.length === 0) return { ok: false, reason: 'ingredients must contain at least one non-empty item' };
+
+  const titleEN = sanitizeTitle(parsed.titleEN);
+  return {
+    ok: true,
+    data: {
+      mode: 'recipe',
+      title,
+      titleEN: titleEN || undefined,
+      portions: parsed.portions as number,
+      timeMinutes: parsed.timeMinutes as number,
+      meatType,
+      flavor,
+      calories: parsed.calories as number,
+      protein: parsed.protein as number,
+      carbs: parsed.carbs as number,
+      fat: parsed.fat as number,
+      ingredients,
+      steps,
+    },
+  };
+}
 
 function getCorrelationId(req: Request): string {
   const incoming = req.headers.get('x-correlation-id')?.trim();
@@ -216,36 +337,7 @@ function validateChefChatPayload(parsed: Record<string, unknown>): { ok: true; d
 }
 
 function validateRecipePayload(parsed: Record<string, unknown>): { ok: true; data: RecipePayload } | { ok: false; reason: string } {
-  const requiredStringFields = ['title', 'meatType', 'flavor'] as const;
-  for (const key of requiredStringFields) {
-    if (!isNonEmptyString(parsed[key])) return { ok: false, reason: `missing or invalid ${key}` };
-  }
-
-  const requiredNumberFields = ['portions', 'timeMinutes', 'calories', 'protein', 'carbs', 'fat'] as const;
-  for (const key of requiredNumberFields) {
-    if (!isFiniteNumber(parsed[key])) return { ok: false, reason: `missing or invalid ${key}` };
-  }
-
-  if (!Array.isArray(parsed.ingredients) || parsed.ingredients.length === 0) {
-    return { ok: false, reason: 'ingredients must be a non-empty array' };
-  }
-  if (!Array.isArray(parsed.steps) || parsed.steps.length === 0) {
-    return { ok: false, reason: 'steps must be a non-empty array' };
-  }
-
-  for (let i = 0; i < parsed.ingredients.length; i++) {
-    const ingredient = parsed.ingredients[i];
-    if (!isObj(ingredient)) return { ok: false, reason: `ingredient ${i} is not an object` };
-    if (!isNonEmptyString(ingredient.name)) return { ok: false, reason: `ingredient ${i} has invalid name` };
-    if (!isFiniteNumber(ingredient.amount)) return { ok: false, reason: `ingredient ${i} has invalid amount` };
-    if (!isNonEmptyString(ingredient.unit)) return { ok: false, reason: `ingredient ${i} has invalid unit` };
-  }
-
-  for (let i = 0; i < parsed.steps.length; i++) {
-    if (!isNonEmptyString(parsed.steps[i])) return { ok: false, reason: `step ${i} is invalid` };
-  }
-
-  return { ok: true, data: parsed as unknown as RecipePayload };
+  return normalizeRecipePayload(parsed);
 }
 
 serve(async (req) => {
@@ -366,6 +458,7 @@ serve(async (req) => {
       return fail(400, 'bad_request', 'Request body must include string prompt', correlationId);
     }
     if (prompt.length > 350) return fail(400, 'prompt_too_long', 'Prompt exceeds 350 characters', correlationId);
+    console.info('generate-recipe request', { correlationId, promptVersion: PROMPT_VERSION, promptLength: prompt.length });
 
     // Call Groq
     const groqKey = Deno.env.get('GROQ_API_KEY');
@@ -448,12 +541,14 @@ serve(async (req) => {
     // Backward compatibility: older prompt variants could still return not_food.
     if (parsed.error === 'not_food') {
       const english = looksEnglish(prompt);
-      return json({
+      return responseJson({
         mode: 'chef_chat',
         message: english
           ? 'Happy to chat in chef mode. Want me to suggest a quick recipe based on what you have in your fridge?'
           : 'Jasne, moge pogadac jak szef kuchni. Chcesz, zebym zaproponowal szybki przepis dopasowany do tego, co masz w lodowce?',
         correlationId,
+        promptVersion: PROMPT_VERSION,
+        meta: { promptVersion: PROMPT_VERSION },
       }, 200, correlationId);
     }
 
@@ -466,7 +561,12 @@ serve(async (req) => {
           reason: validatedChat.reason,
         });
       }
-      return responseJson({ ...validatedChat.data, correlationId }, 200, correlationId);
+      return responseJson({
+        ...validatedChat.data,
+        correlationId,
+        promptVersion: PROMPT_VERSION,
+        meta: { promptVersion: PROMPT_VERSION },
+      }, 200, correlationId);
     }
 
     // Accept missing mode for compatibility, treat as recipe payload.
@@ -480,20 +580,36 @@ serve(async (req) => {
       });
     }
 
-    // Record usage
-    const { error: usageWriteError } = await supabase.from('ai_usage').upsert(
-      { user_id: user.id, date: todayStr, count: count + 1, last_used: Date.now(), reward_count: usage?.reward_count ?? 0 },
-      { onConflict: 'user_id' },
-    );
-    if (usageWriteError) {
-      console.error('ai_usage upsert failed', usageWriteError);
-      // Do not block recipe generation on analytics/quota write failure.
-      // Some hosted projects have restrictive grants on ai_usage.
+    // Record usage (atomic per user — avoids lost updates under parallel requests)
+    const nowMs = Date.now();
+    const { data: usageRpcData, error: usageRpcErr } = await supabase.rpc('increment_ai_usage_after_recipe', {
+      p_user_id: user.id,
+      p_today: todayStr,
+      p_max_daily: tier.aiDay,
+      p_hourly: tier.hourly,
+      p_now_ms: nowMs,
+    });
+    if (usageRpcErr) {
+      console.error('increment_ai_usage_after_recipe failed', usageRpcErr);
+      return fail(500, 'ai_usage_write_failed', 'Failed to record AI usage', correlationId);
+    }
+    const ur = usageRpcData as { ok?: boolean; reason?: string; msLeft?: number } | null;
+    if (!ur?.ok) {
+      if (ur?.reason === 'limit_hourly') {
+        return fail(429, 'limit_hourly', 'Hourly cooldown active', correlationId, { msLeft: ur.msLeft ?? 0 });
+      }
+      return fail(429, 'limit_daily', 'Daily AI limit reached', correlationId);
     }
 
-    return responseJson({ ...validatedRecipe.data, correlationId }, 200, correlationId);
+    console.info('generate-recipe success', { correlationId, promptVersion: PROMPT_VERSION, mode: 'recipe' });
+    return responseJson({
+      ...validatedRecipe.data,
+      correlationId,
+      promptVersion: PROMPT_VERSION,
+      meta: { promptVersion: PROMPT_VERSION },
+    }, 200, correlationId);
   } catch (err) {
-    console.error('generate-recipe internal error', { correlationId, err });
+    console.error('generate-recipe internal error', { correlationId, promptVersion: PROMPT_VERSION, err });
     return fail(500, 'internal', 'Unexpected internal error', correlationId);
   }
 });

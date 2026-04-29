@@ -68,10 +68,10 @@ export function RRow({C,t,r,lang,active,isPub,idx,showAd,dark,onClick,onViewUser
       <div style={{flex:1,minWidth:0}}>
         <div style={{fontWeight:600,fontSize:13,marginBottom:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:active?C.am:C.tx}}>{recipeTitle}</div>
         {isPub&&(
-          <div onClick={e=>{e.stopPropagation();onViewUser&&onViewUser({id:r.authorId,username:r.authorName});}}
-            style={{fontSize:11,color:C.mu,marginBottom:2,cursor:onViewUser?'pointer':'default',lineHeight:1.35}}>
+          <button type="button" onClick={e=>{e.stopPropagation();onViewUser&&onViewUser({id:r.authorId,username:r.authorName});}}
+            style={{fontSize:11,color:C.mu,marginBottom:2,cursor:onViewUser?'pointer':'default',lineHeight:1.35,background:'none',border:'none',padding:0,textAlign:'left'}}>
             👤 <span style={{color:onViewUser?C.bl:C.mu,textDecoration:onViewUser?'underline':'none'}}>{r.authorName}</span>
-          </div>
+          </button>
         )}
         <div style={{display:'flex',gap:3,flexWrap:'wrap',alignItems:'center'}}>
           <Tag c={C.am} sm>⏱{r.timeMinutes}{t.min}</Tag>
@@ -116,10 +116,10 @@ export function RCard({C,t,r,lang,isPub,idx,showAd,dark,onClick,onViewUser,getRe
       <div style={{padding:'10px 12px',flex:1,display:'flex',flexDirection:'column',gap:3}}>
         <div style={{fontFamily:FT,fontWeight:600,fontSize:13,lineHeight:1.3,color:C.tx,overflow:'hidden',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical'}}>{recipeTitle}</div>
         {isPub&&(
-          <div onClick={e=>{e.stopPropagation();onViewUser&&onViewUser({id:r.authorId,username:r.authorName});}}
-            style={{fontSize:11,color:C.mu,cursor:onViewUser?'pointer':'default',marginTop:1,lineHeight:1.35}}>
+          <button type="button" onClick={e=>{e.stopPropagation();onViewUser&&onViewUser({id:r.authorId,username:r.authorName});}}
+            style={{fontSize:11,color:C.mu,cursor:onViewUser?'pointer':'default',marginTop:1,lineHeight:1.35,background:'none',border:'none',padding:0,textAlign:'left'}}>
             👤 <span style={{color:onViewUser?C.bl:C.mu,textDecoration:onViewUser?'underline':'none'}}>{r.authorName}</span>
-          </div>
+          </button>
         )}
         {r.tags?.length>0&&<div style={{fontSize:10,color:C.pu,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.tags.slice(0,3).join(' ')}</div>}
         <div style={{display:'flex',gap:3,flexWrap:'wrap',marginTop:'auto',paddingTop:6}}>

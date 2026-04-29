@@ -8,15 +8,31 @@ import {
 
 export function useAppSessionActions(config) {
   const doLg = async u => {
-    await config.syncProfileMetaToLocal(u.id);
-    config.setSess(u);
-    config.setView('my');
-    config.setShowAuth(null);
-    config.setPriv(await getMyRecipes());
-    config.setFavs(await getFavorites());
-    const nsv = await getNotifSeenAt(u.id);
-    config.setNs(nsv);
-    config.setAiHist(await getAiHistory(u.id));
+    try {
+      await config.syncProfileMetaToLocal(u.id);
+      config.setSess(u);
+      config.setView('my');
+      config.setShowAuth(null);
+      const [priv, favs, nsv, aiHist] = await Promise.all([
+        getMyRecipes(),
+        getFavorites(),
+        getNotifSeenAt(u.id),
+        getAiHistory(u.id),
+      ]);
+      config.setPriv(priv);
+      config.setFavs(favs);
+      config.setNs(nsv);
+      config.setAiHist(aiHist);
+    } catch (e) {
+      if (typeof console !== 'undefined' && console.error) console.error('[doLg]', e);
+      config.setSess(u);
+      config.setView('my');
+      config.setShowAuth(null);
+      config.setPriv([]);
+      config.setFavs([]);
+      config.setNs(0);
+      config.setAiHist([]);
+    }
     if (!config.getOnboarded()) {
       setTimeout(() => config.setShowOnboard(true), 500);
     }
