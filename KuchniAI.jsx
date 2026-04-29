@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useId } from "react";
 
 import {
   MC,
@@ -84,8 +84,11 @@ import {
   createCommunityGroup,
   joinCommunityGroup,
   leaveCommunityGroup,
+  getSocialModuleStatus,
 } from "./src/services/social.js";
 
+import { useOverlayDepth, useRegisterLeafOverlay } from "./src/contexts/OverlayDepthContext.jsx";
+import CostMdl from "./src/components/CostMdl.jsx";
 import { useEscapeCloseStack } from "./src/hooks/useEscapeCloseStack.js";
 import { useAppBootstrap } from "./src/hooks/useAppBootstrap.js";
 import { useDirectMessagesMigration } from "./src/hooks/useDirectMessagesMigration.js";
@@ -97,9 +100,7 @@ import { useHomeFilters } from "./src/hooks/useHomeFilters.js";
 import { useResponsiveLayout } from "./src/hooks/useResponsiveLayout.js";
 import { useSelectionState } from "./src/hooks/useSelectionState.js";
 import { useNotificationsState, refreshMyCommentsCount } from "./src/hooks/useNotificationsState.js";
-import { useModalStateStage1 } from "./src/hooks/useModalStateStage1.js";
-import { useModalStateStage2 } from "./src/hooks/useModalStateStage2.js";
-import { useModalStateStage3 } from "./src/hooks/useModalStateStage3.js";
+import { useUnifiedModalState } from "./src/hooks/useUnifiedModalState.js";
 
 import ModalHost from "./src/components/ModalHost.jsx";
 import MainRecipePanel from "./src/components/MainRecipePanel.jsx";
@@ -135,6 +136,8 @@ import {
   toggleArrayValue,
   isElementNearBottom,
   upsertConversationMeta,
+  mergeRealtimeMessages,
+  getRealtimeMessageKey,
   getLeagueForLikes,
   getTopRatedRecipes,
   getTopAuthorsByLikes,
@@ -146,8 +149,6 @@ import {
   getPlannerHistoryStats,
   createDailyNutrition,
   shouldArchiveDailyNutrition,
-  mergePantryItem,
-  deductRecipeFromPantry,
   getEarnedBadges,
   getLockedBadges,
   isBadgeEarned,
@@ -156,11 +157,22 @@ import {
   getReportStateSortScore,
   getRankingMedalStyle,
   getTabButtonStyle,
+  handleDialogTabKeyDown,
   getRecipeTitleForLanguage,
   canAddFavoriteByTier,
   buildUpdatedGamificationState,
 } from "./src/utils/coreHelpers.js";
 import { BREAKPOINTS, LAYOUT } from "./src/constants.js";
+import {
+  getPlan,
+  savePlan,
+  getPlanDone,
+  savePlanDone,
+  getPlanHist,
+  savePlanHist,
+  getShoppingState,
+  saveShoppingState,
+} from "./src/storage.js";
 
 /* ── CONFIG ─────────────────────────────────────────────────── */
 const TIERS=TIERS_CFG;
@@ -228,22 +240,10 @@ const logToDaily=(r,sc)=>{const d=getDailyNut();d.cal+=Math.round((r.calories||0
 const resetDailyNut=()=>{const d=createDailyNutrition(todayStr());localStorage.setItem(DAILY_KEY,JSON.stringify(d));return d;};
 const getLocalCols=()=>{try{return JSON.parse(localStorage.getItem(COLL_KEY)||'[]');}catch{return[];}};
 const saveLocalCols=c=>localStorage.setItem(COLL_KEY,JSON.stringify(c));
-const PLAN_KEY='kai_planner';const PANT_KEY='kai_pantry';const PREF_KEY='kai_prefs';const PRICE_KEY='kai_prices';const GAM_KEY='kai_gam';
-const PLAN_DONE_KEY='kai_plan_done';
-const PLAN_HIST_KEY='kai_plan_hist';
+const PREF_KEY='kai_prefs';const PRICE_KEY='kai_prices';const GAM_KEY='kai_gam';
 const UNAME_CNT_KEY='kai_uname_cnt';
-const getPlanDone=()=>{try{return JSON.parse(localStorage.getItem(PLAN_DONE_KEY)||'{}');}catch{return{};}};
-const savePlanDone=d=>localStorage.setItem(PLAN_DONE_KEY,JSON.stringify(d));
-const getPlanHist=()=>{try{return JSON.parse(localStorage.getItem(PLAN_HIST_KEY)||'[]');}catch{return[];}};
-const savePlanHist=h=>localStorage.setItem(PLAN_HIST_KEY,JSON.stringify(h));
 const getUnameCnt=()=>{try{return parseInt(localStorage.getItem(UNAME_CNT_KEY)||'0',10);}catch{return 0;}};
 const saveUnameCnt=n=>localStorage.setItem(UNAME_CNT_KEY,String(n));
-const getPlan=()=>{try{return JSON.parse(localStorage.getItem(PLAN_KEY)||'{}');}catch{return{};}};
-const savePlan=p=>localStorage.setItem(PLAN_KEY,JSON.stringify(p));
-const getPantry=()=>{try{return JSON.parse(localStorage.getItem(PANT_KEY)||'[]');}catch{return[];}};
-const savePantry=p=>localStorage.setItem(PANT_KEY,JSON.stringify(p));
-const addToPantry=(name,amount,unit)=>{const p=mergePantryItem(getPantry(),name,amount,unit,gId);savePantry(p);};
-const deductFromPantry=(r,sc)=>{const p=deductRecipeFromPantry(getPantry(),r,sc);savePantry(p);};
 const getPrefs=()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'null')||{diets:[],allergies:[]};}catch{return{diets:[],allergies:[]};}};
 const savePrefs=p=>localStorage.setItem(PREF_KEY,JSON.stringify(p));
 const getPrices=()=>{try{return JSON.parse(localStorage.getItem(PRICE_KEY)||'{}');}catch{return{};}};
@@ -425,12 +425,11 @@ const T={
     colT:'📚 Kolekcje',colNew:'+ Nowa kolekcja',colName:'Nazwa kolekcji...',colCreate:'Utwórz',colAdd:'Dodaj do kolekcji',colAdded:'✓ Dodano',colEmpty:'Brak kolekcji. Utwórz pierwszą!',colDel:'Usuń kolekcję',
     nutT:'🎯 Cele żywieniowe',nutCal:'Kalorie (cel dzienny)',nutProt:'Białko (g)',nutCarb:'Węgle (g)',nutFat:'Tłuszcze (g)',nutSave:'Zapisz cele',nutReset:'Resetuj dzień',nutProg:'Postęp dzienny',logNut:'🎯 Dodaj do celów',
     planT:'📅 Planer tygodnia',planMon:'Pon',planTue:'Wt',planWed:'Śr',planThu:'Czw',planFri:'Pt',planSat:'Sob',planSun:'Nie',planBrk:'Śniadanie',planLun:'Obiad',planDin:'Kolacja',planPick:'Wybierz przepis',planClear:'Wyczyść',planNoR:'Brak przepisów.',
-    pantT:'🥫 Spiżarnia',pantAdd:'+ Dodaj',pantName:'Składnik',pantAmt:'Ilość',pantUnit:'Jedn.',pantHave:'Jest',pantLow:'Mało',pantOut:'Brak',pantClear:'Wyczyść wszystko',pantEmpty:'Spiżarnia pusta!',
     dietT:'🥗 Preferencje',dietStyle:'Styl diety',dietAllerT:'Alergie',dietSave:'Zapisz preferencje',dietInfo:'Twoje preferencje są zapisane lokalnie.',
     voiceStart:'🎤 Dyktuj',voiceStop:'⏹ Stop',voiceErr:'Mikrofon niedostępny',
     costT:'💰 Wycena',costPer:'na porcję',costTotal:'Łącznie',costSet:'Ceny składników (zł/100g)',costSave:'Zapisz',costUnit:'zł/100g',
     gamT:'🏆 Osiągnięcia',gamStreak:'🔥 Seria',gamDays:'dni z rzędu',gamBadges:'Odznaki',gamBoard:'Ranking',gamCooked:'ugotowanych',gamBadgesN:'odznak',gamNone:'Ugotuj przepis, aby zdobyć pierwszą odznakę!',gamLocked:'Do zdobycia',gamEarned:'Zdobyte',gamNoData:'Brak danych w rankingu.',
-    planDone:'✓ Zrobione',planUndo:'Cofnij',planHistT:'📊 Historia planera',planHistEmpty:'Brak historii tygodni.',planHistWeek:'Tydzień',planFreqT:'Najczęstsze przepisy',planStatCooked:'ugotowano',planStatPlan:'zaplanowano',planSaveWeek:'Zapisz tydzień w historii',planCookDone:'Oznacz jako zrobione + odejmij ze spiżarni',
+    planDone:'✓ Zrobione',planUndo:'Cofnij',planHistT:'📊 Historia planera',planHistEmpty:'Brak historii tygodni.',planHistWeek:'Tydzień',planFreqT:'Najczęstsze przepisy',planStatCooked:'ugotowano',planStatPlan:'zaplanowano',planSaveWeek:'Zapisz tydzień w historii',planToShop:'Dodaj tydzień do listy',planCookDone:'Oznacz jako zrobione',
     unameChangeT:'Zmień nick',unameNew:'Nowy nick...',unameFree:'Pierwsza zmiana: gratis',unamePaid:'Kolejna zmiana: 2 zł',unameChange:'Zmień nick',unameOk:'✓ Zmieniono!',unameErr:'Nick za krótki (min. 3 znaki).',
     profOther:'Profil użytkownika',
     transT:'Tłumaczę...',transErr:'Błąd tłumaczenia',
@@ -454,12 +453,11 @@ const T={
     colT:'📚 Collections',colNew:'+ New collection',colName:'Collection name...',colCreate:'Create',colAdd:'Add to collection',colAdded:'✓ Added',colEmpty:'No collections yet.',colDel:'Delete',
     nutT:'🎯 Nutrition Goals',nutCal:'Calories (daily)',nutProt:'Protein (g)',nutCarb:'Carbs (g)',nutFat:'Fat (g)',nutSave:'Save goals',nutReset:'Reset day',nutProg:'Daily progress',logNut:'🎯 Log to goals',
     planT:'📅 Meal Planner',planMon:'Mon',planTue:'Tue',planWed:'Wed',planThu:'Thu',planFri:'Fri',planSat:'Sat',planSun:'Sun',planBrk:'Breakfast',planLun:'Lunch',planDin:'Dinner',planPick:'Pick recipe',planClear:'Clear',planNoR:'No recipes.',
-    pantT:'🥫 Pantry',pantAdd:'+ Add',pantName:'Ingredient',pantAmt:'Amount',pantUnit:'Unit',pantHave:'Have',pantLow:'Low',pantOut:'Out',pantClear:'Clear all',pantEmpty:'Pantry empty!',
     dietT:'🥗 Preferences',dietStyle:'Diet style',dietAllerT:'Allergies',dietSave:'Save preferences',dietInfo:'Your preferences are saved locally.',
     voiceStart:'🎤 Speak',voiceStop:'⏹ Stop',voiceErr:'Microphone unavailable',
     costT:'💰 Cost',costPer:'per serving',costTotal:'Total',costSet:'Ingredient prices',costSave:'Save',costUnit:'per 100g',
     gamT:'🏆 Achievements',gamStreak:'🔥 Streak',gamDays:'days in a row',gamBadges:'Badges',gamBoard:'Leaderboard',gamCooked:'cooked',gamBadgesN:'badges',gamNone:'Cook a recipe to earn your first badge!',gamLocked:'Locked',gamEarned:'Earned',gamNoData:'No leaderboard data.',
-    planDone:'✓ Done',planUndo:'Undo',planHistT:'📊 Planner History',planHistEmpty:'No week history yet.',planHistWeek:'Week',planFreqT:'Most frequent recipes',planStatCooked:'cooked',planStatPlan:'planned',planSaveWeek:'Save week to history',planCookDone:'Mark as done + deduct from pantry',
+    planDone:'✓ Done',planUndo:'Undo',planHistT:'📊 Planner History',planHistEmpty:'No week history yet.',planHistWeek:'Week',planFreqT:'Most frequent recipes',planStatCooked:'cooked',planStatPlan:'planned',planSaveWeek:'Save week to history',planToShop:'Add week to shopping',planCookDone:'Mark as done',
     unameChangeT:'Change username',unameNew:'New username...',unameFree:'First change: free',unamePaid:'Next change: 2 PLN',unameChange:'Change username',unameOk:'✓ Changed!',unameErr:'Username too short (min. 3 chars).',
     profOther:'User Profile',
     transT:'Translating...',transErr:'Translation error',
@@ -474,19 +472,34 @@ const ING={
 };
 
 /* ── SMALL UI ────────────────────────────────────────────────── */
-function GFonts(){useEffect(()=>{const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@300;400;500;600&display=swap';document.head.appendChild(l);return()=>{try{document.head.removeChild(l);}catch{}}},[]);return null;}
 const Tag=({c,children,sm})=><span style={{fontSize:sm?10:11,padding:sm?'1px 5px':'2px 7px',background:`${c}22`,color:c,border:`1px solid ${c}44`,borderRadius:5,fontWeight:600,whiteSpace:'nowrap'}}>{children}</span>;
 const Dv=({C})=><div style={{height:1,background:C.bd,margin:'11px 0'}}/>;
 const Lb=({C,ch})=><div style={{color:C.mu,fontSize:11,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:6}}>{ch}</div>;
 const Ip=({C,v,o,p,t='text',s={},kd})=><input type={t} value={v} onChange={o} onKeyDown={kd} placeholder={p} onFocus={e=>{e.currentTarget.style.borderColor=C.am+'88';e.currentTarget.style.boxShadow=`0 0 0 2px ${C.am}22`;}} onBlur={e=>{e.currentTarget.style.borderColor=C.bd;e.currentTarget.style.boxShadow='none';}} style={{width:'100%',background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'9px 11px',fontSize:14,fontFamily:FB,boxSizing:'border-box',outline:'none',transition:'border-color .15s, box-shadow .15s',...s}}/>;
 const Btn=({C,ch,o,d,bg,fg,s={}})=><button onClick={o} disabled={d} onMouseDown={e=>{if(!d)e.currentTarget.style.transform='translateY(1px)';}} onMouseUp={e=>{e.currentTarget.style.transform='none';}} onMouseLeave={e=>{e.currentTarget.style.transform='none';}} style={{background:d?C.dim:(bg||C.am),color:d?C.mu:(fg||'#000'),border:'none',borderRadius:8,padding:'9px 16px',cursor:d?'not-allowed':'pointer',fontWeight:700,fontSize:13,fontFamily:FB,transition:'transform .08s, filter .12s',...s}}>{ch}</button>;
 
-function Mdl({C,o,ti,children,mW=460}){
-  return(<div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.88)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:3000,padding:'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))'}} onClick={e=>{if(e.target===e.currentTarget)o();}}>
-    <div style={{background:C.card,borderRadius:14,width:'100%',maxWidth:mW,border:`1px solid ${C.bd}`,overflow:'hidden',boxShadow:'0 24px 60px rgba(0,0,0,0.5)',maxHeight:'92dvh',display:'flex',flexDirection:'column'}}>
+function Mdl({C,o,ti,children,mW=460,closeAria='Close'}){
+  const titleId=useId();
+  const panelRef=useRef(null);
+  const prevFocusRef=useRef(null);
+  useEffect(()=>{
+    prevFocusRef.current=document.activeElement;
+    const id=setTimeout(()=>{
+      const el=panelRef.current;
+      if(!el)return;
+      const first=el.querySelector('button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])');
+      (first||el).focus?.();
+    },0);
+    return()=>{
+      clearTimeout(id);
+      try{prevFocusRef.current?.focus?.();}catch{}
+    };
+  },[]);
+  return(<div role="presentation" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.88)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:3000,padding:'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))'}} onClick={e=>{if(e.target===e.currentTarget)o();}}>
+    <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={e=>handleDialogTabKeyDown(e,panelRef.current)} style={{background:C.card,borderRadius:14,width:'100%',maxWidth:mW,border:`1px solid ${C.bd}`,overflow:'hidden',boxShadow:'0 24px 60px rgba(0,0,0,0.5)',maxHeight:'92dvh',display:'flex',flexDirection:'column',outline:'none'}}>
       <div style={{padding:'12px 16px',borderBottom:`1px solid ${C.bd}`,display:'flex',alignItems:'center',justifyContent:'space-between',flexShrink:0}}>
-        <span style={{fontFamily:FT,fontSize:16,color:C.am}}>{ti}</span>
-        <button onClick={o} style={{background:'none',border:'none',color:C.mu,cursor:'pointer',fontSize:20,lineHeight:1,minWidth:40,minHeight:40}}>✕</button>
+        <span id={titleId} style={{fontFamily:FT,fontSize:16,color:C.am}}>{ti}</span>
+        <button type="button" onClick={o} aria-label={closeAria} style={{background:'none',border:'none',color:C.mu,cursor:'pointer',fontSize:20,lineHeight:1,minWidth:40,minHeight:40}}>✕</button>
       </div>
       <div style={{overflowY:'auto',flex:1}}>{children}</div>
     </div>
@@ -566,12 +579,15 @@ function CookingMode({C,t,r,onClose}){
 }
 
 /* ── SHOPPING LIST ───────────────────────────────────────────── */
-function ShoppingListMdl({C,t,lang,recipes,onRemove,onClear,onClose}){
+function ShoppingListMdl({C,t,lang,recipes,checked,onCheckedChange,onRemove,onClear,onClose}){
   const [svcMap,setSvcMap]=useState(()=>Object.fromEntries(recipes.map(r=>[r.id,r.portions||3])));
   const items=aggregateShoppingItems(recipes,svcMap);
-  const [bought,setBought]=useState({});
   const copy=()=>{const txt=items.map(i=>`- ${i.name}: ${i.amount}${i.unit}`).join('\n');navigator.clipboard?.writeText(txt);};
-  const markBought=(item)=>{const k=`${item.name}__${item.unit}`;if(bought[k])return;setBought(b=>({...b,[k]:true}));addToPantry(item.name,item.amount,item.unit);};
+  const markBought=(item)=>{
+    const k=`${item.name}__${item.unit}`;
+    if(checked[k])return;
+    onCheckedChange(prev=>({...prev,[k]:true}));
+  };
   return(<Mdl C={C} o={onClose} ti={t.shop} mW={480}><div style={{padding:'14px 16px'}}>
     {recipes.length>0&&<div style={{marginBottom:10}}>
       <div style={{color:C.mu,fontSize:11,marginBottom:6}}>{t.shopFrom}</div>
@@ -591,7 +607,7 @@ function ShoppingListMdl({C,t,lang,recipes,onRemove,onClear,onClose}){
     {items.length===0
       ?<div style={{padding:'24px 0',textAlign:'center',color:C.mu,fontSize:13}}>{t.shopEmpty}</div>
       :<ul style={{margin:'0 0 14px',padding:'0 0 0 0',listStyle:'none'}}>
-        {items.map((item,idx)=>{const k=`${item.name}__${item.unit}`;const isBought=!!bought[k];return<li key={idx} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,marginBottom:6,color:isBought?C.mu:C.tx,lineHeight:1.5,textDecoration:isBought?'line-through':'none'}}>
+        {items.map((item,idx)=>{const k=`${item.name}__${item.unit}`;const isBought=!!checked[k];return<li key={idx} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,marginBottom:6,color:isBought?C.mu:C.tx,lineHeight:1.5,textDecoration:isBought?'line-through':'none'}}>
           <button onClick={()=>markBought(item)} style={{flexShrink:0,width:22,height:22,borderRadius:5,border:`1px solid ${isBought?C.gr:C.bd}`,background:isBought?`${C.gr}22`:'none',cursor:'pointer',color:isBought?C.gr:C.mu,fontSize:12,display:'flex',alignItems:'center',justifyContent:'center',fontFamily:FB}}>{isBought?'✓':''}</button>
           <span><strong style={{color:isBought?C.mu:C.am}}>{item.amount}{unitLabel(item.unit,lang)}</strong> {item.name}</span>
         </li>;})}
@@ -741,7 +757,7 @@ function CollectionsMdl({C,t,recipes,lang,onClose,onSelect}){
 }
 
 /* ── MEAL PLANNER ───────────────────────────────────────────── */
-function MealPlannerMdl({C,t,recipes,onClose,onSelectRecipe}){
+function MealPlannerMdl({C,t,lang,recipes,shoppingRecipeIds,onAddPlannedToShopping,onClose,onSelectRecipe}){
   const [plan,setPlanState]=useState(getPlan);
   const [done,setDoneState]=useState(getPlanDone);
   const [pick,setPick]=useState(null);
@@ -752,8 +768,24 @@ function MealPlannerMdl({C,t,recipes,onClose,onSelectRecipe}){
   const slotCol={brk:C.am,lun:C.gr,din:C.bl};
   const weekDates=getCurrentWeekDates();
   const dayNames=[t.planMon,t.planTue,t.planWed,t.planThu,t.planFri,t.planSat,t.planSun];
+  const getEntryMeta=(entry,slotDefaultPortions=3)=>{
+    if(entry&&typeof entry==='object'&&!Array.isArray(entry)){
+      const recId=entry.id??entry.recipeId??null;
+      const plannedPortions=Number(entry.portions);
+      return { recId, plannedPortions: Number.isFinite(plannedPortions) && plannedPortions > 0 ? plannedPortions : slotDefaultPortions };
+    }
+    return { recId: entry || null, plannedPortions: slotDefaultPortions };
+  };
   const setSlot=(date,slot,recId)=>{const p={...getPlan(),[date]:{...(getPlan()[date]||{}),[slot]:recId||null}};savePlan(p);setPlanState({...p});setPick(null);};
-  const markDone=(date,slot)=>{const key=date+'_'+slot;const recId=plan[date]?.[slot];if(!recId)return;const d={...getPlanDone(),[key]:!done[key]};savePlanDone(d);setDoneState({...d});if(!done[key]){const rec=recipes.find(r=>r.id===recId);if(rec)deductFromPantry(rec,1);}};
+  const markDone=(date,slot)=>{const key=date+'_'+slot;const slotEntry=plan[date]?.[slot];const recRef=getEntryMeta(slotEntry);const recId=recRef.recId;if(!recId)return;const d={...getPlanDone(),[key]:!done[key]};savePlanDone(d);setDoneState({...d});};
+  const addWeekToShopping=()=>{
+    if(typeof onAddPlannedToShopping!=='function')return;
+    const recIds=weekDates
+      .flatMap(date=>slots.map(slot=>getEntryMeta(plan[date]?.[slot]).recId))
+      .filter(Boolean);
+    const uniqueIds=[...new Set(recIds)];
+    onAddPlannedToShopping(uniqueIds);
+  };
   const saveWeekToHist=()=>{const entry={week:weekDates[0],plan:{...plan},done:{...done},savedAt:new Date().toISOString()};const h=[entry,...getPlanHist().filter(x=>x.week!==weekDates[0])].slice(0,12);savePlanHist(h);setHist(h);};
   const getR=id=>recipes.find(r=>r.id===id);
   const today=todayStr();
@@ -763,7 +795,10 @@ function MealPlannerMdl({C,t,recipes,onClose,onSelectRecipe}){
     {/* Tab bar */}
     <div style={{display:'flex',gap:0,borderBottom:`1px solid ${C.bd}`,marginBottom:10}}>
       {[['plan',t.planT||'📅 Planer'],['hist',t.planHistT||'📊 Historia']].map(([id,lb])=><button key={id} onClick={()=>setHistTab(id==='hist')} style={{padding:'6px 14px',background:'none',border:'none',borderBottom:`2px solid ${histTab===(id==='hist')?C.am:'transparent'}`,color:histTab===(id==='hist')?C.am:C.mu,cursor:'pointer',fontSize:12,fontWeight:600,fontFamily:"'DM Sans',system-ui,sans-serif"}}>{lb}</button>)}
-      {!histTab&&<button onClick={saveWeekToHist} style={{marginLeft:'auto',background:`${C.gr}18`,color:C.gr,border:`1px solid ${C.gr}33`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:"'DM Sans',system-ui,sans-serif"}}>{t.planSaveWeek||'Zapisz tydzień'}</button>}
+      {!histTab&&<div style={{marginLeft:'auto',display:'flex',gap:6}}>
+        <button onClick={addWeekToShopping} style={{background:`${C.bl}18`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:"'DM Sans',system-ui,sans-serif"}}>{t.planToShop|| (lang==='pl'?'Dodaj tydzień do listy':'Add week to shopping')}</button>
+        <button onClick={saveWeekToHist} style={{background:`${C.gr}18`,color:C.gr,border:`1px solid ${C.gr}33`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:"'DM Sans',system-ui,sans-serif"}}>{t.planSaveWeek||'Zapisz tydzień'}</button>
+      </div>}
     </div>
     {!histTab?(<>
       {/* Week grid */}
@@ -773,12 +808,12 @@ function MealPlannerMdl({C,t,recipes,onClose,onSelectRecipe}){
         {dayNames.map((d,i)=><div key={i} style={{textAlign:'center',fontSize:11,fontWeight:700,color:weekDates[i]===today?C.am:C.mu,padding:'4px 2px',borderBottom:`2px solid ${weekDates[i]===today?C.am:C.bd}`}}>{d}<div style={{fontSize:9,color:C.mu,fontWeight:400}}>{weekDates[i].slice(5)}</div></div>)}
         {slots.map(s=>[
           <div key={s} style={{display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,color:slotCol[s],fontWeight:700}}>{slotLabel[s]}</div>,
-          ...weekDates.map(date=>{const recId=plan[date]?.[s];const rec=recId?getR(recId):null;const doneKey=date+'_'+s;const isDone=done[doneKey];
+          ...weekDates.map(date=>{const entryMeta=getEntryMeta(plan[date]?.[s]);const recId=entryMeta.recId;const rec=recId?getR(recId):null;const doneKey=date+'_'+s;const isDone=done[doneKey];
             return(<div key={date+s} style={{background:isDone?`${C.gr}20`:rec?`${slotCol[s]}15`:C.dim,border:`1px solid ${isDone?C.gr+'44':rec?slotCol[s]+'33':C.bd}`,borderRadius:5,padding:'4px',cursor:'pointer',minHeight:54,position:'relative',transition:'background .15s'}}>
               {rec?<>
                 <div onClick={()=>{if(onSelectRecipe){onSelectRecipe(rec);onClose();}}} style={{cursor:'pointer'}}>
                   <div style={{fontSize:9,color:isDone?C.gr:slotCol[s],fontWeight:700,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',textDecoration:isDone?'line-through':'none'}}>{rec.meatType==='chicken'?'🍗':rec.meatType==='beef'?'🥩':rec.meatType==='fish'?'🐟':rec.meatType==='eggs'?'🥚':'🍽️'} {rec.title}</div>
-                  <div style={{fontSize:8,color:C.mu}}>⏱{rec.timeMinutes}m · {rec.calories||'?'}kcal</div>
+                  <div style={{fontSize:8,color:C.mu}}>⏱{rec.timeMinutes}m · {rec.calories||'?'}kcal · 🛒{shoppingRecipeIds?.has(rec.id)?'✓':'+'}</div>
                 </div>
                 <div style={{display:'flex',gap:2,marginTop:3}}>
                   <button onClick={e=>{e.stopPropagation();markDone(date,s);}} title={t.planCookDone||'Oznacz jako zrobione'} style={{background:isDone?`${C.gr}33`:`${C.am}22`,color:isDone?C.gr:C.am,border:`1px solid ${isDone?C.gr+'44':C.am+'44'}`,borderRadius:3,padding:'1px 4px',cursor:'pointer',fontSize:8,fontWeight:700,flex:1}}>{isDone?'✓':'▶'}</button>
@@ -853,38 +888,6 @@ function MealPlannerMdl({C,t,recipes,onClose,onSelectRecipe}){
   </div></Mdl>);
 }
 
-/* ── PANTRY ──────────────────────────────────────────────────── */
-function PantryMdl({C,t,lang,onClose}){
-  const [items,setItems]=useState(getPantry);
-  const [name,setName]=useState('');const [amt,setAmt]=useState('');const [unit,setUnit]=useState('g');
-  const add=()=>{if(!name.trim())return;const p=[...getPantry(),{id:gId(),name:name.trim(),amount:+amt||0,unit,status:'have'}];savePantry(p);setItems(p);setName('');setAmt('');};
-  const cycle=id=>{const map={have:'low',low:'out',out:'have'};const p=getPantry().map(x=>x.id===id?{...x,status:map[x.status]}:x);savePantry(p);setItems(p);};
-  const del=id=>{const p=getPantry().filter(x=>x.id!==id);savePantry(p);setItems(p);};
-  const sc={have:C.gr,low:C.am,out:C.rd};const sl={have:t.pantHave,low:t.pantLow,out:t.pantOut};
-  const grouped=items.reduce((acc,it)=>{acc[it.status]=[...(acc[it.status]||[]),it];return acc;},{have:[],low:[],out:[]});
-  return(<Mdl C={C} o={onClose} ti={t.pantT} mW={440}><div style={{padding:'12px 14px'}}>
-    <div style={{display:'flex',gap:5,marginBottom:12}}>
-      <input value={name} onChange={e=>setName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&add()} placeholder={t.pantName} style={{flex:2,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'6px 9px',fontSize:13,fontFamily:FB,outline:'none'}}/>
-      <input value={amt} onChange={e=>setAmt(e.target.value)} placeholder={t.pantAmt} type="number" style={{width:54,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'6px 6px',fontSize:12,fontFamily:FB,outline:'none'}}/>
-      <select value={unit} onChange={e=>setUnit(e.target.value)} style={{background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'5px 4px',fontSize:11,fontFamily:FB,cursor:'pointer'}}>{UN.map((u,idx)=><option key={u} value={u}>{lang==='en'?UN_EN[idx]:u}</option>)}</select>
-      <button onClick={add} disabled={!name.trim()} style={{background:name.trim()?C.am:C.dim,color:name.trim()?'#000':C.mu,border:'none',borderRadius:7,padding:'6px 11px',cursor:name.trim()?'pointer':'default',fontWeight:700,fontSize:13,fontFamily:FB}}>+</button>
-    </div>
-    <div style={{maxHeight:340,overflowY:'auto'}}>
-      {items.length===0?<div style={{textAlign:'center',color:C.mu,padding:'24px 0',fontSize:13}}>{t.pantEmpty}</div>
-      :['have','low','out'].map(st=>grouped[st].length>0&&<div key={st} style={{marginBottom:8}}>
-        <div style={{fontSize:10,color:sc[st],fontWeight:700,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:4}}>{sl[st]} ({grouped[st].length})</div>
-        {grouped[st].map(it=><div key={it.id} style={{display:'flex',alignItems:'center',gap:7,padding:'6px 8px',background:C.dim,borderRadius:7,marginBottom:4,border:`1px solid ${C.bd}`}}>
-          <button onClick={()=>cycle(it.id)} style={{background:`${sc[st]}18`,color:sc[st],border:`1px solid ${sc[st]}44`,borderRadius:5,padding:'2px 7px',cursor:'pointer',fontSize:10,fontFamily:FB,fontWeight:700,flexShrink:0}}>{sl[st]}</button>
-          <span style={{flex:1,fontSize:13,color:st==='out'?C.mu:C.tx,textDecoration:st==='out'?'line-through':'none'}}>{it.name}</span>
-          {it.amount>0&&<span style={{color:C.mu,fontSize:11,flexShrink:0}}>{it.amount}{unitLabel(it.unit,lang)}</span>}
-          <button onClick={()=>del(it.id)} style={{background:'none',border:'none',color:C.mu,cursor:'pointer',fontSize:13,padding:'0 2px',lineHeight:1}}>✕</button>
-        </div>)}
-      </div>)}
-    </div>
-    {items.length>0&&<button onClick={()=>{savePantry([]);setItems([]);}} style={{width:'100%',marginTop:8,background:`${C.rd}15`,color:C.rd,border:`1px solid ${C.rd}33`,borderRadius:7,padding:'6px',cursor:'pointer',fontSize:12,fontFamily:FB}}>{t.pantClear}</button>}
-  </div></Mdl>);
-}
-
 /* ── DIET PREFS ──────────────────────────────────────────────── */
 function DietPrefsMdl({C,t,lang,onClose,onSave}){
   const pl=lang==='pl';
@@ -903,34 +906,6 @@ function DietPrefsMdl({C,t,lang,onClose,onSave}){
     </div>
     {(prefs.diets.length>0||prefs.allergies.length>0)&&<div style={{background:`${C.am}10`,border:`1px solid ${C.am}28`,borderRadius:8,padding:'8px 11px',marginBottom:12,fontSize:12,color:C.am,lineHeight:1.5}}>ℹ️ {t.dietInfo}</div>}
     <button onClick={save} style={{width:'100%',background:C.am,color:'#000',border:'none',borderRadius:8,padding:'9px',cursor:'pointer',fontWeight:700,fontSize:13,fontFamily:FB}}>{t.dietSave}</button>
-  </div></Mdl>);
-}
-
-/* ── COST ESTIMATOR ──────────────────────────────────────────── */
-function CostMdl({C,t,r,svc,onClose}){
-  const [prices,setPricesState]=useState(getPrices);
-  const sc=svc/(r.portions||3);
-  const upd=(name,val)=>{const p={...getPrices(),[name]:parseFloat(val)||0};savePrices(p);setPricesState({...p});};
-  const total=(r.ingredients||[]).reduce((sum,ig)=>sum+((ig.amount*sc)/100)*(prices[ig.name]||0),0);
-  return(<Mdl C={C} o={onClose} ti={t.costT} mW={420}><div style={{padding:'14px 16px'}}>
-    <div style={{display:'flex',gap:10,marginBottom:14,justifyContent:'center'}}>
-      <div style={{flex:1,background:C.dim,borderRadius:9,padding:'11px',textAlign:'center',border:`1px solid ${C.bd}`}}>
-        <div style={{fontFamily:FT,fontSize:24,color:C.am}}>{total.toFixed(2)} zł</div>
-        <div style={{color:C.mu,fontSize:11,marginTop:2}}>{t.costTotal}</div>
-      </div>
-      <div style={{flex:1,background:C.dim,borderRadius:9,padding:'11px',textAlign:'center',border:`1px solid ${C.bd}`}}>
-        <div style={{fontFamily:FT,fontSize:24,color:C.gr}}>{svc>0?(total/svc).toFixed(2):0} zł</div>
-        <div style={{color:C.mu,fontSize:11,marginTop:2}}>{t.costPer}</div>
-      </div>
-    </div>
-    <Lb C={C} ch={t.costSet}/>
-    <div style={{maxHeight:280,overflowY:'auto'}}>
-      {(r.ingredients||[]).map(ig=><div key={ig.name} style={{display:'flex',alignItems:'center',gap:8,marginBottom:7}}>
-        <span style={{flex:1,fontSize:12,color:C.tx,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{ig.name}<span style={{color:C.mu,fontSize:10,marginLeft:4}}>({ig.amount}{ig.unit})</span></span>
-        <input type="number" value={prices[ig.name]||''} onChange={e=>upd(ig.name,e.target.value)} placeholder="0.00" style={{width:72,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:6,padding:'4px 7px',fontSize:12,fontFamily:FB,outline:'none',textAlign:'right'}}/>
-        <span style={{color:C.mu,fontSize:10,flexShrink:0,width:46}}>{t.costUnit}</span>
-      </div>)}
-    </div>
   </div></Mdl>);
 }
 
@@ -1095,7 +1070,7 @@ function PrivD({C,t,r,lang,onUpd,onDel,onShr,onUns,onCook,inShop,onShop,sessId})
       :<div onClick={()=>setEditN(true)} style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:8,padding:'8px 10px',cursor:'text',fontSize:13,color:notes?C.tx:C.mu,lineHeight:1.6,minHeight:36}}>{notes||t.notH}</div>}
     </div>
     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:5,marginBottom:5}}>
-      <button onClick={()=>{const n=toggleCooked(r.id);const nowCooked=n.includes(r.id);setIsCooked(nowCooked);if(nowCooked){const ng=updateGamification();deductFromPantry(r,sc);if(sessId)updateUserStreak(sessId,ng.streak,ng.totalCooked).catch(()=>{});}}} style={{background:isCooked?`${C.gr}18`:C.dim,color:isCooked?C.gr:C.mu,border:`1px solid ${isCooked?C.gr+'44':C.bd}`,borderRadius:7,padding:'6px 4px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:600}}>{isCooked?t.cooked:t.notCooked}</button>
+      <button onClick={()=>{const n=toggleCooked(r.id);const nowCooked=n.includes(r.id);setIsCooked(nowCooked);if(nowCooked){const ng=updateGamification();if(sessId)updateUserStreak(sessId,ng.streak,ng.totalCooked).catch(()=>{});}}} style={{background:isCooked?`${C.gr}18`:C.dim,color:isCooked?C.gr:C.mu,border:`1px solid ${isCooked?C.gr+'44':C.bd}`,borderRadius:7,padding:'6px 4px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:600}}>{isCooked?t.cooked:t.notCooked}</button>
       <button onClick={()=>printRecipe(r)} style={{background:`${C.bl}18`,color:C.bl,border:`1px solid ${C.bl}44`,borderRadius:7,padding:'6px 4px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:600}}>{t.pdf}</button>
     </div>
     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:5,marginBottom:10}}>
@@ -1348,7 +1323,7 @@ function OnboardingMdl({C,t,lang,sess,onClose,onShowShop}){
   const tl=tierOf(tier,TIERS);
   const steps=[
     {icon:'👋',title:lang==='pl'?`Witaj, ${sess?.username}!`:`Welcome, ${sess?.username}!`,body:lang==='pl'?`Twój aktualny plan: ${TIERS[tier]?.label}. Masz ${tl.aiDay} generowań AI dziennie${tl.ads?' i wyświetlamy reklamy':' bez reklam'}.`:`Your current plan: ${TIERS[tier]?.label}. You have ${tl.aiDay} AI generations per day${tl.ads?' and see ads':' without ads'}.`},
-    {icon:'✨',title:lang==='pl'?'Co możesz zrobić?':'What can you do?',body:lang==='pl'?`• Generuj przepisy przez AI\n• Zarządzaj spiżarnią i planerem${!tl.planner?' (od Basic wzwyż)':''}\n• Zbieraj odznaki i buduj streak gotowania\n• Dziel się przepisami ze społecznością`:`• Generate recipes with AI\n• Manage pantry and planner${!tl.planner?' (Basic+ only)':''}\n• Collect badges and build cooking streak\n• Share recipes with the community`},
+    {icon:'✨',title:lang==='pl'?'Co możesz zrobić?':'What can you do?',body:lang==='pl'?`• Generuj przepisy przez AI\n• Korzystaj z tygodniowego planera${!tl.planner?' (od Basic wzwyż)':''}\n• Zbieraj odznaki i buduj streak gotowania\n• Dziel się przepisami ze społecznością`:`• Generate recipes with AI\n• Use the weekly planner${!tl.planner?' (Basic+ only)':''}\n• Collect badges and build cooking streak\n• Share recipes with the community`},
     {icon:'🛒',title:lang==='pl'?'Odkryj Sklep z Perkami':'Discover the Perk Shop',body:lang==='pl'?"Kup jednorazowe perki — nowe avatary, efekty nicku, tematy aplikacji i sloty badge'y. Ceny już od 3 zł!":'Buy one-time perks — new avatars, username effects, app themes, and badge slots. Starting from just 3 PLN!'},
   ];
   const cur=steps[step];
@@ -1375,11 +1350,12 @@ function OnboardingMdl({C,t,lang,sess,onClose,onShowShop}){
 
 /* ── REPORT MODAL ────────────────────────────────────────────── */
 function ReportMdl({C,t,lang,type,targetId,targetName,reporterSess,onClose}){
-  const [reason,setReason]=useState('');const [sent,setSent]=useState(false);
+  const [reason,setReason]=useState('');const [sent,setSent]=useState(false);const [err,setErr]=useState('');const [busy,setBusy]=useState(false);
   const types={recipe:lang==='pl'?'Przepis':'Recipe',comment:lang==='pl'?'Komentarz':'Comment',user:lang==='pl'?'Użytkownik':'User',bug:lang==='pl'?'Błąd':'Bug'};
   const reasons=lang==='pl'?['Nieodpowiednia treść','Spam','Naruszenie praw autorskich','Błąd w przepisie','Inne']:['Inappropriate content','Spam','Copyright violation','Recipe error','Other'];
   const send=async()=>{
-    if(!reason)return;
+    if(!reason||busy)return;
+    setBusy(true);setErr('');
     const payload={type,targetId,targetName,reason,reporterId:reporterSess?.id,reporterName:reporterSess?.username};
     try{
       const ok=await createReport(payload);
@@ -1390,8 +1366,9 @@ function ReportMdl({C,t,lang,type,targetId,targetName,reporterSess,onClose}){
     }catch{
       const r={id:gId(),...payload,date:new Date().toISOString(),status:'pending'};
       saveReportsLocal([r,...getReportsLocal()]);
+      setErr(lang==='pl'?'Brak połączenia - zapisano lokalnie i wyślemy po odzyskaniu dostępu.':'Offline mode - saved locally and will sync when available.');
     }
-    setSent(true);
+    setBusy(false);setSent(true);
   };
   if(sent)return(<Mdl C={C} o={onClose} ti="✓ Zgłoszono" mW={340}><div style={{padding:'18px 20px',textAlign:'center'}}>
     <div style={{fontSize:40,marginBottom:8}}>✅</div>
@@ -1405,7 +1382,8 @@ function ReportMdl({C,t,lang,type,targetId,targetName,reporterSess,onClose}){
     <div style={{display:'flex',flexDirection:'column',gap:5,marginBottom:14}}>
       {reasons.map(r=><button key={r} onClick={()=>setReason(r)} style={{background:reason===r?`${C.am}22`:C.dim,color:reason===r?C.am:C.tx,border:`1px solid ${reason===r?C.am+'44':C.bd}`,borderRadius:7,padding:'7px 12px',cursor:'pointer',fontSize:12,textAlign:'left',fontFamily:FB}}>{r}</button>)}
     </div>
-    <button disabled={!reason} onClick={send} style={{width:'100%',background:reason?C.rd:C.dim,color:reason?'#fff':C.mu,border:'none',borderRadius:8,padding:'9px',cursor:reason?'pointer':'default',fontWeight:700,fontSize:13,fontFamily:FB}}>🚩 {lang==='pl'?'Wyślij zgłoszenie':'Send report'}</button>
+    {!!err&&<div style={{fontSize:11,color:C.mu,background:C.dim,border:`1px solid ${C.bd}`,borderRadius:7,padding:'6px 8px',marginBottom:10}}>{err}</div>}
+    <button disabled={!reason||busy} onClick={send} style={{width:'100%',background:reason&&!busy?C.rd:C.dim,color:reason&&!busy?'#fff':C.mu,border:'none',borderRadius:8,padding:'9px',cursor:reason&&!busy?'pointer':'default',fontWeight:700,fontSize:13,fontFamily:FB}}>🚩 {busy?(lang==='pl'?'Wysyłanie...':'Sending...'):(lang==='pl'?'Wyślij zgłoszenie':'Send report')}</button>
   </div></Mdl>);
 }
 
@@ -1662,9 +1640,34 @@ function GenMdl({C,t,lang,sess,onCl,onDn,onUpgrade,category}){
       else if(m.includes('ai_parse_failed')||m.includes('ai_invalid_response'))setErr((lang==='pl'?'❌ Odpowiedź modelu była niepoprawna. Spróbuj ponownie za chwilę.':'❌ The model returned an invalid response. Try again in a moment.')+cid);
       else if(m.includes('401')||m.includes('invalid_api_key'))setErr(lang==='pl'?'🔑 Błąd autoryzacji AI po stronie serwera. Skontaktuj się z administratorem.':'🔑 AI authorization failed on the server side. Contact the administrator.');
       else setErr(t.eI+' ('+m.slice(0,60)+')'+cid);
+    }finally{
+      bRef.current=false;
+      setBusy(false);
     }
-    bRef.current=false;setBusy(false);};
-  const watchAd=async()=>{if(rewardLeft<=0)return;setWatching(true);let i=5;const iv=setInterval(async()=>{i--;setAdCount(i);if(i<=0){clearInterval(iv);await recordReward(sess);const c=await canGenAI(sess);setCheck(c);setRewardLeft(r=>r-1);setWatching(false);setAdCount(0);}},1000);};
+  };
+  const watchAd=()=>{
+    if(rewardLeft<=0)return;
+    setWatching(true);
+    let i=5;
+    const iv=setInterval(()=>{
+      i--;
+      setAdCount(i);
+      if(i>0)return;
+      clearInterval(iv);
+      (async()=>{
+        try{
+          await recordReward(sess);
+          const c=await canGenAI(sess);
+          setCheck(c);
+          setRewardLeft(r=>Math.max(0,r-1));
+        }catch(_){}
+        finally{
+          setWatching(false);
+          setAdCount(0);
+        }
+      })();
+    },1000);
+  };
   const co=tab==='d'&&prt.length>MC;
   const blocked=check&&!check.can;
   return(<Mdl C={C} o={onCl} ti={t.genT} mW={440}>
@@ -2188,10 +2191,16 @@ function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onO
   const pl=lang==='pl';
   const [remProf,setRemProf]=useState(null);
   const [reported,setReported]=useState(false);
+  const [profileMsg,setProfileMsg]=useState(null);
+  useEffect(()=>{
+    if(!profileMsg?.text)return;
+    const to=setTimeout(()=>setProfileMsg(null),3000);
+    return()=>clearTimeout(to);
+  },[profileMsg]);
   useEffect(()=>{if(uid)getProfileMeta(uid).then(d=>setRemProf(d)).catch(()=>{});},[uid]);
   const avatar=remProf?.avatar||'👨‍🍳';
   const nickColor=remProf?.color||C.am;
-  const league=getLeague(totalLikes);
+  const league=getLeagueForLikes(totalLikes, LEAGUES);
   const isMe=sess?.id===uid;
   const mods=()=>{try{return JSON.parse(localStorage.getItem('kai_moderators')||'[]');}catch{return[];}};
   const isMod=sess&&(mods().includes(sess.id)||sess.isAdmin);
@@ -2208,14 +2217,16 @@ function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onO
     }catch{
       const rep={id:gId(),...payload,date:new Date().toISOString(),status:'pending'};
       saveReportsLocal([rep,...getReportsLocal()]);
+      setProfileMsg({type:'warn',text:pl?'Zgłoszenie zapisane lokalnie (offline).':'Report saved locally (offline).'});
     }
     setReported(true);
+    if(!profileMsg?.text)setProfileMsg({type:'ok',text:pl?'Zgłoszenie wysłane.':'Report sent.'});
   };
   const doBan=()=>{
     if(!window.confirm(`Zbanować użytkownika ${username}?`))return;
-    alert('Ban wysłany do systemu (wymaga połączenia z Supabase).');
+    setProfileMsg({type:'ok',text:pl?'Żądanie bana wysłane do systemu.':'Ban request sent to system.'});
   };
-  const doKick=()=>alert(`Wyrzucono ${username} z czatu (kick – sesja lokalna).`);
+  const doKick=()=>setProfileMsg({type:'ok',text:pl?`Wyrzucono ${username} z czatu (lokalnie).`:`Kicked ${username} from chat (local).`});
   return(
     <div style={{position:'fixed',inset:0,zIndex:998}} onClick={onClose}>
       <div onClick={e=>e.stopPropagation()} style={{position:'absolute',top:'50%',left:'50%',transform:'translate(-50%,-50%)',background:C.card,border:`1px solid ${C.bd}`,borderRadius:16,padding:'20px 22px',width:290,boxShadow:'0 20px 60px rgba(0,0,0,0.6)',zIndex:999}}>
@@ -2248,8 +2259,9 @@ function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onO
         </button>
         {/* Akcje kontekstowe — NIE dla własnego profilu */}
         {sess&&!isMe&&(<div style={{marginTop:8,display:'flex',flexDirection:'column',gap:5}}>
+          {!!profileMsg?.text&&<div style={{fontSize:11,borderRadius:7,padding:'6px 8px',background:profileMsg.type==='ok'?`${C.gr}14`:`${C.mu}18`,color:profileMsg.type==='ok'?C.gr:C.mu,border:`1px solid ${profileMsg.type==='ok'?C.gr:C.mu}33`}}>{profileMsg.text}</div>}
           {/* Zwykły użytkownik */}
-          <button onClick={()=>onOpenDMUser&&onOpenDMUser({id:uid,username})} style={{width:'100%',background:`${C.bl}14`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'6px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>
+          <button onClick={()=>{onOpenDMUser&&onOpenDMUser({id:uid,username});setProfileMsg({type:'ok',text:pl?'Otwieram rozmowę PW.':'Opening DM.'});}} style={{width:'100%',background:`${C.bl}14`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'6px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>
             {pl?'✉️ Napisz PW':'✉️ Send DM'}
           </button>
           {!isMod&&<button onClick={doReport} style={{width:'100%',background:reported?`${C.gr}18`:`${C.rd}12`,color:reported?C.gr:C.rd,border:`1px solid ${reported?C.gr+'44':C.rd+'33'}`,borderRadius:8,padding:'6px',cursor:reported?'default':'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>
@@ -2563,9 +2575,11 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
   const [chatMsgs,setChatMsgs]=useState([]);
   const [chatLoading,setChatLoading]=useState(false);
   const [chatIn,setChatIn]=useState('');
+  const [chatStatus,setChatStatus]=useState(()=>getSocialModuleStatus('global_chat'));
   const [dmConvs,setDmConvs]=useState([]);
   const [dmLoading,setDmLoading]=useState(false);
   const [dmErr,setDmErr]=useState('');
+  const [dmStatus,setDmStatus]=useState(()=>getSocialModuleStatus('direct_messages'));
   const [dmMsgsByPeer,setDmMsgsByPeer]=useState({});
   const [dmHasMoreByPeer,setDmHasMoreByPeer]=useState({});
   const [dmLoadingMore,setDmLoadingMore]=useState(false);
@@ -2578,6 +2592,7 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
   const [repReason,setRepReason]=useState(null);
   const [clearWarning,setClearWarning]=useState(false);
   const [clearDoneMsg,setClearDoneMsg]=useState('');
+  const [actionMsg,setActionMsg]=useState(null);
   const [showRecPick,setShowRecPick]=useState(false);
   const chatEndRef=useRef();const dmEndRef=useRef();const chatListRef=useRef();const dmListRef=useRef();
   const CHAT_CLEAR_KEY='kai_chat_last_clear';
@@ -2609,12 +2624,21 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
     return()=>clearTimeout(to);
   },[clearDoneMsg]);
   useEffect(()=>{
+    if(!actionMsg?.text)return;
+    const to=setTimeout(()=>setActionMsg(null),3000);
+    return()=>clearTimeout(to);
+  },[actionMsg]);
+  useEffect(()=>{
     if(tab!=='chat')return;
     setChatLoading(true);
     getGlobalMessages(chatTab).then(d=>{
-      setChatMsgs(d);setChatLoading(false);
-    }).catch(()=>setChatLoading(false));
-    const sub=subscribeGlobalChat(chatTab,msg=>setChatMsgs(prev=>[...prev,msg]));
+      setChatMsgs(mergeRealtimeMessages([],d||[],320));setChatLoading(false);
+      setChatStatus(getSocialModuleStatus('global_chat'));
+    }).catch(()=>{
+      setChatStatus(getSocialModuleStatus('global_chat'));
+      setChatLoading(false);
+    });
+    const sub=subscribeGlobalChat(chatTab,msg=>setChatMsgs(prev=>mergeRealtimeMessages(prev,[msg],320)));
     return()=>unsubscribeGlobalChat(sub);
   },[tab,chatTab]);
   useEffect(()=>{
@@ -2628,11 +2652,15 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
   const sendChat=async()=>{if(!chatIn.trim()||!sess)return;const txt=chatIn.trim();setChatIn('');
     try{
       const sent=await sendGlobalMessage(sess.id,sess.username,txt,chatTab);
+      setChatStatus(getSocialModuleStatus('global_chat'));
+      setActionMsg({type:'ok',text:pl?'Wiadomość wysłana.':'Message sent.'});
       if(sent?.local){
-        setChatMsgs(prev=>[...prev,{id:sent.id,userId:sent.userId,userName:sent.userName,text:sent.text,createdAt:sent.createdAt}]);
+        setChatMsgs(prev=>mergeRealtimeMessages(prev,[{id:sent.id,userId:sent.userId,userName:sent.userName,text:sent.text,createdAt:sent.createdAt}],320));
       }
     }catch(e){
-      setChatMsgs(prev=>[...prev,{id:gId(),userId:sess.id,userName:sess.username,text:txt,createdAt:new Date().toISOString()}]);
+      setChatStatus(getSocialModuleStatus('global_chat'));
+      setActionMsg({type:'err',text:pl?'Nie udało się wysłać wiadomości.':'Failed to send message.'});
+      setChatMsgs(prev=>mergeRealtimeMessages(prev,[{id:gId(),userId:sess.id,userName:sess.username,text:txt,createdAt:new Date().toISOString()}],320));
     }};
   const markPeerRead=(peerId,messages)=>{
     if(!sess?.id||!peerId)return;
@@ -2662,10 +2690,11 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
         setSelDM(prev=>prev?{...prev,peerId}:prev);
       }
       const sent=await sendDirectMessage(sess.id,sess.username,peerId,selDM.peerName,txt);
+      setDmStatus(getSocialModuleStatus('direct_messages'));
+      setActionMsg({type:'ok',text:pl?'PW wysłana.':'DM sent.'});
       setDmMsgsByPeer(prev=>{
         const curr=prev[peerId]||[];
-        if(curr.some(m=>m.id===sent.id))return prev;
-        return {...prev,[peerId]:[...curr,sent].slice(-300)};
+        return {...prev,[peerId]:mergeRealtimeMessages(curr,[sent],300)};
       });
       setDmConvs(prev=>upsertConversationMeta(prev,{
         peerId,
@@ -2676,7 +2705,9 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
         count:(prev.find(c=>c.peerId===peerId)?.count||0)+1,
       }));
     }catch(e){
+      setDmStatus(getSocialModuleStatus('direct_messages'));
       setDmErr(pl?'Nie udało się wysłać PW.':'Failed to send DM.');
+      setActionMsg({type:'err',text:pl?'Błąd wysyłki PW.':'DM send failed.'});
     }
   };
   const toggleBlock=u=>{const curr=getBlocked();const next=curr.includes(u)?curr.filter(x=>x!==u):[...curr,u];saveBlocked(next);setBlocked(next);};
@@ -2687,8 +2718,8 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
     setDmLoading(true);
     setDmErr('');
     getDirectConversations(sess.id)
-      .then(list=>{if(!alive)return;setDmConvs(list||[]);})
-      .catch(()=>{if(!alive)return;setDmErr(pl?'Nie udało się pobrać konwersacji.':'Failed to load conversations.');})
+      .then(list=>{if(!alive)return;setDmConvs(list||[]);setDmStatus(getSocialModuleStatus('direct_messages'));})
+      .catch(()=>{if(!alive)return;setDmErr(pl?'Nie udało się pobrać konwersacji.':'Failed to load conversations.');setDmStatus(getSocialModuleStatus('direct_messages'));})
       .finally(()=>{if(alive)setDmLoading(false);});
     return()=>{alive=false;};
   },[tab,sess?.id,pl]);
@@ -2701,7 +2732,7 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
       .then(msgs=>{
         if(!alive)return;
         const list=msgs||[];
-        setDmMsgsByPeer(prev=>({...prev,[selDM.peerId]:list}));
+        setDmMsgsByPeer(prev=>({...prev,[selDM.peerId]:mergeRealtimeMessages([],list,300)}));
         setDmHasMoreByPeer(prev=>({...prev,[selDM.peerId]:list.length>=50}));
         markPeerRead(selDM.peerId,list);
       })
@@ -2715,8 +2746,7 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
       const peerName=msg.fromUserId===sess.id?msg.toUserName:msg.fromUserName;
       setDmMsgsByPeer(prev=>{
         const curr=prev[peerId]||[];
-        if(curr.some(m=>m.id===msg.id))return prev;
-        return {...prev,[peerId]:[...curr,msg].slice(-300)};
+        return {...prev,[peerId]:mergeRealtimeMessages(curr,[msg],300)};
       });
       setDmConvs(prev=>upsertConversationMeta(prev,{
         peerId,
@@ -2761,7 +2791,7 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
     try{
       const older=await getDirectMessages(sess.id,selDM.peerId,{limit:50,before:first.createdAt});
       if(!older.length){setDmHasMoreByPeer(prev=>({...prev,[selDM.peerId]:false}));setDmLoadingMore(false);return;}
-      setDmMsgsByPeer(prev=>({...prev,[selDM.peerId]:[...older,...(prev[selDM.peerId]||[])]}));
+      setDmMsgsByPeer(prev=>({...prev,[selDM.peerId]:mergeRealtimeMessages([...(older||[]),...(prev[selDM.peerId]||[])],[],300)}));
       if(older.length<50)setDmHasMoreByPeer(prev=>({...prev,[selDM.peerId]:false}));
     }catch{
       setDmErr(pl?'Nie udało się pobrać starszych wiadomości.':'Failed to load older messages.');
@@ -2782,6 +2812,10 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
       </div>
       {clearWarning&&<div style={{background:`${C.rd}18`,borderBottom:`1px solid ${C.rd}33`,padding:'5px 10px',fontSize:10,color:C.rd,textAlign:'center',flexShrink:0}}>⚠️ {pl?'Chat zostanie wyczyszczony za 1 minutę':'Chat will be cleared in 1 minute'}</div>}
       {!!clearDoneMsg&&<div style={{background:`${C.gr}14`,borderBottom:`1px solid ${C.gr}33`,padding:'5px 10px',fontSize:10,color:C.gr,textAlign:'center',flexShrink:0}}>{clearDoneMsg}</div>}
+      {!!actionMsg?.text&&<div style={{background:actionMsg.type==='err'?`${C.rd}14`:`${C.gr}14`,borderBottom:`1px solid ${actionMsg.type==='err'?C.rd:C.gr}33`,padding:'5px 10px',fontSize:10,color:actionMsg.type==='err'?C.rd:C.gr,textAlign:'center',flexShrink:0}}>{actionMsg.text}</div>}
+      {(chatStatus?.mode==='degraded'||dmStatus?.mode==='degraded')&&<div style={{background:`${C.rd}14`,borderBottom:`1px solid ${C.rd}33`,padding:'5px 10px',fontSize:10,color:C.rd,textAlign:'center',flexShrink:0}}>
+        {pl?'Tryb awaryjny social: część danych może działać lokalnie/offline.':'Social degraded mode: some data may be local/offline.'}
+      </div>}
       {tab==='chat'&&(<>
         <div style={{display:'flex',borderBottom:`1px solid ${C.bd}`,flexShrink:0,padding:'0 8px',background:C.dim,gap:0,overflowX:'auto'}}>
           {channels.map(([lb,id])=><button key={id} onClick={()=>{setChatTab(id);}} style={{padding:'4px 10px',background:'none',border:'none',borderBottom:`2px solid ${chatTab===id?C.am:'transparent'}`,color:chatTab===id?C.am:C.mu,cursor:'pointer',fontSize:10,fontWeight:600,fontFamily:FB,whiteSpace:'nowrap'}}>{lb}</button>)}
@@ -2812,8 +2846,11 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
                 {myPub.map(r=><button key={r.id} onClick={()=>{
                   const payload=`📖 [recipe:${r.id}] ${r.title}`;
                   sendGlobalMessage(sess.id,sess.username,payload,chatTab)
-                    .then(sent=>{if(sent?.local){setChatMsgs(prev=>[...prev,{id:sent.id,userId:sent.userId,userName:sent.userName,text:sent.text,createdAt:sent.createdAt}]);}})
-                    .catch(()=>{});
+                    .then(sent=>{
+                      setActionMsg({type:'ok',text:pl?'Przepis udostępniony.':'Recipe shared.'});
+                      if(sent?.local){setChatMsgs(prev=>mergeRealtimeMessages(prev,[{id:sent.id,userId:sent.userId,userName:sent.userName,text:sent.text,createdAt:sent.createdAt}],320));}
+                    })
+                    .catch(()=>{setActionMsg({type:'err',text:pl?'Nie udało się udostępnić przepisu.':'Failed to share recipe.'});});
                   setShowRecPick(false);
                 }} style={{background:'none',border:`1px solid ${C.bd}`,borderRadius:5,padding:'4px 7px',cursor:'pointer',textAlign:'left',fontSize:11,color:C.tx,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
                   {ME[r.meatType]||'🍽️'} {r.title}
@@ -3110,7 +3147,15 @@ function CommunityView({C,t,lang,sess,pub,priv}){
   const [grpChatMsgs,setGrpChatMsgs]=useState([]);
   const [grpChatIn,setGrpChatIn]=useState('');
   const [grpChatLoading,setGrpChatLoading]=useState(false);
+  const [communityStatus,setCommunityStatus]=useState(()=>getSocialModuleStatus('community_groups'));
+  const [communityChatStatus,setCommunityChatStatus]=useState(()=>getSocialModuleStatus('community_group_chat'));
+  const [communityMsg,setCommunityMsg]=useState(null);
   const tabS=id=>getTabButtonStyle(C,tab===id);
+  useEffect(()=>{
+    if(!communityMsg?.text)return;
+    const to=setTimeout(()=>setCommunityMsg(null),3500);
+    return()=>clearTimeout(to);
+  },[communityMsg]);
   useEffect(()=>{
     if(!selGroup?.id)return;
     const fresh=groups.find(g=>g.id===selGroup.id);
@@ -3123,14 +3168,20 @@ function CommunityView({C,t,lang,sess,pub,priv}){
     (async()=>{
       try{
         const data=await getCommunityGroupMessages(selGroup.id);
-        if(alive)setGrpChatMsgs(data);
+        if(alive){
+          setGrpChatMsgs(data);
+          setCommunityChatStatus(getSocialModuleStatus('community_group_chat'));
+        }
       }catch{
-        if(alive)setGrpChatMsgs([]);
+        if(alive){
+          setGrpChatMsgs([]);
+          setCommunityChatStatus(getSocialModuleStatus('community_group_chat'));
+        }
       }finally{
         if(alive)setGrpChatLoading(false);
       }
     })();
-    const sub=subscribeCommunityGroupChat(selGroup.id,msg=>setGrpChatMsgs(prev=>[...prev,msg]));
+    const sub=subscribeCommunityGroupChat(selGroup.id,msg=>setGrpChatMsgs(prev=>mergeRealtimeMessages(prev,[msg],320)));
     return()=>{
       alive=false;
       unsubscribeCommunityGroupChat(sub);
@@ -3143,8 +3194,12 @@ function CommunityView({C,t,lang,sess,pub,priv}){
     setGrpChatIn('');
     try{
       await sendCommunityGroupMessage(selGroup.id,sess.id,sess.username,text);
+      setCommunityChatStatus(getSocialModuleStatus('community_group_chat'));
+      setCommunityMsg({type:'ok',text:pl?'Wiadomość grupowa wysłana.':'Group message sent.'});
     }catch{
-      setGrpChatMsgs(prev=>[...prev,{id:gId(),groupId:selGroup.id,userId:sess.id,userName:sess.username,text,createdAt:new Date().toISOString()}]);
+      setCommunityChatStatus(getSocialModuleStatus('community_group_chat'));
+      setCommunityMsg({type:'err',text:pl?'Nie udało się wysłać wiadomości grupowej.':'Failed to send group message.'});
+      setGrpChatMsgs(prev=>mergeRealtimeMessages(prev,[{id:gId(),groupId:selGroup.id,userId:sess.id,userName:sess.username,text,createdAt:new Date().toISOString()}],320));
     }
   };
   useEffect(()=>{
@@ -3152,13 +3207,15 @@ function CommunityView({C,t,lang,sess,pub,priv}){
     (async()=>{
       try{
         const remote=await getCommunityGroups();
-        if(!remote?.length)return;
         setGroups(remote);
         saveGroups(remote);
+        setCommunityStatus(getSocialModuleStatus('community_groups'));
         const j=remote.filter(g=>(g.memberUserIds||[]).includes(sess.id)).map(g=>g.id);
         setJoined(j);
         saveJoined(j);
-      }catch{}
+      }catch{
+        setCommunityStatus(getSocialModuleStatus('community_groups'));
+      }
     })();
   },[sess?.id]);
   const myJoined=joined.length;
@@ -3173,14 +3230,17 @@ function CommunityView({C,t,lang,sess,pub,priv}){
       if(sess?.id){
         await joinCommunityGroup(id,sess.id,username);
         const remote=await getCommunityGroups();
-        if(remote?.length){
-          setGroups(remote);saveGroups(remote);
-          const j=remote.filter(gr=>(gr.memberUserIds||[]).includes(sess.id)).map(gr=>gr.id);
-          setJoined(j);saveJoined(j);
-          return;
-        }
+        setGroups(remote);saveGroups(remote);
+        setCommunityStatus(getSocialModuleStatus('community_groups'));
+        const j=remote.filter(gr=>(gr.memberUserIds||[]).includes(sess.id)).map(gr=>gr.id);
+        setJoined(j);saveJoined(j);
+        setCommunityMsg({type:'ok',text:pl?'Dołączono do grupy.':'Joined group.'});
+        return;
       }
-    }catch{}
+    }catch{
+      setCommunityStatus(getSocialModuleStatus('community_groups'));
+      setCommunityMsg({type:'err',text:pl?'Nie udało się dołączyć do grupy.':'Failed to join group.'});
+    }
     const next=[...joined,id];saveJoined(next);setJoined(next);
     const updated=groups.map(x=>{
       if(x.id!==id) return x;
@@ -3188,6 +3248,7 @@ function CommunityView({C,t,lang,sess,pub,priv}){
       return {...x,members};
     });
     saveGroups(updated);setGroups(updated);
+    setCommunityMsg({type:'ok',text:pl?'Dołączono do grupy (lokalnie).':'Joined group (local).'});
   };
   const leaveGroup=async id=>{
     const username = sess?.username || '?';
@@ -3195,20 +3256,24 @@ function CommunityView({C,t,lang,sess,pub,priv}){
       if(sess?.id){
         await leaveCommunityGroup(id,sess.id);
         const remote=await getCommunityGroups();
-        if(remote?.length){
-          setGroups(remote);saveGroups(remote);
-          const j=remote.filter(gr=>(gr.memberUserIds||[]).includes(sess.id)).map(gr=>gr.id);
-          setJoined(j);saveJoined(j);
-          return;
-        }
+        setGroups(remote);saveGroups(remote);
+        setCommunityStatus(getSocialModuleStatus('community_groups'));
+        const j=remote.filter(gr=>(gr.memberUserIds||[]).includes(sess.id)).map(gr=>gr.id);
+        setJoined(j);saveJoined(j);
+        setCommunityMsg({type:'ok',text:pl?'Opuszczono grupę.':'Left group.'});
+        return;
       }
-    }catch{}
+    }catch{
+      setCommunityStatus(getSocialModuleStatus('community_groups'));
+      setCommunityMsg({type:'err',text:pl?'Nie udało się opuścić grupy.':'Failed to leave group.'});
+    }
     const next=joined.filter(x=>x!==id);saveJoined(next);setJoined(next);
     const updated = groups.map(x=>{
       if(x.id!==id) return x;
       return {...x, members:(x.members||[]).filter(m=>m!==username)};
     });
     saveGroups(updated);setGroups(updated);
+    setCommunityMsg({type:'ok',text:pl?'Opuszczono grupę (lokalnie).':'Left group (local).'});
   };
   const createGroup=async()=>{
     if(!newGrpName.trim())return;
@@ -3217,19 +3282,23 @@ function CommunityView({C,t,lang,sess,pub,priv}){
       if(sess?.id){
         await createCommunityGroup(sess.id,sess.username,newGrpName.trim(),newGrpType,newGrpIcon);
         const remote=await getCommunityGroups();
-        if(remote?.length){
-          setGroups(remote);saveGroups(remote);
-          const j=remote.filter(gr=>(gr.memberUserIds||[]).includes(sess.id)).map(gr=>gr.id);
-          setJoined(j);saveJoined(j);
-          setNewGrpName('');setShowCreate(false);
-          return;
-        }
+        setGroups(remote);saveGroups(remote);
+        setCommunityStatus(getSocialModuleStatus('community_groups'));
+        const j=remote.filter(gr=>(gr.memberUserIds||[]).includes(sess.id)).map(gr=>gr.id);
+        setJoined(j);saveJoined(j);
+        setNewGrpName('');setShowCreate(false);
+        setCommunityMsg({type:'ok',text:pl?'Grupa utworzona.':'Group created.'});
+        return;
       }
-    }catch{}
+    }catch{
+      setCommunityStatus(getSocialModuleStatus('community_groups'));
+      setCommunityMsg({type:'err',text:pl?'Nie udało się utworzyć grupy.':'Failed to create group.'});
+    }
     const g={id:gId(),icon:newGrpIcon,name:newGrpName.trim(),desc:'',type:newGrpType,members:[sess?.username||'?'],createdBy:sess?.username,ts:Date.now()};
     const updated=[...groups,g];saveGroups(updated);setGroups(updated);
     const next=[...joined,g.id];saveJoined(next);setJoined(next);
     setNewGrpName('');setShowCreate(false);
+    setCommunityMsg({type:'ok',text:pl?'Grupa utworzona lokalnie.':'Group created locally.'});
   };
   const myGroups=groups.filter(g=>joined.includes(g.id));
   return(<div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden',color:C.tx}}>
@@ -3241,6 +3310,10 @@ function CommunityView({C,t,lang,sess,pub,priv}){
     <div style={{display:'flex',borderBottom:`1px solid ${C.bd}`,flexShrink:0,padding:'0 12px',background:C.card,overflowX:'auto'}}>
       {[[`🏘️ ${pl?'Grupy':'Groups'}`,'groups'],...(tl.family?[[`🏠 ${pl?'Rodzina':'Family'}`,'fam']]:[])].map(([lb,id])=><button key={id} onClick={()=>setTab(id)} style={tabS(id)}>{lb}</button>)}
     </div>
+    {(communityStatus?.mode==='degraded' || communityChatStatus?.mode==='degraded')&&<div style={{background:`${C.rd}12`,borderBottom:`1px solid ${C.rd}33`,padding:'6px 14px',fontSize:11,color:C.rd}}>
+      {pl?'Tryb awaryjny społeczności: część funkcji może działać lokalnie lub być ograniczona.':'Community degraded mode: some features may be local-only or limited.'}
+    </div>}
+    {!!communityMsg?.text&&<div style={{background:communityMsg.type==='err'?`${C.rd}12`:`${C.gr}12`,borderBottom:`1px solid ${communityMsg.type==='err'?C.rd:C.gr}33`,padding:'6px 14px',fontSize:11,color:communityMsg.type==='err'?C.rd:C.gr}}>{communityMsg.text}</div>}
 
     {tab==='groups'&&selGroup&&(<div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden'}}>
         <div style={{background:C.dim,padding:'10px 16px',display:'flex',alignItems:'center',gap:10,borderBottom:`1px solid ${C.bd}`,flexShrink:0}}>
@@ -3409,8 +3482,8 @@ const PROF_ANIM_STYLE={
 };
 function ProfileView({ui,data,actions,admin}){
   const { C, t, lang, setLang, appTheme } = ui;
-  const { sess, pub, priv, favs } = data;
-  const { onThemeChange, onShowPerkShop } = actions;
+  const { sess, pub, priv, favs, shopList } = data;
+  const { onThemeChange, onShowPerkShop, onSelRecipe, onAddPlannedToShopping } = actions;
   const { isAdmin, onOpenAdminPanel, embeddedAdminView } = admin;
   const [prof,setProf]=useState(()=>normalizeProfileMeta(getProfApp()));
   const [editBio,setEditBio]=useState(false);
@@ -3429,6 +3502,8 @@ function ProfileView({ui,data,actions,admin}){
   const [tmpAnim,setTmpAnim]=useState(prof.animation||'none');
   const [tmpBg,setTmpBg]=useState(prof.profileTheme||'none');
   const [aiHist,setAiHist]=useState([]);
+  const profileLeafActive=showCols||showPlan||showDiet||showNut||showGam||showHist||showColorMdl;
+  useRegisterLeafOverlay(profileLeafActive);
   const [unameNew,setUnameNew]=useState('');
   const [unameSaving,setUnameSaving]=useState(false);
   const [unameMsg,setUnameMsg]=useState('');
@@ -3439,6 +3514,18 @@ function ProfileView({ui,data,actions,admin}){
     window.addEventListener('resize',onResize);
     return()=>window.removeEventListener('resize',onResize);
   },[]);
+  useEffect(()=>{
+    if(!showColorMdl)return;
+    const onKey=e=>{
+      if(e.key!=='Escape')return;
+      const ae=document.activeElement;
+      if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.tagName==='SELECT'||ae.isContentEditable))return;
+      e.preventDefault();
+      setShowColorMdl(false);
+    };
+    window.addEventListener('keydown',onKey);
+    return()=>window.removeEventListener('keydown',onKey);
+  },[showColorMdl]);
   useEffect(()=>{if(sess)(async()=>{const h=await getAiHistory(sess.id);setAiHist(h);})();},[sess]);
   useEffect(()=>{
     if(!sess?.id)return;
@@ -3460,6 +3547,8 @@ function ProfileView({ui,data,actions,admin}){
   const tmpThemeMeta=PROF_PAGE_THEMES[tmpBg]||PROF_PAGE_THEMES.none;
   const tmpThemeBg=tmpThemeMeta.bg||null;
   const tl2=tierOf(tier,TIERS);
+  useEffect(()=>{
+  },[showPlan,sess,tl2?.planner,tier]);
   const profileScrollLogAtRef=useRef(0);
   const logProfileScroll=e=>{
     const now=Date.now();
@@ -3471,7 +3560,13 @@ function ProfileView({ui,data,actions,admin}){
   };
   const featureBtns=[
     {icon:'📚',label:lang==='pl'?'Kolekcje':'Collections',fn:()=>setShowCols(true)},
-    {icon:'📅',label:lang==='pl'?'Planer':'Planner',fn:()=>tl2.planner?setShowPlan(true):alert(lang==='pl'?'Planer dostępny od planu Basic':'Planner available from Basic plan')},
+    {icon:'📅',label:lang==='pl'?'Planer':'Planner',fn:()=>{
+      if(tl2.planner){
+        setShowPlan(true);
+      }else{
+        alert(lang==='pl'?'Planer dostępny od planu Basic':'Planner available from Basic plan');
+      }
+    }},
     {icon:'🥗',label:lang==='pl'?'Dieta':'Diet',fn:()=>setShowDiet(true)},
     {icon:'🎯',label:lang==='pl'?'Cele':'Goals',fn:()=>tl2.planner?setShowNut(true):alert(lang==='pl'?'Cele żywieniowe dostępne od planu Basic':'Nutrition goals available from Basic plan')},
     {icon:'🏆',label:lang==='pl'?'Osiągnięcia':'Achievements',fn:()=>setShowGam(true)},
@@ -3648,7 +3743,7 @@ function ProfileView({ui,data,actions,admin}){
     </div>
     {/* Sub-modals rendered from ProfileView */}
     {showCols&&<CollectionsMdl C={C} t={t} recipes={[...priv,...pub.filter(r=>r.authorId===sess?.id)].filter((r,i,arr)=>arr.findIndex(x=>x.id===r.id)===i)} lang={lang} onClose={()=>setShowCols(false)} onSelect={r=>{setShowCols(false);onSelRecipe&&onSelRecipe(r,priv.some(p=>p.id===r.id)?'pr':'pub');}}/>}
-    {showPlan&&sess&&<MealPlannerMdl C={C} t={t} recipes={[...priv,...pub]} onClose={()=>setShowPlan(false)} onSelectRecipe={r=>{setShowPlan(false);onSelRecipe&&onSelRecipe(r,priv.some(p=>p.id===r.id)?'pr':'pub');}}/>}
+    {showPlan&&sess&&<MealPlannerMdl C={C} t={t} lang={lang} recipes={[...priv,...pub]} shoppingRecipeIds={new Set((shopList||[]).map(r=>r.id))} onAddPlannedToShopping={onAddPlannedToShopping} onClose={()=>setShowPlan(false)} onSelectRecipe={r=>{setShowPlan(false);onSelRecipe&&onSelRecipe(r,priv.some(p=>p.id===r.id)?'pr':'pub');}}/>}
     {showDiet&&<DietPrefsMdl C={C} t={t} lang={lang} onClose={()=>setShowDiet(false)}/>}
     {showNut&&<NutritionGoalsMdl C={C} t={t} onClose={()=>setShowNut(false)}/>}
     {showGam&&<GamMdl C={C} t={t} sess={sess} pub={pub} onClose={()=>setShowGam(false)}/>}
@@ -3777,6 +3872,7 @@ function BootSkeletonGrid({C}){
 
 /* ── APP ────────────────────────────────────────────────────── */
 export default function App(){
+  const initialShoppingState=getShoppingState();
   const [dark,setDark]=useState(true);
   const [appTheme,setAppTheme2]=useState(getAppTheme);
   const C=THEME_PALETTES[appTheme]||THEME_PALETTES[dark?'dark':'light'];
@@ -3790,6 +3886,8 @@ export default function App(){
   const { selId, selT, setSelId, setSelT, resetSelection, openSelection } = useSelectionState();
   const [sort,setSort]=useState('new');
   const [srchFocused,setSrchFocused]=useState(false);
+  const [aiHist,setAiHist]=useState([]);
+  const [showAdd,setShowAdd]=useState(false);
   const {
     showNut,setShowNut,
     showCols,setShowCols,
@@ -3799,24 +3897,20 @@ export default function App(){
     showHist,setShowHist,
     showNotif,setShowNotif,
     showChatFloat,setShowChatFloat,
-  } = useModalStateStage3();
-  const { ns, nc, setNs, setNc, clrNotif } = useNotificationsState({ sess, setShowNotif });const [aiHist,setAiHist]=useState([]);
-  const [showAdd,setShowAdd]=useState(false);
-  const {
     showAI,showMan,showAuth,aiCategory,manCategory,
     setShowAI,setShowMan,setShowAuth,setAiCategory,setManCategory,
     openAI,closeAI,openManual,closeManual,openAuth,closeAuth,
-  } = useModalStateStage1();
-  const [cookRecipe,setCookRecipe]=useState(null);
-  const [shopList,setShopList]=useState([]);
-  const {
     showSub,setShowSub,
     showUpgrade,setShowUpgrade,
     showShop,setShowShop,
     showUnifiedShop,setShowUnifiedShop,
     showPerkShop,setShowPerkShop,
     showReport,setShowReport,
-  } = useModalStateStage2();
+  } = useUnifiedModalState();
+  const { ns, nc, setNs, setNc, clrNotif } = useNotificationsState({ sess, setShowNotif });
+  const [cookRecipe,setCookRecipe]=useState(null);
+  const [shopList,setShopList]=useState(initialShoppingState.recipes);
+  const [shopChecked,setShopChecked]=useState(initialShoppingState.checked);
   const [perkShopKey,setPerkShopKey]=useState(0);
   const {
     privOrder,
@@ -3831,6 +3925,31 @@ export default function App(){
   const [showOnboard,setShowOnboard]=useState(false);
   const toggleShop=r=>{setShopList(sl=>sl.some(x=>x.id===r.id)?sl.filter(x=>x.id!==r.id):[...sl,r]);};
   const inShop=r=>shopList.some(x=>x.id===r?.id);
+  const addPlannedToShopping=recIds=>{
+    const ids=[...new Set((recIds||[]).filter(Boolean))];
+    if(!ids.length){
+      alert(lang==='pl'?'Brak zaplanowanych przepisów do dodania.':'No planned recipes to add.');
+      return;
+    }
+    const allRecipes=[...priv,...pub];
+    const byId=new Map(allRecipes.map(r=>[r.id,r]));
+    let added=0;
+    setShopList(prev=>{
+      const has=new Set((prev||[]).map(r=>r.id));
+      const next=[...prev];
+      ids.forEach(id=>{
+        if(has.has(id))return;
+        const rec=byId.get(id);
+        if(!rec)return;
+        next.push(rec);
+        has.add(id);
+        added++;
+      });
+      return next;
+    });
+    if(added>0)alert(lang==='pl'?`Dodano ${added} przepis(y) z planera do listy zakupów.`:`Added ${added} planned recipe(s) to shopping list.`);
+    else alert(lang==='pl'?'Wszystkie przepisy z planera są już na liście.':'All planned recipes are already in shopping list.');
+  };
   const [viewingUser,setViewingUser]=useState(null);const [viewingUserFull,setViewingUserFull]=useState(null);
   const openShop=()=>setShowUnifiedShop(true);
   const openDMWithUser=user=>{
@@ -3843,10 +3962,19 @@ export default function App(){
   const [bootErr,setBootErr]=useState('');
   const isMobile=useResponsiveLayout(BREAKPOINTS.md);
   useEffect(()=>{clearLegacyNewsFeedStorage();},[]);
+  useEffect(()=>{saveShoppingState({recipes:shopList,checked:shopChecked});},[shopList,shopChecked]);
 
   useAppBootstrap({
     archiveDayNut,
     syncProfileMetaToLocal,
+    getPlanLocal:getPlan,
+    getPlanDoneLocal:getPlanDone,
+    getPlanHistLocal:getPlanHist,
+    getShoppingStateLocal:getShoppingState,
+    savePlanLocal:savePlan,
+    savePlanDoneLocal:savePlanDone,
+    savePlanHistLocal:savePlanHist,
+    saveShoppingStateLocal:saveShoppingState,
     setPub,
     setSess,
     setView,
@@ -3857,6 +3985,10 @@ export default function App(){
     setNc,
     setBootErr,
     setAppReady,
+    setShopList,
+    setShopChecked,
+    setSelId,
+    setSelT,
   });
   useDirectMessagesMigration(sess);
 
@@ -3936,6 +4068,11 @@ export default function App(){
   const sel=iP||iFv?pub.find(r=>r.id===selId):priv.find(r=>r.id===selId);
   const showAds=tl.ads;
   const ss2={background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:6,padding:'6px 7px',fontSize:12,cursor:'pointer',fontFamily:FB,appearance:'none',WebkitAppearance:'none',minWidth:92,flexShrink:0};
+  const leafDepth=useOverlayDepth();
+  const shellBlocked=useMemo(()=>{
+    if(leafDepth>0)return true;
+    return !!(cookRecipe||showChatFloat||viewingUserFull||viewingUser||showReport||showOnboard||showPerkShop||showUnifiedShop||showSub||showUpgrade||showShop||showHist||showNotif||showNut||showCols||showPlan||showDiet||showGam||showAI||showMan||showAdd||showAuth||showProfileAdmin);
+  },[leafDepth,cookRecipe,showChatFloat,viewingUserFull,viewingUser,showReport,showOnboard,showPerkShop,showUnifiedShop,showSub,showUpgrade,showShop,showHist,showNotif,showNut,showCols,showPlan,showDiet,showGam,showAI,showMan,showAdd,showAuth,showProfileAdmin]);
 
   useEscapeCloseStack({
     cookRecipe,setCookRecipe,
@@ -3971,8 +4108,8 @@ export default function App(){
   if(!appReady){
     return<BootSkeletonGrid C={C}/>;
   }
-  return(<><GFonts/>
-    <div style={{fontFamily:FB,background:C.bg,color:C.tx,minHeight:'100vh',height:'100dvh',display:'flex',flexDirection:'column',fontSize:14,overflow:'hidden'}}>
+  return(<>
+    <div aria-hidden={shellBlocked||undefined} inert={shellBlocked?true:undefined} style={{fontFamily:FB,background:C.bg,color:C.tx,minHeight:'100vh',height:'100dvh',display:'flex',flexDirection:'column',fontSize:14,overflow:'hidden'}}>
       <HeaderBar
         ui={{ C, t, FT, FB, lang, isMobile, appTheme, dark, themePalettes: THEME_PALETTES }}
         session={{ sess, tier, nc, shopList, TIERS }}
@@ -4009,7 +4146,7 @@ export default function App(){
         state={{ view, sess, showProfileAdmin }}
         ui={{ C, t, lang, setLang, appTheme, isMobile, dark, ss2, FT, FB }}
         data={{
-          pub, priv, favs, aiHist, tl, sel, selId, selT, disp, base, bootKey: perkShopKey, discoverTab,
+          pub, priv, favs, aiHist, tl, sel, selId, selT, disp, base, bootKey: perkShopKey, discoverTab, shopList,
           srch, srchFocused, searchSuggestions, filtersActive, resetDiscoverFilters, sort, fM, fF, dragOverId,
         }}
         actions={{
@@ -4017,7 +4154,7 @@ export default function App(){
           setShowAuth, setShowSub, setShowHist, setSrchFocused, resetSelection, setSort, setFM, setFF, setSrch, setDiscoverTab,
           tglFav, inShop, toggleShop, updPr, delPr, doShr, doUns, updPub, setPub, adminDeleteRecipe,
           onDragStartRecipe, onDragOverRecipe, onDropRecipe, clearDragOverRecipe, refPub, openDMWithUser,
-          getRecipeTitleForLang, onThemeChange: id=>{setAppTheme(id);setAppTheme2(id);},
+          getRecipeTitleForLang, onThemeChange: id=>{setAppTheme(id);setAppTheme2(id);}, onAddPlannedToShopping: addPlannedToShopping,
         }}
         components={{ ProfileView, AdminView, RankingsView, CommunityView, MainRecipePanel, HomeFeed, RCard, RRow, PubD, PrivD, RecipeBattlesView, FABBtn }}
       />
@@ -4048,7 +4185,7 @@ export default function App(){
         UnifiedShopMdl, ChatFloatMdl, OnboardingMdl, ReportMdl,
       }}
       ui={{ C, t, lang, isMobile }}
-      data={{ sess, pub, priv, favs, shopList, aiHist }}
+      data={{ sess, pub, priv, favs, shopList, shopChecked, aiHist }}
       state={{
         showAdd, showAI, showMan, showAuth, cookRecipe, showShop, showSub,
         showNotif, ns, showHist, showUpgrade, showNut, showCols, showPlan,
@@ -4058,6 +4195,7 @@ export default function App(){
       }}
       setters={{
         setShowAdd, setShowAI, setShowAuth, setCookRecipe, setShowShop, setShopList,
+        setShopChecked,
         setShowSub, setShowNotif, setShowHist, setShowUpgrade, setShowNut, setShowCols,
         setShowPlan, setShowDiet, setDietPrefs, setShowGam, setViewingUser,
         setViewingUserFull, setShowChatFloat, setInitialDMUser, setShowPerkShop,
