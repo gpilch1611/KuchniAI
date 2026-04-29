@@ -1,4 +1,4 @@
--- 008_security_hardening_profiles_groups.sql
+-- 017_security_hardening_profiles_groups.sql
 -- Security hardening: prevent self-escalation on profiles and enforce private groups visibility.
 
 -- Profiles: owner can update only non-sensitive columns.

@@ -1,4 +1,4 @@
--- 002_extensions.sql
+-- 016_extensions.sql
 -- Profile enhancements: meta, streak tracking
 ALTER TABLE profiles
   ADD COLUMN IF NOT EXISTS profile_meta JSONB DEFAULT '{}' NOT NULL,
