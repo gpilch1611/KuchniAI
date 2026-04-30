@@ -20,6 +20,7 @@ import {
   updateUsername,
   updateProfileMeta,
   getProfileMeta,
+  updateFollowRelation,
   updateUserStreak,
   getStreakLeaderboard,
 } from '../lib/api.js';
@@ -46,6 +47,7 @@ export {
   updateUsername,
   updateProfileMeta,
   getProfileMeta,
+  updateFollowRelation,
   updateUserStreak,
   getStreakLeaderboard,
 };

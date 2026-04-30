@@ -142,11 +142,31 @@ export const isRecipeTranslationShapeValid=data=>(
 
 export const normalizeInitialDMUser=input=>{
   if(typeof input==='string')return {peerId:null,peerName:input};
-  return {peerId:input?.id||null,peerName:input?.username||''};
+  return {peerId:input?.id||null,peerName:input?.username||'',starterText:input?.starterText||''};
 };
 
 export const normalizeOpenDMUser=input=>(
-  typeof input==='string'?{id:null,username:input}:input
+  typeof input==='string'?{id:null,username:input,starterText:''}:{...input,starterText:input?.starterText||''}
+);
+
+export const getCommunityLimitsByTier=(tier,tiers)=>{
+  const t=tierOf(tier,tiers);
+  const groupMax=Math.max(0,Number(t?.groupMax||0));
+  if(groupMax<=0)return {canCreate:false,maxCreated:0,maxJoined:0};
+  if(groupMax<=10)return {canCreate:true,maxCreated:1,maxJoined:3};
+  if(groupMax<=50)return {canCreate:true,maxCreated:2,maxJoined:5};
+  if(groupMax<=500)return {canCreate:true,maxCreated:3,maxJoined:8};
+  return {canCreate:true,maxCreated:5,maxJoined:12};
+};
+
+export const getFollowingActivityEntries=(recipes,followingIds,lastSeenAt)=>(
+  (recipes||[])
+    .filter(r=>(followingIds||[]).map(String).includes(String(r?.authorId||'')))
+    .map(r=>{
+      const ts=new Date(r?.createdAt||r?.updatedAt||0).getTime();
+      return {...r,_activityTs:ts||0,_isNew:(ts||0)>Number(lastSeenAt||0)};
+    })
+    .sort((a,b)=>b._activityTs-a._activityTs)
 );
 
 export const parseRecipeChatMessage=text=>{

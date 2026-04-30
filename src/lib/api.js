@@ -950,6 +950,32 @@ export async function getProfileMeta(userId) {
   return data?.profile_meta || {};
 }
 
+export async function updateFollowRelation({ actorUserId, targetUserId, follow }) {
+  if (!actorUserId || !targetUserId) throw new Error('invalid_follow_payload');
+  if (actorUserId === targetUserId) throw new Error('self_follow_not_allowed');
+  const [actorMetaRaw, targetMetaRaw] = await Promise.all([
+    getProfileMeta(actorUserId),
+    getProfileMeta(targetUserId),
+  ]);
+  const actorMeta = actorMetaRaw && typeof actorMetaRaw === 'object' ? actorMetaRaw : {};
+  const targetMeta = targetMetaRaw && typeof targetMetaRaw === 'object' ? targetMetaRaw : {};
+  const actorFollowing = Array.isArray(actorMeta.following) ? actorMeta.following : [];
+  const targetFollowers = Array.isArray(targetMeta.followers) ? targetMeta.followers : [];
+  const nextFollowing = follow
+    ? Array.from(new Set([...actorFollowing, targetUserId]))
+    : actorFollowing.filter(id => id !== targetUserId);
+  const nextFollowers = follow
+    ? Array.from(new Set([...targetFollowers, actorUserId]))
+    : targetFollowers.filter(id => id !== actorUserId);
+  const nextActorMeta = { ...actorMeta, following: nextFollowing };
+  const nextTargetMeta = { ...targetMeta, followers: nextFollowers };
+  await Promise.all([
+    updateProfileMeta(actorUserId, nextActorMeta),
+    updateProfileMeta(targetUserId, nextTargetMeta),
+  ]);
+  return { nextActorMeta, nextTargetMeta };
+}
+
 // ── STREAK / GAMIFICATION ─────────────────────────────────────────
 
 export async function updateUserStreak(userId, streak, totalCooked) {

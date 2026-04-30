@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LAYOUT, BREAKPOINTS, TYPO, BUTTON_PRESETS } from '../constants.js';
 import { Btn, Ip } from './ui.jsx';
 
@@ -61,6 +61,16 @@ export default function MainRecipePanel({
   }=components;
   const favoriteRecipes=pub.filter(r=>favs.includes(r.id));
   const isTabletOrUp = typeof window !== "undefined" ? window.innerWidth >= BREAKPOINTS.md : !isMobile;
+  const FOLLOWING_LAST_SEEN_KEY='kai_following_last_seen';
+  const [followingLastSeen,setFollowingLastSeen]=useState(()=>{
+    try{return Number(localStorage.getItem(FOLLOWING_LAST_SEEN_KEY)||0);}catch{return 0;}
+  });
+  useEffect(()=>{
+    if(!(isPublicView&&discoverTab==='following'))return;
+    const now=Date.now();
+    setFollowingLastSeen(now);
+    try{localStorage.setItem(FOLLOWING_LAST_SEEN_KEY,String(now));}catch{}
+  },[isPublicView,discoverTab]);
 
   return (
     <div style={{display:'flex',flex:1,overflow:'hidden',flexDirection:'column',minHeight:0,height:'100%'}}>
@@ -101,6 +111,12 @@ export default function MainRecipePanel({
         const activeGridRecipes=discoverFollowingActive
           ?displayedRecipes.filter(r=>followingSet.has(String(r.authorId||'')))
           :displayedRecipes;
+        const followingActivity=discoverFollowingActive
+          ?activeGridRecipes
+            .map(r=>({...r,_ts:new Date(r.createdAt||r.updatedAt||0).getTime()}))
+            .sort((a,b)=>b._ts-a._ts)
+            .slice(0,8)
+          :[];
         const gridMin=isMobile?168:(isTabletOrUp?220:196);
         const gridTpl=`repeat(auto-fill, minmax(${gridMin}px, 1fr))`;
         const gridBody=view==='my'&&priv.length===0?(
@@ -221,6 +237,18 @@ export default function MainRecipePanel({
               {showDiscoverRecipes?(
                 <>
                   {feedBlock}
+                  {discoverFollowingActive&&followingActivity.length>0&&<div style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:12,padding:'10px 12px',marginBottom:10}}>
+                    <div style={{fontSize:11,color:C.mu,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:7}}>{lang==='pl'?'Aktywność obserwowanych':'Following activity'}</div>
+                    <div style={{display:'flex',flexDirection:'column',gap:6}}>
+                      {followingActivity.map(r=>{
+                        const isNew=(r._ts||0)>followingLastSeen;
+                        return(<button key={`act-${r.id}`} onClick={()=>openSelection(r.id,'pub')} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,background:C.dim,border:`1px solid ${isNew?C.am+'66':C.bd}`,borderRadius:8,padding:'7px 9px',cursor:'pointer',textAlign:'left'}}>
+                          <span style={{fontSize:12,color:C.tx,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{getRecipeTitleForLang(r,lang)}</span>
+                          <span style={{fontSize:10,color:isNew?C.am:C.mu,flexShrink:0}}>{isNew?(lang==='pl'?'NOWE':'NEW'):new Date(r._ts||0).toLocaleDateString()}</span>
+                        </button>);
+                      })}
+                    </div>
+                  </div>}
                   {gridBody}
                 </>
               ):(

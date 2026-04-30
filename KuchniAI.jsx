@@ -29,6 +29,7 @@ import {
   updateUsername,
   updateProfileMeta,
   getProfileMeta,
+  updateFollowRelation,
   updateUserStreak,
   getStreakLeaderboard,
 } from "./src/services/profile.js";
@@ -131,6 +132,8 @@ import {
   isRecipeTranslationShapeValid,
   normalizeInitialDMUser,
   normalizeOpenDMUser,
+  getCommunityLimitsByTier,
+  getFollowingActivityEntries,
   parseRecipeChatMessage,
   countUnreadConversations,
   toggleArrayValue,
@@ -475,6 +478,13 @@ const ING={
 const Tag=({c,children,sm})=><span style={{fontSize:sm?10:11,padding:sm?'1px 5px':'2px 7px',background:`${c}22`,color:c,border:`1px solid ${c}44`,borderRadius:5,fontWeight:600,whiteSpace:'nowrap'}}>{children}</span>;
 const Dv=({C})=><div style={{height:1,background:C.bd,margin:'11px 0'}}/>;
 const Lb=({C,ch})=><div style={{color:C.mu,fontSize:11,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:6}}>{ch}</div>;
+const PremiumGate=({C,lang,isUnlocked,onUpgrade,children})=><>
+  {!isUnlocked&&<div style={{fontSize:10,color:C.pu,marginBottom:6}}>{lang==='pl'?'Dostępne tylko w planie PRO.':'Available in PRO plan only.'}</div>}
+  {children}
+  {!isUnlocked&&<button onClick={onUpgrade} style={{marginTop:6,width:'100%',background:`${C.pu}18`,color:C.pu,border:`1px solid ${C.pu}44`,borderRadius:6,padding:'6px 10px',cursor:'pointer',fontSize:11,fontWeight:700,fontFamily:FB}}>
+    {lang==='pl'?'Odblokuj w PRO':'Upgrade to PRO'}
+  </button>}
+</>;
 const Ip=({C,v,o,p,t='text',s={},kd})=><input type={t} value={v} onChange={o} onKeyDown={kd} placeholder={p} onFocus={e=>{e.currentTarget.style.borderColor=C.am+'88';e.currentTarget.style.boxShadow=`0 0 0 2px ${C.am}22`;}} onBlur={e=>{e.currentTarget.style.borderColor=C.bd;e.currentTarget.style.boxShadow='none';}} style={{width:'100%',background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'9px 11px',fontSize:14,fontFamily:FB,boxSizing:'border-box',outline:'none',transition:'border-color .15s, box-shadow .15s',...s}}/>;
 const Btn=({C,ch,o,d,bg,fg,s={}})=><button onClick={o} disabled={d} onMouseDown={e=>{if(!d)e.currentTarget.style.transform='translateY(1px)';}} onMouseUp={e=>{e.currentTarget.style.transform='none';}} onMouseLeave={e=>{e.currentTarget.style.transform='none';}} style={{background:d?C.dim:(bg||C.am),color:d?C.mu:(fg||'#000'),border:'none',borderRadius:8,padding:'9px 16px',cursor:d?'not-allowed':'pointer',fontWeight:700,fontSize:13,fontFamily:FB,transition:'transform .08s, filter .12s',...s}}>{ch}</button>;
 
@@ -2289,21 +2299,9 @@ function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onO
     setFollowBusy(true);
     const nextFollow=!isFollowing;
     try{
-      const [myMeta,targetMeta]=await Promise.all([
-        getProfileMeta(sess.id).catch(()=>({})),
-        getProfileMeta(uid).catch(()=>({})),
-      ]);
-      const myNormalized=normalizeProfileMeta(myMeta||{});
-      const targetNormalized=normalizeProfileMeta(targetMeta||{});
-      const following=Array.isArray(myNormalized.following)?myNormalized.following:[];
-      const followers=Array.isArray(targetNormalized.followers)?targetNormalized.followers:[];
-      const nextFollowing=nextFollow?Array.from(new Set([...following,uid])):following.filter(x=>x!==uid);
-      const nextFollowers=nextFollow?Array.from(new Set([...followers,sess.id])):followers.filter(x=>x!==sess.id);
-      saveProfApp(normalizeProfileMeta({...myNormalized,following:nextFollowing}));
-      await Promise.all([
-        updateProfileMeta(sess.id,{...myNormalized,following:nextFollowing}),
-        updateProfileMeta(uid,{...targetNormalized,followers:nextFollowers}),
-      ]);
+      const { nextActorMeta, nextTargetMeta }=await updateFollowRelation({actorUserId:sess.id,targetUserId:uid,follow:nextFollow});
+      saveProfApp(normalizeProfileMeta(nextActorMeta));
+      const nextFollowers=Array.isArray(nextTargetMeta?.followers)?nextTargetMeta.followers:[];
       setRemProf(prev=>normalizeProfileMeta({...prev,followers:nextFollowers}));
       setProfileMsg({type:'ok',text:nextFollow?(pl?'Obserwujesz tego użytkownika.':'Now following this user.'):(pl?'Przestałeś obserwować.':'Unfollowed.')});
     }catch{
@@ -2363,7 +2361,7 @@ function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onO
             {followBusy?(pl?'Zapisywanie...':'Saving...'):(isFollowing?(pl?'✓ Obserwujesz':'✓ Following'):(pl?'＋ Obserwuj':'＋ Follow'))}
           </button>
           {/* Zwykły użytkownik */}
-          <button onClick={()=>{onOpenDMUser&&onOpenDMUser({id:uid,username});setProfileMsg({type:'ok',text:pl?'Otwieram rozmowę PW.':'Opening DM.'});}} style={{width:'100%',background:`${C.bl}14`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'6px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>
+          <button onClick={()=>{onOpenDMUser&&onOpenDMUser({id:uid,username,starterText:pl?'Hej! Wpadłem na Twój profil i chętnie pogadam o przepisach 👋':'Hey! I found your profile and would love to chat about recipes 👋'});setProfileMsg({type:'ok',text:pl?'Otwieram rozmowę PW.':'Opening DM.'});}} style={{width:'100%',background:`${C.bl}14`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'6px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>
             {pl?'✉️ Napisz PW':'✉️ Send DM'}
           </button>
           {!viewerIsMod&&<button onClick={doReport} style={{width:'100%',background:reported?`${C.gr}18`:`${C.rd}12`,color:reported?C.gr:C.rd,border:`1px solid ${reported?C.gr+'44':C.rd+'33'}`,borderRadius:8,padding:'6px',cursor:reported?'default':'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>
@@ -2447,21 +2445,9 @@ function UserProfileFullView({C,lang,uid,username,pub,onClose,profData,sess,onOp
     setFollowBusy(true);
     const nextFollow=!isFollowing;
     try{
-      const [myMeta,targetMeta]=await Promise.all([
-        getProfileMeta(sess.id).catch(()=>({})),
-        getProfileMeta(uid).catch(()=>({})),
-      ]);
-      const myNormalized=normalizeProfileMeta(myMeta||{});
-      const targetNormalized=normalizeProfileMeta(targetMeta||{});
-      const following=Array.isArray(myNormalized.following)?myNormalized.following:[];
-      const followers=Array.isArray(targetNormalized.followers)?targetNormalized.followers:[];
-      const nextFollowing=nextFollow?Array.from(new Set([...following,uid])):following.filter(x=>x!==uid);
-      const nextFollowers=nextFollow?Array.from(new Set([...followers,sess.id])):followers.filter(x=>x!==sess.id);
-      saveProfApp(normalizeProfileMeta({...myNormalized,following:nextFollowing}));
-      await Promise.all([
-        updateProfileMeta(sess.id,{...myNormalized,following:nextFollowing}),
-        updateProfileMeta(uid,{...targetNormalized,followers:nextFollowers}),
-      ]);
+      const { nextActorMeta, nextTargetMeta }=await updateFollowRelation({actorUserId:sess.id,targetUserId:uid,follow:nextFollow});
+      saveProfApp(normalizeProfileMeta(nextActorMeta));
+      const nextFollowers=Array.isArray(nextTargetMeta?.followers)?nextTargetMeta.followers:[];
       setRemoteProf(prev=>normalizeProfileMeta({...prev,followers:nextFollowers}));
     }finally{
       setFollowBusy(false);
@@ -2476,7 +2462,7 @@ function UserProfileFullView({C,lang,uid,username,pub,onClose,profData,sess,onOp
           <button onClick={toggleFollow} disabled={followBusy} style={{background:isFollowing?`${C.gr}18`:`${C.am}18`,color:isFollowing?C.gr:C.am,border:`1px solid ${isFollowing?C.gr+'44':C.am+'44'}`,borderRadius:8,padding:'6px 10px',cursor:followBusy?'not-allowed':'pointer',fontWeight:700,fontSize:12,fontFamily:FB}}>
             {followBusy?(pl?'...':'...'):(isFollowing?(pl?'✓ Obserwujesz':'✓ Following'):(pl?'＋ Obserwuj':'＋ Follow'))}
           </button>
-          <button onClick={()=>onOpenDMUser&&onOpenDMUser({id:uid,username})} style={{background:`${C.bl}14`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'6px 10px',cursor:'pointer',fontWeight:700,fontSize:12,fontFamily:FB}}>
+          <button onClick={()=>onOpenDMUser&&onOpenDMUser({id:uid,username,starterText:pl?'Cześć! Świetny profil — chętnie wymienię się pomysłami na przepisy 👨‍🍳':'Hi! Great profile — happy to exchange recipe ideas 👨‍🍳'})} style={{background:`${C.bl}14`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'6px 10px',cursor:'pointer',fontWeight:700,fontSize:12,fontFamily:FB}}>
             {pl?'✉️ PW':'✉️ DM'}
           </button>
         </div>}
@@ -3027,6 +3013,7 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
     if(!initialDMUser)return;
     const normalized=normalizeInitialDMUser(initialDMUser);
     setTab('dm');
+    if(normalized.starterText)setDmIn(normalized.starterText);
     if(normalized.peerId){
       setSelDM(normalized);
       setDmConvs(prev=>prev.some(c=>c.peerId===normalized.peerId)?prev:[...prev,{peerId:normalized.peerId,peerName:normalized.peerName,lastMessageText:'',lastMessageAt:new Date(0).toISOString(),count:0}]);
@@ -3194,6 +3181,17 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
               <div ref={dmEndRef}/>
             </div>
             {!!dmErr&&<div style={{padding:'6px 8px',borderTop:`1px solid ${C.bd}`,fontSize:10,color:C.rd,background:`${C.rd}14`}}>{dmErr}</div>}
+            <div style={{padding:'6px 8px',display:'flex',flexWrap:'wrap',gap:5,borderTop:`1px solid ${C.bd}`}}>
+              {[
+                pl?'👋 Hej! Jak oceniasz mój ostatni przepis?':'👋 Hey! How do you rate my latest recipe?',
+                pl?'🤝 Chcesz wspólne wyzwanie kulinarne?':'🤝 Want to do a cooking challenge together?',
+                pl?'⭐ Dzięki za follow!':'⭐ Thanks for the follow!',
+              ].map(msg=>(
+                <button key={msg} onClick={()=>setDmIn(msg)} style={{background:C.dim,color:C.mu,border:`1px solid ${C.bd}`,borderRadius:999,padding:'3px 8px',cursor:'pointer',fontSize:10,fontFamily:FB}}>
+                  {msg}
+                </button>
+              ))}
+            </div>
             <div style={{padding:'6px 8px',borderTop:`1px solid ${C.bd}`,display:'flex',gap:5,flexShrink:0}}>
               <input value={dmIn} onChange={e=>setDmIn(e.target.value)} onKeyDown={e=>e.key==='Enter'&&sendDM()} placeholder={pl?`Do ${selDM.peerName}...`:`To ${selDM.peerName}...`} maxLength={500} style={{flex:1,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'5px 8px',fontSize:12,fontFamily:FB,outline:'none'}}/>
               <button onClick={sendDM} disabled={!dmIn.trim()} style={{background:dmIn.trim()?C.am:C.dim,color:dmIn.trim()?'#000':C.mu,border:'none',borderRadius:7,padding:'5px 9px',cursor:dmIn.trim()?'pointer':'not-allowed',fontWeight:700,fontFamily:FB,fontSize:12}}>{pl?'Wyślij':'Send'}</button>
@@ -3313,8 +3311,13 @@ function RecipeBattlesView({C,t,lang,sess,priv,pub}){
   const [battle,setBattleState]=useState(getBattle);
   const [subs,setSubs]=useState([]);
   const [subsLoading,setSubsLoading]=useState(true);
+  const [battleMsg,setBattleMsg]=useState(null);
   const mySub=subs.find(s=>s.userId===sess?.id);
   const daysLeft=battle?.endDate?Math.max(0,Math.ceil((new Date(battle.endDate)-Date.now())/86400000)):0;
+  const BATTLE_HINT_KEY='kai_battle_hint_seen';
+  const [hintSeen,setHintSeen]=useState(()=>{
+    try{return JSON.parse(localStorage.getItem(BATTLE_HINT_KEY)||'{}');}catch{return{};}
+  });
   useEffect(()=>{
     setSubsLoading(true);
     getBattleSubmissions().then(d=>{setSubs(d);setSubsLoading(false);}).catch(()=>{setSubs(getBattleSubs());setSubsLoading(false);});
@@ -3323,12 +3326,20 @@ function RecipeBattlesView({C,t,lang,sess,priv,pub}){
     if(!sess)return;
     try{const newVotes=await voteBattleSubmission(subId,sess.id);setSubs(prev=>prev.map(s=>s.id===subId?{...s,votes:newVotes}:s));}
     catch{const next=subs.map(s=>({...s,votes:s.id===subId?(s.votes||[]).includes(sess.id)?s.votes:(s.votes||[]).concat(sess.id):(s.votes||[]).filter(v=>v!==sess.id)}));setSubs(next);}
+    const g=getGam();
+    const nextGam={...g,battleVotes:(g.battleVotes||0)+1};
+    saveGam(nextGam);
+    setBattleMsg({type:'ok',text:pl?'Dzięki za głos! Chcesz też obserwować autora?':'Thanks for voting! Maybe follow the author too?'});
   };
   const submit=async(recId)=>{
     if(!sess||mySub)return;
     const rec=priv.find(r=>r.id===recId)||pub.find(r=>r.id===recId);if(!rec)return;
     try{const s=await submitToBattle(sess.id,sess.username,rec.id,rec.title,rec.photo||null);setSubs(prev=>[...prev,s]);}
     catch(e){const s={id:gId(),userId:sess.id,username:sess.username,recipeId:rec.id,title:rec.title,photo:rec.photo||null,ts:Date.now(),votes:[]};const next=[...subs,s];saveBattleSubs(next);setSubs(next);}
+    const g=getGam();
+    const nextGam={...g,battleParticipations:(g.battleParticipations||0)+1};
+    saveGam(nextGam);
+    setBattleMsg({type:'ok',text:pl?'Przepis zgłoszony! Następny krok: oddaj głos na 3 inne przepisy.':'Submission sent! Next step: vote for 3 other recipes.'});
   };
   const sorted=[...subs].sort((a,b)=>(b.votes?.length||0)-(a.votes?.length||0));
   return(<div style={{flex:1,overflowY:'auto',padding:'20px 24px',color:C.tx,maxWidth:700,margin:'0 auto',width:'100%'}}>
@@ -3340,6 +3351,11 @@ function RecipeBattlesView({C,t,lang,sess,priv,pub}){
       <div style={{fontSize:13,color:C.mu}}>{pl?'Admin ogłosi kolejne wyzwanie wkrótce!':'The admin will announce the next challenge soon!'}</div>
     </div>):(
       <div>
+        {!!battleMsg?.text&&<div style={{background:battleMsg.type==='ok'?`${C.gr}12`:`${C.rd}12`,border:`1px solid ${battleMsg.type==='ok'?C.gr:C.rd}33`,borderRadius:10,padding:'8px 12px',fontSize:12,color:battleMsg.type==='ok'?C.gr:C.rd,marginBottom:10}}>{battleMsg.text}</div>}
+        {daysLeft<=2&&!mySub&&!hintSeen?.[battle?.title]&&<div style={{background:`${C.rd}12`,border:`1px solid ${C.rd}33`,borderRadius:10,padding:'8px 12px',fontSize:12,color:C.rd,marginBottom:10,display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}>
+          <span>{pl?'Wyzwanie kończy się wkrótce - zgłoś przepis, żeby nie stracić serii!':'Challenge ends soon - submit a recipe to keep your streak alive!'}</span>
+          <button onClick={()=>{const next={...(hintSeen||{}),[battle?.title||'default']:1};setHintSeen(next);localStorage.setItem(BATTLE_HINT_KEY,JSON.stringify(next));}} style={{background:'none',border:'none',color:C.rd,cursor:'pointer',fontSize:11,textDecoration:'underline'}}>{pl?'Ukryj':'Hide'}</button>
+        </div>}
         {/* Challenge card */}
         <div style={{background:`${C.am}12`,border:`1px solid ${C.am}33`,borderRadius:14,padding:'18px 20px',marginBottom:20}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10}}>
@@ -3398,6 +3414,7 @@ const saveJoined=j=>localStorage.setItem(JOINED_KEY,JSON.stringify(j));
 function CommunityView({C,t,lang,sess,pub,priv}){
   const pl=lang==='pl';
   const tier=getTier(sess);const tl=tierOf(tier,TIERS);
+  const communityLimits=getCommunityLimitsByTier(tier,TIERS);
   const [tab,setTab]=useState('groups');
   const [groups,setGroups]=useState(getGroups);
   const [joined,setJoined]=useState(getJoined);
@@ -3483,11 +3500,11 @@ function CommunityView({C,t,lang,sess,pub,priv}){
   },[sess?.id]);
   const myJoined=joined.length;
   const myCreated=groups.filter(g=>(g.createdById&&g.createdById===sess?.id)||(!g.createdById&&g.createdBy===sess?.username)).length;
-  const canCreate=['basic','premium','pro'].includes(tier)&&myCreated<1;
+  const canCreate=communityLimits.canCreate&&myCreated<communityLimits.maxCreated;
   const joinGroup=async id=>{
     if(joined.includes(id))return;
     const g=groups.find(x=>x.id===id);if(!g)return;
-    if(myJoined>=3){alert(pl?'Możesz należeć do maksymalnie 3 grup jednocześnie':'You can join up to 3 groups at a time');return;}
+    if(myJoined>=communityLimits.maxJoined){alert(pl?`Możesz należeć do maksymalnie ${communityLimits.maxJoined} grup jednocześnie`:`You can join up to ${communityLimits.maxJoined} groups at a time`);return;}
     const username = sess?.username || '?';
     try{
       if(sess?.id){
@@ -3540,7 +3557,7 @@ function CommunityView({C,t,lang,sess,pub,priv}){
   };
   const createGroup=async()=>{
     if(!newGrpName.trim())return;
-    if(!canCreate){alert(pl?'Tworzenie grup dostępne od planu Basic (max 1 własna grupa)':'Group creation requires Basic+ (max 1 own group)');return;}
+    if(!canCreate){alert(pl?`Tworzenie grup wymaga planu z funkcją społeczności (${communityLimits.maxCreated} własnych grup)`:`Group creation requires a social-enabled plan (${communityLimits.maxCreated} own groups)`);return;}
     try{
       if(sess?.id){
         await createCommunityGroup(sess.id,sess.username,newGrpName.trim(),newGrpType,newGrpIcon);
@@ -3649,12 +3666,12 @@ function CommunityView({C,t,lang,sess,pub,priv}){
       </div>
       {/* Tier info */}
       <div style={{background:`${C.bl}10`,border:`1px solid ${C.bl}22`,borderRadius:8,padding:'7px 11px',fontSize:11,color:C.mu,marginBottom:14}}>
-        {pl?'Możesz dołączyć do max ':'You can join up to '}<strong style={{color:C.tx}}>3</strong>{pl?' grup jednocześnie':' groups at once'}{'. '}
+        {pl?'Możesz dołączyć do max ':'You can join up to '}<strong style={{color:C.tx}}>{communityLimits.maxJoined}</strong>{pl?' grup jednocześnie':' groups at once'}{'. '}
         {canCreate
-          ?<span style={{color:C.gr}}>{pl?'Możesz stworzyć 1 własną grupę (Basic+)':'You can create 1 own group (Basic+)'}</span>
-          :myCreated>=1
-            ?<span style={{color:C.am}}>{pl?'Masz już 1 własną grupę (limit)':'You already own 1 group (limit)'}</span>
-            :<span style={{color:C.mu}}>{pl?'Tworzenie grup od planu Basic':'Group creation from Basic plan'}</span>}
+          ?<span style={{color:C.gr}}>{pl?`Możesz stworzyć ${communityLimits.maxCreated} własn${communityLimits.maxCreated===1?'ą':'e'} grup${communityLimits.maxCreated===1?'ę':'y'}`:`You can create up to ${communityLimits.maxCreated} own groups`}</span>
+          :myCreated>=communityLimits.maxCreated&&communityLimits.maxCreated>0
+            ?<span style={{color:C.am}}>{pl?'Masz już maksymalną liczbę własnych grup':'You reached your own-group limit'}</span>
+            :<span style={{color:C.mu}}>{pl?'Tworzenie grup niedostępne w tym planie':'Group creation unavailable for this plan'}</span>}
       </div>
       {/* Create group form */}
       {showCreate&&<div style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:10,padding:'14px',marginBottom:16}}>
@@ -3846,8 +3863,6 @@ function ProfileView({ui,data,actions,admin}){
   const tier=getTier(sess);
   const isProTier=tier==='pro';
   const openUpgrade=()=>onShowPerkShop&&onShowPerkShop();
-  const upgradeBtnLabel=lang==='pl'?'Odblokuj w PRO':'Upgrade to PRO';
-  const upgradeBtnStyle={marginTop:6,width:'100%',background:`${C.pu}18`,color:C.pu,border:`1px solid ${C.pu}44`,borderRadius:6,padding:'6px 10px',cursor:'pointer',fontSize:11,fontWeight:700,fontFamily:FB};
   const animStyle=PROF_ANIM_STYLE[prof.animation]||{};
   const profileMeta=normalizeProfileMeta(prof);
   const maxFeaturedSlots=3+Math.max(0,Number(profileMeta.showcaseSlotsBonus||0));
@@ -3946,25 +3961,25 @@ function ProfileView({ui,data,actions,admin}){
       </div>
       <div>
         <Lb C={C} ch={lang==='pl'?'Pro Intro':'Pro Intro'}/>
-        {!isProTier&&<div style={{fontSize:10,color:C.pu,marginBottom:6}}>{lang==='pl'?'Dostępne tylko w planie PRO.':'Available in PRO plan only.'}</div>}
-        <input disabled={!isProTier} value={proIntroTmp} onChange={e=>setProIntroTmp(e.target.value.slice(0,90))} placeholder={lang==='pl'?'Np. Specjalista od ramen i fermentacji':'E.g. Ramen & fermentation specialist'} style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
-        <button disabled={!isProTier} onClick={()=>save({proIntro:proIntroTmp.trim()})} style={{marginTop:6,background:isProTier?C.am:C.dim,color:isProTier?'#000':C.mu,border:'none',borderRadius:6,padding:'5px 10px',cursor:isProTier?'pointer':'not-allowed',fontSize:11,fontWeight:700,fontFamily:FB}}>
-          {lang==='pl'?'Zapisz intro':'Save intro'}
-        </button>
-        {!isProTier&&<button onClick={openUpgrade} style={upgradeBtnStyle}>{upgradeBtnLabel}</button>}
+        <PremiumGate C={C} lang={lang} isUnlocked={isProTier} onUpgrade={openUpgrade}>
+          <input disabled={!isProTier} value={proIntroTmp} onChange={e=>setProIntroTmp(e.target.value.slice(0,90))} placeholder={lang==='pl'?'Np. Specjalista od ramen i fermentacji':'E.g. Ramen & fermentation specialist'} style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
+          <button disabled={!isProTier} onClick={()=>save({proIntro:proIntroTmp.trim()})} style={{marginTop:6,background:isProTier?C.am:C.dim,color:isProTier?'#000':C.mu,border:'none',borderRadius:6,padding:'5px 10px',cursor:isProTier?'pointer':'not-allowed',fontSize:11,fontWeight:700,fontFamily:FB}}>
+            {lang==='pl'?'Zapisz intro':'Save intro'}
+          </button>
+        </PremiumGate>
       </div>
       <div>
         <Lb C={C} ch={lang==='pl'?'Linki społecznościowe':'Social links'}/>
-        {!isProTier&&<div style={{fontSize:10,color:C.pu,marginBottom:6}}>{lang==='pl'?'Dostępne tylko w planie PRO.':'Available in PRO plan only.'}</div>}
-        <div style={{display:'grid',gap:6}}>
-          <input disabled={!isProTier} value={socialTmp.instagram||''} onChange={e=>setSocialTmp(s=>({...s,instagram:e.target.value.slice(0,64)}))} placeholder="Instagram" style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
-          <input disabled={!isProTier} value={socialTmp.tiktok||''} onChange={e=>setSocialTmp(s=>({...s,tiktok:e.target.value.slice(0,64)}))} placeholder="TikTok" style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
-          <input disabled={!isProTier} value={socialTmp.website||''} onChange={e=>setSocialTmp(s=>({...s,website:e.target.value.slice(0,140)}))} placeholder={lang==='pl'?'Strona / link':'Website / link'} style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
-        </div>
-        <button disabled={!isProTier} onClick={()=>save({socialLinks:{instagram:(socialTmp.instagram||'').trim(),tiktok:(socialTmp.tiktok||'').trim(),website:(socialTmp.website||'').trim()}})} style={{marginTop:6,background:isProTier?C.am:C.dim,color:isProTier?'#000':C.mu,border:'none',borderRadius:6,padding:'5px 10px',cursor:isProTier?'pointer':'not-allowed',fontSize:11,fontWeight:700,fontFamily:FB}}>
-          {lang==='pl'?'Zapisz linki':'Save links'}
-        </button>
-        {!isProTier&&<button onClick={openUpgrade} style={upgradeBtnStyle}>{upgradeBtnLabel}</button>}
+        <PremiumGate C={C} lang={lang} isUnlocked={isProTier} onUpgrade={openUpgrade}>
+          <div style={{display:'grid',gap:6}}>
+            <input disabled={!isProTier} value={socialTmp.instagram||''} onChange={e=>setSocialTmp(s=>({...s,instagram:e.target.value.slice(0,64)}))} placeholder="Instagram" style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
+            <input disabled={!isProTier} value={socialTmp.tiktok||''} onChange={e=>setSocialTmp(s=>({...s,tiktok:e.target.value.slice(0,64)}))} placeholder="TikTok" style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
+            <input disabled={!isProTier} value={socialTmp.website||''} onChange={e=>setSocialTmp(s=>({...s,website:e.target.value.slice(0,140)}))} placeholder={lang==='pl'?'Strona / link':'Website / link'} style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
+          </div>
+          <button disabled={!isProTier} onClick={()=>save({socialLinks:{instagram:(socialTmp.instagram||'').trim(),tiktok:(socialTmp.tiktok||'').trim(),website:(socialTmp.website||'').trim()}})} style={{marginTop:6,background:isProTier?C.am:C.dim,color:isProTier?'#000':C.mu,border:'none',borderRadius:6,padding:'5px 10px',cursor:isProTier?'pointer':'not-allowed',fontSize:11,fontWeight:700,fontFamily:FB}}>
+            {lang==='pl'?'Zapisz linki':'Save links'}
+          </button>
+        </PremiumGate>
       </div>
       {/* Profile Edit — one entry point */}
       <div>
@@ -4237,6 +4252,11 @@ function ProfileView({ui,data,actions,admin}){
     {showColorMdl&&(
       <Mdl o={()=>setShowColorMdl(false)} ti={lang==='pl'?'Edytuj profil':'Edit profile'} C={C}>
         <div style={{display:'flex',flexDirection:'column',gap:16,minWidth:300}}>
+          <div style={{fontSize:11,color:C.mu,background:C.dim,border:`1px solid ${C.bd}`,borderRadius:8,padding:'7px 9px',lineHeight:1.5}}>
+            {lang==='pl'
+              ?'Subskrypcja odblokowuje funkcje, a perki odblokowują stałe kosmetyczne dodatki.'
+              :'Subscription unlocks features, while perks unlock permanent cosmetic extras.'}
+          </div>
           <div style={{background:tmpThemeBg||C.dim,borderRadius:10,padding:'14px',textAlign:'center',border:`1px solid ${C.bd}`,position:'relative',overflow:'hidden'}}>
             {tmpThemeMeta.decor.map((d,i)=><span key={i} style={{position:'absolute',top:d.t,left:d.l,right:d.r,fontSize:d.fs,opacity:d.op,transform:`rotate(${d.ro||0}deg)`,pointerEvents:'none'}}>{d.e}</span>)}
             <div style={{fontSize:11,color:tmpThemeBg?'rgba(255,255,255,0.75)':C.mu,marginBottom:8,textTransform:'uppercase',letterSpacing:'0.08em',position:'relative',zIndex:1}}>{lang==='pl'?'Podgląd':'Preview'}</div>
@@ -4397,10 +4417,37 @@ export default function App(){
     showReport,setShowReport,
   } = useUnifiedModalState();
   const { ns, nc, setNs, setNc, clrNotif } = useNotificationsState({ sess, setShowNotif });
+  const [dmUnreadHint,setDmUnreadHint]=useState(0);
   const [cookRecipe,setCookRecipe]=useState(null);
   const [shopList,setShopList]=useState(initialShoppingState.recipes);
   const [shopChecked,setShopChecked]=useState(initialShoppingState.checked);
   const [perkShopKey,setPerkShopKey]=useState(0);
+  useEffect(()=>{
+    if(!sess?.id){setDmUnreadHint(0);return;}
+    let alive=true;
+    const refresh=async()=>{
+      try{
+        const convs=await getDirectConversations(sess.id);
+        if(!alive)return;
+        const readMap=getDMReadMap(sess.id);
+        setDmUnreadHint(countUnreadConversations(convs||[],readMap,sess.id));
+      }catch{
+        if(!alive)return;
+        setDmUnreadHint(0);
+      }
+    };
+    refresh();
+    const iv=setInterval(refresh,30000);
+    return()=>{alive=false;clearInterval(iv);};
+  },[sess?.id,showChatFloat]);
+  useEffect(()=>{
+    if(!sess?.id){setNc(0);return;}
+    const myPublished=(pub||[]).filter(r=>r.authorId===sess.id);
+    const commentUnread=myPublished.flatMap(r=>(r.comments||[]).filter(c=>c.userId!==sess.id&&new Date(c.createdAt).getTime()>ns)).length;
+    const followingIds=(normalizeProfileMeta(getProfApp()).following||[]);
+    const followingNew=getFollowingActivityEntries(pub,followingIds,ns).filter(r=>r._isNew).length;
+    setNc(commentUnread+dmUnreadHint+followingNew);
+  },[sess?.id,pub,ns,dmUnreadHint,setNc]);
   const {
     privOrder,
     dragOverId,
@@ -4675,7 +4722,7 @@ export default function App(){
         UnifiedShopMdl, ChatFloatMdl, OnboardingMdl, ReportMdl,
       }}
       ui={{ C, t, lang, isMobile }}
-      data={{ sess, pub, priv, favs, shopList, shopChecked, aiHist }}
+      data={{ sess, pub, priv, favs, shopList, shopChecked, aiHist, dmUnreadHint }}
       state={{
         showAdd, showAI, showMan, showAuth, cookRecipe, showShop, showSub,
         showNotif, ns, showHist, showUpgrade, showNut, showCols, showPlan,
