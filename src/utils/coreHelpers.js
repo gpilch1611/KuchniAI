@@ -12,15 +12,46 @@ export const avgR=r=>{
   return v.length?(v.reduce((a,b)=>a+b,0)/v.length).toFixed(1):null;
 };
 
-export const PROF_DEFAULT={avatar:'👨‍🍳',color:'#f59e0b',animation:'none',bio:'',country:'',pinnedBadges:[]};
+export const PROF_DEFAULT={
+  avatar:'👨‍🍳',
+  color:'#f59e0b',
+  animation:'none',
+  bio:'',
+  country:'',
+  profileTheme:'none',
+  frameStyle:'none',
+  accentStyle:'none',
+  profileEmblem:'none',
+  showcaseSlotsBonus:0,
+  proIntro:'',
+  socialLinks:{instagram:'',tiktok:'',website:''},
+  pinnedBadges:[],
+  unlockedBadges:[],
+  unlockedFrames:[],
+  unlockedAccents:[],
+  unlockedEmblems:[],
+  featuredRecipeIds:[],
+  publicCollections:[],
+};
 
 export const normalizeProfileMeta=raw=>{
   const r=raw&&typeof raw==='object'?raw:{};
   const safePinned=Array.isArray(r.pinnedBadges)?r.pinnedBadges.slice(0,3):[];
+  const safeFeatured=Array.isArray(r.featuredRecipeIds)?r.featuredRecipeIds.slice(0,6):[];
+  const safePublicCollections=Array.isArray(r.publicCollections)?r.publicCollections.slice(0,3):[];
+  const safeSocialRaw=r.socialLinks&&typeof r.socialLinks==='object'?r.socialLinks:{};
+  const safeSocial={
+    instagram:String(safeSocialRaw.instagram||'').trim().slice(0,64),
+    tiktok:String(safeSocialRaw.tiktok||'').trim().slice(0,64),
+    website:String(safeSocialRaw.website||'').trim().slice(0,140),
+  };
   return{
     ...PROF_DEFAULT,
     ...r,
     pinnedBadges:safePinned,
+    featuredRecipeIds:safeFeatured,
+    publicCollections:safePublicCollections,
+    socialLinks:safeSocial,
     // Backward compatibility: legacy nickColor key.
     color:r.color||r.nickColor||PROF_DEFAULT.color,
   };

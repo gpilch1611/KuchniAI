@@ -38,6 +38,7 @@ export default function MainRecipePanel({
     selectedType,
     displayedRecipes=[],
     baseRecipes=[],
+    followingIds=[],
   }=data||{};
   const {
     srch,setSrch,srchFocused,setSrchFocused,
@@ -91,9 +92,15 @@ export default function MainRecipePanel({
         const discoverTabsEl=isPublicView&&sess?(
           <div style={{display:'flex',gap:6,padding:isMobile?'8px 12px':'10px 14px',borderBottom:`1px solid ${C.bd}`,background:C.card}}>
             <Btn C={C} o={()=>setDiscoverTab('recipes')} bg={discoverTab==='recipes'?`${C.am}22`:C.dim} fg={discoverTab==='recipes'?C.am:C.mu} ch={lang==='pl'?'Przepisy':'Recipes'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='recipes'?C.am+'55':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:700}} />
+            <Btn C={C} o={()=>setDiscoverTab('following')} bg={discoverTab==='following'?`${C.am}22`:C.dim} fg={discoverTab==='following'?C.am:C.mu} ch={lang==='pl'?'👥 Obserwowani':'👥 Following'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='following'?C.am+'55':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:700}} />
             <Btn C={C} o={()=>setDiscoverTab('battles')} bg={discoverTab==='battles'?`${C.am}22`:C.dim} fg={discoverTab==='battles'?C.am:C.mu} ch={lang==='pl'?'⚔️ Pojedynki':'⚔️ Battles'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='battles'?C.am+'55':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:700}} />
           </div>
         ):null;
+        const discoverFollowingActive=isPublicView&&discoverTab==='following';
+        const followingSet=new Set((followingIds||[]).map(String));
+        const activeGridRecipes=discoverFollowingActive
+          ?displayedRecipes.filter(r=>followingSet.has(String(r.authorId||'')))
+          :displayedRecipes;
         const gridMin=isMobile?168:(isTabletOrUp?220:196);
         const gridTpl=`repeat(auto-fill, minmax(${gridMin}px, 1fr))`;
         const gridBody=view==='my'&&priv.length===0?(
@@ -106,18 +113,23 @@ export default function MainRecipePanel({
               <Btn C={C} o={()=>{setShowAdd(true);}} bg={`${C.bl}22`} fg={C.bl} ch={t.addM} s={{...BUTTON_PRESETS.normal,fontSize:14,padding:'12px 20px',borderRadius:9,border:`1px solid ${C.bl}44`}} />
             </div>
           </div>
-        ):displayedRecipes.length===0?(
+        ):activeGridRecipes.length===0?(
           <div style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',height:'60%',gap:10,color:C.mu,textAlign:'center'}}>
             <span style={{fontSize:48}}>{baseRecipes.length===0?'🍽️':'🔍'}</span>
-            <span style={{fontFamily:FT,fontSize:18}}>{baseRecipes.length===0?(isPublicView?t.emD:isFavoritesView?t.emF:t.emM):t.noF}</span>
-            {baseRecipes.length>0&&displayedRecipes.length===0&&<span style={{fontSize:12,color:C.mu,opacity:0.8,maxWidth:260,lineHeight:1.6}}>{lang==='pl'?'Spróbuj wyczyścić filtry lub zmienić wyszukiwanie.':'Try clearing filters or changing your search.'}</span>}
-            {String(srch||'').trim()&&displayedRecipes.length===0&&<Btn C={C} o={()=>setSrch('')} bg={C.dim} fg={C.am} ch={t.clearSearch} s={{...BUTTON_PRESETS.normal,marginTop:4,border:`1px solid ${C.am}44`,fontSize:12,padding:'8px 16px'}} />}
-            {filtersActive&&displayedRecipes.length===0&&baseRecipes.length>0&&<Btn C={C} o={resetDiscoverFilters} bg={C.dim} fg={C.am} ch={t.homeClearFilters} s={{...BUTTON_PRESETS.normal,marginTop:4,border:`1px solid ${C.am}44`,fontSize:12,padding:'8px 16px'}} />}
+            <span style={{fontFamily:FT,fontSize:18}}>
+              {discoverFollowingActive
+                ?(lang==='pl'?'Brak przepisów od obserwowanych':'No recipes from followed users')
+                :baseRecipes.length===0?(isPublicView?t.emD:isFavoritesView?t.emF:t.emM):t.noF}
+            </span>
+            {discoverFollowingActive&&<span style={{fontSize:12,color:C.mu,opacity:0.9,maxWidth:280,lineHeight:1.6}}>{lang==='pl'?'Obserwuj twórców z poziomu podglądu profilu, aby budować własny feed.':'Follow creators from profile preview to build your own feed.'}</span>}
+            {!discoverFollowingActive&&baseRecipes.length>0&&activeGridRecipes.length===0&&<span style={{fontSize:12,color:C.mu,opacity:0.8,maxWidth:260,lineHeight:1.6}}>{lang==='pl'?'Spróbuj wyczyścić filtry lub zmienić wyszukiwanie.':'Try clearing filters or changing your search.'}</span>}
+            {String(srch||'').trim()&&activeGridRecipes.length===0&&<Btn C={C} o={()=>setSrch('')} bg={C.dim} fg={C.am} ch={t.clearSearch} s={{...BUTTON_PRESETS.normal,marginTop:4,border:`1px solid ${C.am}44`,fontSize:12,padding:'8px 16px'}} />}
+            {filtersActive&&activeGridRecipes.length===0&&baseRecipes.length>0&&<Btn C={C} o={resetDiscoverFilters} bg={C.dim} fg={C.am} ch={t.homeClearFilters} s={{...BUTTON_PRESETS.normal,marginTop:4,border:`1px solid ${C.am}44`,fontSize:12,padding:'8px 16px'}} />}
             {!sess&&<><span style={{fontSize:13,maxWidth:260,lineHeight:1.6}}>{t.welS}</span><Btn C={C} o={()=>setShowAuth('register')} bg={C.am} fg="#000" ch={t.reg} s={{...BUTTON_PRESETS.normal,marginTop:6,fontSize:13,padding:'9px 18px'}} /></>}
           </div>
         ):(
           <div style={{display:'grid',gridTemplateColumns:gridTpl,gap:12}} onDragLeave={clearDragOverRecipe}>
-            {displayedRecipes.map((r,i)=>{
+            {activeGridRecipes.map((r,i)=>{
               const isDraggable=!isPublicView&&!isFavoritesView;
               const isOver=dragOverId===r.id;
               return(
@@ -138,7 +150,7 @@ export default function MainRecipePanel({
           {homeFeedFull&&<HomeFeed C={C} t={t} lang={lang} pub={pub} openSelection={openSelection} setViewingUser={setViewingUser}/>}
           {homeFeedCompact&&<HomeFeed C={C} t={t} lang={lang} pub={pub} openSelection={openSelection} setViewingUser={setViewingUser} compact onResetHome={resetDiscoverFilters}/>}
         </>);
-        const showDiscoverRecipes=!isPublicView||discoverTab==='recipes';
+        const showDiscoverRecipes=!isPublicView||discoverTab==='recipes'||discoverTab==='following';
         const myFavoritesBlock=view==='my'&&sess&&!selectedRecipe?(
           <div style={{marginBottom:14}}>
             <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,marginBottom:8}}>

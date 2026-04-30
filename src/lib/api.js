@@ -272,12 +272,16 @@ export async function getMyRecipes() {
     .eq('author_id', session.user.id)
     .order('created_at', { ascending: false });
 
-  if (error) throw error;
+  if (error) {
+    if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) console.warn('[getMyRecipes]', error);
+    return [];
+  }
   return (data || []).map(normalizeRecipe);
 }
 
 export async function addRecipe(recipe) {
   const session = await getSession();
+  if (!session) throw new Error('Not authenticated');
   const titleEN = await ensureEnglishTitle(recipe);
   const { data, error } = await supabase
     .from('recipes')
@@ -479,15 +483,19 @@ export async function getFavorites() {
 
 export async function addFavorite(recipeId) {
   const session = await getSession();
-  await supabase.from('favorites').insert({ user_id: session.user.id, recipe_id: recipeId });
+  if (!session) return;
+  const { error } = await supabase.from('favorites').insert({ user_id: session.user.id, recipe_id: recipeId });
+  if (error) throw toApiError(error, { operation: 'addFavorite', module: 'favorites' });
 }
 
 export async function removeFavorite(recipeId) {
   const session = await getSession();
-  await supabase.from('favorites')
+  if (!session) return;
+  const { error } = await supabase.from('favorites')
     .delete()
     .eq('user_id', session.user.id)
     .eq('recipe_id', recipeId);
+  if (error) throw toApiError(error, { operation: 'removeFavorite', module: 'favorites' });
 }
 
 // ── AI USAGE ─────────────────────────────────────────────────────

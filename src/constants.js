@@ -97,7 +97,7 @@ export const PERKS = [
   { id: 'av_ramen',       cat: 'avatar', name: 'Ramen Master 🍜',    desc: 'Mistrz ramenu',                   price: 3,  icon: '🍜', effect: 'avatar',       value: '🍜', limit: null },
   { id: 'av_star',        cat: 'avatar', name: 'Star Cook ⭐',        desc: 'Gwiazda gotowania',               price: 4,  icon: '⭐', effect: 'avatar',       value: '⭐', limit: null },
   { id: 'av_fire',        cat: 'avatar', name: 'Fire Chef 🔥',        desc: 'Ogień w kuchni',                  price: 4,  icon: '🔥', effect: 'avatar',       value: '🔥', limit: null },
-  { id: 'av_crown',       cat: 'avatar', name: 'Crown Chef 👑',       desc: 'Król kuchni – limitowany',        price: 9,  icon: '👑', effect: 'avatar',       value: '👑', limit: null },
+  { id: 'av_crown',       cat: 'avatar', name: 'Crown Chef 👑',       desc: 'Król kuchni – limitowany',        price: 9,  icon: '👑', effect: 'avatar',       value: '👑', limit: null, rarity: 'legendary' },
   { id: 'nick_gold',      cat: 'nick',   name: 'Złoty nick ✨',       desc: 'Kolor złoty z shimmerem',         price: 5,  icon: '✨', effect: 'nick_color',   value: '#FFD700', limit: null },
   { id: 'nick_neon',      cat: 'nick',   name: 'Neonowy nick 💚',     desc: 'Zielony neon',                    price: 5,  icon: '💚', effect: 'nick_color',   value: '#39FF14', limit: null },
   { id: 'nick_galaxy',    cat: 'nick',   name: 'Galaxy 🌌',           desc: 'Animacja galaktyczna',            price: 7,  icon: '🌌', effect: 'nick_anim',    value: 'galaxy', limit: null },
@@ -106,12 +106,18 @@ export const PERKS = [
   { id: 'th_winter',      cat: 'theme',  name: 'Zima ❄️',             desc: 'Chłodny, zimowy klimat',          price: 5,  icon: '❄️', effect: 'theme',        value: 'winter', limit: null },
   { id: 'th_italian',     cat: 'theme',  name: 'Kuchnia włoska 🍕',   desc: 'Czerwień i zieleń Italii',        price: 6,  icon: '🍕', effect: 'theme',        value: 'italian', limit: null },
   { id: 'th_street',      cat: 'theme',  name: 'Street Food 🌮',      desc: 'Uliczny, energetyczny styl',      price: 6,  icon: '🌮', effect: 'theme',        value: 'street', limit: null },
-  { id: 'th_finedining',  cat: 'theme',  name: 'Fine Dining 🍷',      desc: 'Elegancja czerni i złota',        price: 8,  icon: '🍷', effect: 'theme',        value: 'finedining', limit: null },
+  { id: 'th_finedining',  cat: 'theme',  name: 'Fine Dining 🍷',      desc: 'Elegancja czerni i złota',        price: 8,  icon: '🍷', effect: 'theme',        value: 'finedining', limit: null, rarity: 'legendary' },
   { id: 'th_asian',       cat: 'theme',  name: 'Azjatycka 🍜',        desc: 'Neonowy azjatycki klimat',        price: 6,  icon: '🍜', effect: 'theme',        value: 'asian', limit: null },
   { id: 'th_desserts',    cat: 'theme',  name: 'Desery 🍰',           desc: 'Słodki różowy motyw',             price: 5,  icon: '🍰', effect: 'theme',        value: 'desserts', limit: null },
   { id: 'th_grill',       cat: 'theme',  name: 'Grill 🔥',            desc: 'Ogień i dym na czarnym',          price: 6,  icon: '🔥', effect: 'theme',        value: 'grill', limit: null },
   { id: 'badge_chef',     cat: 'badge',  name: 'Badge: Chef Pro 🍴',  desc: 'Ekskluzywny badge kucharza',      price: 6,  icon: '🍴', effect: 'badge_unlock', value: 'chef_pro', limit: null },
   { id: 'badge_foodie',   cat: 'badge',  name: 'Badge: Foodie 🌮',    desc: 'Badge smakosza',                  price: 4,  icon: '🌮', effect: 'badge_unlock', value: 'foodie', limit: null },
+  { id: 'frame_gold',     cat: 'profile',name: 'Ramka Złota 🟨',      desc: 'Elegancka złota ramka profilu',   price: 7,  icon: '🟨', effect: 'profile_frame', value: 'gold', limit: null, rarity: 'epic' },
+  { id: 'frame_ember',    cat: 'profile',name: 'Ramka Ember 🔥',      desc: 'Płonąca ramka profilu',           price: 8,  icon: '🔥', effect: 'profile_frame', value: 'ember', limit: null, rarity: 'legendary' },
+  { id: 'accent_crimson', cat: 'profile',name: 'Akcent Crimson ❤️',   desc: 'Karmazynowe akcenty interfejsu',  price: 5,  icon: '❤️', effect: 'profile_accent', value: 'crimson', limit: null, rarity: 'rare' },
+  { id: 'accent_arcane',  cat: 'profile',name: 'Akcent Arcane ✨',    desc: 'Magiczne akcenty premium',        price: 6,  icon: '✨', effect: 'profile_accent', value: 'arcane', limit: null, rarity: 'epic' },
+  { id: 'showcase_plus',  cat: 'profile',name: 'Showcase+ ⭐',        desc: 'Odblokuj +2 sloty showcase',      price: 8,  icon: '⭐', effect: 'showcase_slots', value: 2, limit: null, rarity: 'legendary' },
+  { id: 'emblem_season',  cat: 'profile',name: 'Season Emblem 🍃',    desc: 'Sezonowy emblemat przy nicku',    price: 5,  icon: '🍃', effect: 'emblem_unlock', value: 'season', limit: null, rarity: 'rare' },
 ];
 
 // Tematyczne pakiety sklepowe — każdy zawiera 1 awatar + 1 kolor/efekt nicka + 1 motyw lub badge.
