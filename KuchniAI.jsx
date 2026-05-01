@@ -2,10 +2,10 @@ import { useState, useEffect, useRef, useMemo, useId } from "react";
 
 import {
   MC,
-  TIERS as TIERS_CFG,
   PERKS as PERKS_CFG,
   PERK_PACKAGES as PERK_PACKAGES_CFG,
 } from "./src/constants.js";
+import { TIERS, THEME_META, DK, LT, THEME_PALETTES } from "./src/app/themeConfig.js";
 
 import {
   signUp,
@@ -18,6 +18,7 @@ import {
   getNotifSeenAt,
   setUserTier,
   subscribeNewsletter,
+  unsubscribeNewsletter,
   getAllUsers,
   setBanStatus,
   getModerators,
@@ -55,6 +56,8 @@ import {
   clearBattleSubmissions,
 } from "./src/services/recipes.js";
 
+import { getPublicProfilesByUsernames, uploadRecipePhoto } from "./src/lib/api.js";
+
 import {
   getFavorites,
   addFavorite,
@@ -88,16 +91,20 @@ import {
   getSocialModuleStatus,
 } from "./src/services/social.js";
 
-import { useOverlayDepth, useRegisterLeafOverlay } from "./src/contexts/OverlayDepthContext.jsx";
+import { useOverlayDepth } from "./src/contexts/OverlayDepthContext.jsx";
 import CostMdl from "./src/components/CostMdl.jsx";
 import { useEscapeCloseStack } from "./src/hooks/useEscapeCloseStack.js";
 import { useAppBootstrap } from "./src/hooks/useAppBootstrap.js";
+import { useLiveNotifications } from "./src/hooks/useLiveNotifications.js";
+import { usePlannerPantryLiveSync } from "./src/hooks/usePlannerPantryLiveSync.js";
+import { useRecipesLiveSync } from "./src/hooks/useRecipesLiveSync.js";
+import { useShoppingRemoteSync } from "./src/hooks/useShoppingRemoteSync.js";
 import { useDirectMessagesMigration } from "./src/hooks/useDirectMessagesMigration.js";
 import { useRecipeDnDOrder } from "./src/hooks/useRecipeDnDOrder.js";
 import { useAppSessionActions } from "./src/hooks/useAppSessionActions.js";
 import { useRecipeActions } from "./src/hooks/useRecipeActions.js";
 import { usePublicRecipeInteractions } from "./src/hooks/usePublicRecipeInteractions.js";
-import { useHomeFilters } from "./src/hooks/useHomeFilters.js";
+import { useHomeFilters } from "./src/hooks/useHomeFilters.ts";
 import { useResponsiveLayout } from "./src/hooks/useResponsiveLayout.js";
 import { useSelectionState } from "./src/hooks/useSelectionState.js";
 import { useNotificationsState, refreshMyCommentsCount } from "./src/hooks/useNotificationsState.js";
@@ -164,6 +171,8 @@ import {
   getRecipeTitleForLanguage,
   canAddFavoriteByTier,
   buildUpdatedGamificationState,
+  getProfileFrameCatalog,
+  getProfileFrameAvailability,
 } from "./src/utils/coreHelpers.js";
 import { BREAKPOINTS, LAYOUT } from "./src/constants.js";
 import {
@@ -178,18 +187,6 @@ import {
 } from "./src/storage.js";
 
 /* ── CONFIG ─────────────────────────────────────────────────── */
-const TIERS=TIERS_CFG;
-const THEME_PALETTES={
-  dark:    {bg:'#0f0f0f',card:'#181818',hov:'#232323',bd:'#3a3a3a',tx:'#ede8dd',mu:'#9a9187',dim:'#161616',inp:'#121212',am:'#f59e0b',gr:'#4ade80',rd:'#f87171',bl:'#60a5fa',pu:'#a78bfa'},
-  light:   {bg:'#f4f1ec',card:'#ffffff',hov:'#ede9e3',bd:'#ddd8d0',tx:'#1c1917',mu:'#7a7268',dim:'#e8e3db',inp:'#ede9e3',am:'#d97706',gr:'#16a34a',rd:'#dc2626',bl:'#2563eb',pu:'#7c3aed'},
-};
-const THEME_META={
-  dark:    {name:'Dark 🌙',       free:true,  price:0,  tier:'free'},
-  light:   {name:'Light ☀️',      free:true,  price:0,  tier:'free'},
-};
-// Keep DK and LT as aliases (used throughout existing code)
-const DK=THEME_PALETTES.dark;
-const LT=THEME_PALETTES.light;
 const FT="'Playfair Display',Georgia,serif",FB="'DM Sans',system-ui,sans-serif";
 
 /* ── AUTH / UTILS ───────────────────────────────────────────── */
@@ -198,7 +195,17 @@ const getCooked=()=>{try{return JSON.parse(localStorage.getItem(COOKED_KEY)||'[]
 const setCooked=ids=>localStorage.setItem(COOKED_KEY,JSON.stringify(ids));
 const toggleCooked=id=>{const c=getCooked();const i=c.indexOf(id);const n=i>-1?c.filter(x=>x!==id):[...c,id];setCooked(n);return n;};
 const PROF_KEY='kai_prof_app';
-const getProfApp=()=>{try{return JSON.parse(localStorage.getItem(PROF_KEY)||'null')||PROF_DEFAULT;}catch{return PROF_DEFAULT;}};
+const UID_CTX_KEY='kai_uid_ctx';
+const ctxUid=()=>{try{return localStorage.getItem(UID_CTX_KEY)||'';}catch{return'';}};
+const setCtxUid=id=>{try{if(id)localStorage.setItem(UID_CTX_KEY,String(id));else localStorage.removeItem(UID_CTX_KEY);}catch{}};
+const scopedKey=(base,userId)=>{const uid=String(userId||ctxUid()||'').trim();return uid?`${base}:${uid}`:base;};
+const readScoped=(base,userId,fallback)=>{try{return JSON.parse(localStorage.getItem(scopedKey(base,userId))||'null')??fallback;}catch{return fallback;}};
+const getProfApp=(userId)=>{
+  const hasExplicitUid=String(userId||'').trim().length>0;
+  const scoped=readScoped(PROF_KEY,userId,null);
+  const legacy=hasExplicitUid?null:readScoped(PROF_KEY,'',null);
+  return normalizeProfileMeta(scoped||legacy||PROF_DEFAULT);
+};
 const COUNTRY_FLAGS=[
   {c:'🇵🇱',n:'Polska'},{c:'🇩🇪',n:'Niemcy'},{c:'🇬🇧',n:'UK'},{c:'🇺🇸',n:'USA'},
   {c:'🇫🇷',n:'Francja'},{c:'🇮🇹',n:'Włochy'},{c:'🇪🇸',n:'Hiszpania'},{c:'🇯🇵',n:'Japonia'},
@@ -208,22 +215,22 @@ const COUNTRY_FLAGS=[
   {c:'🇹🇷',n:'Turcja'},{c:'🇷🇺',n:'Rosja'},{c:'🇲🇽',n:'Meksyk'},{c:'🇦🇷',n:'Argentyna'},
   {c:'🇮🇳',n:'Indie'},{c:'🇹🇭',n:'Tajlandia'},{c:'🇻🇳',n:'Wietnam'},{c:'🌍',n:'Inna'},
 ];
-const saveProfApp=p=>localStorage.setItem(PROF_KEY,JSON.stringify(p));
+const saveProfApp=(p,userId)=>localStorage.setItem(scopedKey(PROF_KEY,userId),JSON.stringify(p));
 const syncProfileMetaToLocal=async userId=>{
   if(!userId)return normalizeProfileMeta(getProfApp());
   let remote={};
   try{remote=await getProfileMeta(userId);}catch{}
-  const local=normalizeProfileMeta(getProfApp());
+  const local=normalizeProfileMeta(getProfApp(userId));
   const merged=normalizeProfileMeta({...local,...remote});
   // Keep perk ownership consistent across devices.
   const remotePerks=remote?.purchasedPerks&&typeof remote.purchasedPerks==='object'?remote.purchasedPerks:{};
-  const localPerks=getShop();
+  const localPerks=getShop(userId);
   const mergedPerks={...localPerks,...remotePerks};
   if(Object.keys(mergedPerks).length>0){
-    saveShop(mergedPerks);
+    saveShop(mergedPerks,userId);
     merged.purchasedPerks=mergedPerks;
   }
-  saveProfApp(merged);
+  saveProfApp(merged,userId);
   const remoteNormalized=normalizeProfileMeta(remote);
   const shouldSyncBack=JSON.stringify(remoteNormalized)!==JSON.stringify(merged);
   if(shouldSyncBack){
@@ -241,8 +248,8 @@ const saveGoals=g=>localStorage.setItem(GOALS_KEY,JSON.stringify(g));
 const getDailyNut=()=>{try{const d=JSON.parse(localStorage.getItem(DAILY_KEY)||'null');if(d?.date===todayStr())return d;return createDailyNutrition(todayStr());}catch{return createDailyNutrition(todayStr());}};
 const logToDaily=(r,sc)=>{const d=getDailyNut();d.cal+=Math.round((r.calories||0)*sc);d.prot+=Math.round((r.protein||0)*sc);d.carb+=Math.round((r.carbs||0)*sc);d.fat+=Math.round((r.fat||0)*sc);localStorage.setItem(DAILY_KEY,JSON.stringify(d));};
 const resetDailyNut=()=>{const d=createDailyNutrition(todayStr());localStorage.setItem(DAILY_KEY,JSON.stringify(d));return d;};
-const getLocalCols=()=>{try{return JSON.parse(localStorage.getItem(COLL_KEY)||'[]');}catch{return[];}};
-const saveLocalCols=c=>localStorage.setItem(COLL_KEY,JSON.stringify(c));
+const getLocalCols=(userId)=>{try{return JSON.parse(localStorage.getItem(scopedKey(COLL_KEY,userId))||'[]');}catch{return[];}};
+const saveLocalCols=(c,userId)=>localStorage.setItem(scopedKey(COLL_KEY,userId),JSON.stringify(c));
 const PREF_KEY='kai_prefs';const PRICE_KEY='kai_prices';const GAM_KEY='kai_gam';
 const UNAME_CNT_KEY='kai_uname_cnt';
 const getUnameCnt=()=>{try{return parseInt(localStorage.getItem(UNAME_CNT_KEY)||'0',10);}catch{return 0;}};
@@ -272,14 +279,15 @@ const SHOP_KEY='kai_shop';
 const REPORTS_KEY='kai_reports';
 const ONBOARD_KEY='kai_onboard';
 const APP_THEME_KEY='kai_theme';
+const APP_LANG_KEY='kai_lang';
 const GLOBAL_CHAT_KEY='kai_global_chat';
 const DM_KEY='kai_dms';
 const DM_READ_KEY='kai_dms_read_v1';
 const BLOCKED_KEY='kai_blocked';
-const getShop=()=>{try{return JSON.parse(localStorage.getItem(SHOP_KEY)||'{}');}catch{return{};}};
-const saveShop=s=>localStorage.setItem(SHOP_KEY,JSON.stringify(s));
-const hasPerk=id=>{const s=getShop();return (s[id]||0)>0;};
-const buyPerk=(id,count=1)=>{const s=getShop();s[id]=(s[id]||0)+count;saveShop(s);};
+const getShop=(userId)=>{try{return JSON.parse(localStorage.getItem(scopedKey(SHOP_KEY,userId))||'{}');}catch{return{};}};
+const saveShop=(s,userId)=>localStorage.setItem(scopedKey(SHOP_KEY,userId),JSON.stringify(s));
+const hasPerk=(id,userId)=>{if(userId&&(getShop(userId)[id]||0)>0)return true;return (getShop()[id]||0)>0;};
+const buyPerk=(id,count=1,userId)=>{const s=getShop(userId);s[id]=(s[id]||0)+count;saveShop(s,userId);};
 const getGlobalChat=()=>{try{return JSON.parse(localStorage.getItem(GLOBAL_CHAT_KEY)||'[]');}catch{return[];}};
 const saveGlobalChat=c=>localStorage.setItem(GLOBAL_CHAT_KEY,JSON.stringify(c));
 const getDMReadMap=userId=>{try{return JSON.parse(localStorage.getItem(`${DM_READ_KEY}:${userId}`)||'{}');}catch{return{};}};
@@ -292,6 +300,8 @@ const getOnboarded=()=>localStorage.getItem(ONBOARD_KEY)==='1';
 const setOnboarded=()=>localStorage.setItem(ONBOARD_KEY,'1');
 const getAppTheme=()=>{const t=localStorage.getItem(APP_THEME_KEY)||'dark';return THEME_PALETTES[t]?t:'dark';};
 const setAppTheme=t=>localStorage.setItem(APP_THEME_KEY,t);
+const getAppLang=()=>{const l=localStorage.getItem(APP_LANG_KEY)||'pl';return l==='en'?'en':'pl';};
+const setAppLang=l=>localStorage.setItem(APP_LANG_KEY,l==='en'?'en':'pl');
 const updateGamification=()=>{
   const g=getGam();const today=todayStr();
   const newG=buildUpdatedGamificationState(g,today,BADGES);
@@ -411,7 +421,7 @@ const canAddFav=async(sess,favs)=>canAddFavoriteByTier(sess,favs,TIERS);
 
 /* ── i18n ───────────────────────────────────────────────────── */
 const T={
-  pl:{app:'KuchniAI',tag:'przepisy z AI',login:'Zaloguj się',reg:'Zarejestruj',logout:'Wyloguj',uname:'Nazwa użytkownika',email:'Email',pwd:'Hasło',pwd2:'Powtórz hasło',nlQ:'Chcesz otrzymywać newsletter z najlepszymi przepisami?',nlY:'Tak, zapisz mnie!',nlN:'Nie teraz',otpT:'Kod aktywacyjny',otpSent:'Kod wysłano na: ',otpL:'Wpisz kod aktywacyjny',verify:'Aktywuj',resend:'Wyślij ponownie',sending:'Wysyłam...',loginBtn:'Zaloguj',regBtn:'Zarejestruj',toReg:'Nie masz konta? Zarejestruj się',toLogin:'Masz konto? Zaloguj się',loginErr:'Błędna nazwa lub hasło.',userExists:'Nazwa zajęta.',emailExists:'Email zajęty.',pwdMM:'Hasła się nie zgadzają.',pwdSh:'Min. 4 znaki.',otpErr:'Błędny lub wygasły kod.',ok:'Sprawdź skrzynkę!',fReq:'Wypełnij pola.',myT:'📖 Moje',disT:'🌍 Odkryj',favT:'❤️ Ulubione',famT:'🏠 Rodzina',add:'+ Dodaj',addAI:'✨ Generuj z AI',addM:'📝 Dodaj ręcznie',sNew:'Najnowsze',sRat:'Najwyżej oceniane',sPop:'Najpopularniejsze',sDis:'Dyskutowane',sTim:'Najszybsze',sUnr:'Do ocenienia',fAll:'Wszystkie',chicken:'Kurczak',beef:'Wołowina',pork:'Wieprzowina',fish:'Ryba',shrimp:'Krewetki',eggs:'Jajka',tofu:'Tofu',other:'Inne',spicy:'🌶 Ostry',sweet:'🍯 Słodki',savory:'🧂 Wytrawny',mixed:'🔀 Mieszany',emM:'Brak przepisów.\nDodaj pierwszy!',emD:'Brak publicznych przepisów.',emF:'Brak ulubionych.',noF:'Brak wyników.',homeClearFilters:'Wyczyść filtry',homeFullFeed:'Pełny widok strony głównej',homeCompactHint:'Poniżej tylko dopasowania. Zresetuj filtry, by wrócić do pełnego feedu.',clearSearch:'Wyczyść wyszukiwanie',homeSubRotD:'Ulubiony hit społeczności',homeSubChefs:'Najaktywniejsi kucharze',homeSubNew:'Świeżo dodane',homeSubCat:'Propozycje tematyczne',srch:'Szukaj...',por:'porcji',min:'min',kcal:'kcal',g:'g',prot:'Białko',carb:'Węgle',fat:'Tłuszcze',ing:'Składniki',stp:'Przygotowanie',not:'Notatki',notH:'Notatki...',rP:'Twoja ocena (1–10)',rPu:'Oceń (1–10)',yR:'Oceniłeś:',ph:'📷 Zdjęcie',del:'Usuń',cDel:'Usunąć?',shr:'🌍 Udostępnij',unsh:'Cofnij',shrd:'✓ Publiczny',cUn:'Cofnąć?',lk:'❤️',cm:'💬',addC:'Komentarz...',snd:'Wyślij',lSee:'🔒 Zaloguj się, aby zobaczyć przepis',lInt:'Zaloguj się, aby komentować',pp:'na porcję',by:'Autor:',svc:'Porcje:',genT:'Nowy przepis AI',tD:'✍️ Opisz',tP:'🧺 Składniki',dL:'Opisz danie',dH:'np. kurczak z ryżem, szybkie i syte...',pL:'Wybierz składniki',genB:'Generuj ✨',genR:'Generuję...',eF:'⛔ W tej opcji generuję przepisy kulinarne.',chefReply:'🍳 AI Kucharz',eI:'⚠️ Błąd. Spróbuj.',tL:`Maks. ${MC} znaków.`,sN:'Zapisz',rCnt:'przepisów',aT:'Admin',uTb:'Użytkownicy',pTb:'Publiczne',fTb:'Family',cTb:'Wyzwanie',ban:'Zablokuj',unban:'Odblokuj',bnd:'🚫',dlP:'Usuń',cP:'Usunąć?',mT:'Tytuł PL',mTE:'Tytuł EN',mMe:'Mięso',mFl:'Smak',mTi:'Czas (min)',mPo:'Porcje',mCa:'Kalorie',mPr:'Białko (g)',mCr:'Węgle (g)',mFt:'Tłuszcze (g)',mI:'Składniki',mPk:'Z listy:',mAC:'+ Własny',mNm:'Nazwa',mAm:'Ilość',mUn:'Jedn.',mS:'Kroki',mAS:'+ Dodaj krok',mTg:'Tagi',mSv:'Zapisz przepis',mnT:'Nowy przepis ręcznie',TAGS:['#śniadanie','#obiad','#kolacja','#szybkie','#wegetariańskie','#mięsne','#zdrowe','#dieta','#meal-prep','#ostre'],tgC:'np. #keto',nT:'Powiadomienia',nE:'Brak nowych.',nMr:'Oznacz jako przeczytane',prT:'Profil',prR:'Przepisy',prL:'Polubienia',prA:'Śr. ocena',hT:'Historia AI',hE:'Brak historii.',wel:'Odkryj przepisy',welS:'Zaloguj się, aby tworzyć własne i używać AI',selR:'Wybierz przepis z listy',svd:'★ Zapisane',svB:'☆ Zapisz',fAdm:'Pierwsza zarejestrowana osoba zostaje adminem.',
+  pl:{app:'KuchniAI',tag:'przepisy z AI',login:'Zaloguj się',reg:'Zarejestruj',logout:'Wyloguj',uname:'Nazwa użytkownika',email:'Email',pwd:'Hasło',pwd2:'Powtórz hasło',nlQ:'Chcesz otrzymywać newsletter z najlepszymi przepisami?',nlY:'Tak, zapisz mnie!',nlN:'Nie teraz',otpT:'Kod aktywacyjny',otpSent:'Kod wysłano na: ',otpL:'Wpisz kod aktywacyjny',verify:'Aktywuj',resend:'Wyślij ponownie',resendIn:n=>`Wyślij ponownie (${n}s)`,resendWait:n=>`Poczekaj ${n}s przed kolejną próbą.`,stayLoggedIn:'Pozostań zalogowany',sending:'Wysyłam...',loginBtn:'Zaloguj',regBtn:'Zarejestruj',toReg:'Nie masz konta? Zarejestruj się',toLogin:'Masz konto? Zaloguj się',loginErr:'Błędny email lub hasło.',userExists:'Nazwa zajęta.',emailExists:'Email zajęty.',pwdMM:'Hasła się nie zgadzają.',pwdSh:'Min. 4 znaki.',otpErr:'Błędny lub wygasły kod.',ok:'Sprawdź skrzynkę!',otpResent:'Wysłano nowy kod aktywacyjny.',fReq:'Wypełnij pola.',authEmailDisabled:'W Supabase wyłączony jest email auth.',authCfgErr:'Błędna konfiguracja SUPABASE URL/ANON KEY.',authNetworkErr:'Brak połączenia z Supabase.',authSignupErr:'Błąd rejestracji.',authResendErr:'Nie udało się wysłać kodu ponownie.',myT:'📖 Moje',disT:'🌍 Odkryj',favT:'❤️ Ulubione',famT:'🏠 Rodzina',add:'+ Dodaj',addAI:'✨ Generuj z AI',addM:'📝 Dodaj ręcznie',sNew:'Najnowsze',sRat:'Najwyżej oceniane',sPop:'Najpopularniejsze',sDis:'Dyskutowane',sTim:'Najszybsze',sUnr:'Do ocenienia',fAll:'Wszystkie',chicken:'Kurczak',beef:'Wołowina',pork:'Wieprzowina',fish:'Ryba',shrimp:'Krewetki',eggs:'Jajka',tofu:'Tofu',other:'Inne',spicy:'🌶 Ostry',sweet:'🍯 Słodki',savory:'🧂 Wytrawny',mixed:'🔀 Mieszany',emM:'Brak przepisów.\nDodaj pierwszy!',emD:'Brak publicznych przepisów.',emF:'Brak ulubionych.',noF:'Brak wyników.',homeClearFilters:'Wyczyść filtry',homeFullFeed:'Pełny widok strony głównej',homeCompactHint:'Poniżej tylko dopasowania. Zresetuj filtry, by wrócić do pełnego feedu.',clearSearch:'Wyczyść wyszukiwanie',homeSubRotD:'Ulubiony hit społeczności',homeSubChefs:'Najaktywniejsi kucharze',homeSubNew:'Świeżo dodane',homeSubCat:'Propozycje tematyczne',srch:'Szukaj...',por:'porcji',min:'min',kcal:'kcal',g:'g',prot:'Białko',carb:'Węgle',fat:'Tłuszcze',ing:'Składniki',stp:'Przygotowanie',not:'Notatki',notH:'Notatki...',rP:'Twoja ocena (1–10)',rPu:'Oceń (1–10)',yR:'Oceniłeś:',ph:'📷 Zdjęcie',del:'Usuń',cDel:'Usunąć?',shr:'🌍 Udostępnij',unsh:'Cofnij',shrd:'✓ Publiczny',cUn:'Cofnąć?',lk:'❤️',cm:'💬',addC:'Komentarz...',snd:'Wyślij',lSee:'🔒 Zaloguj się, aby zobaczyć przepis',lInt:'Zaloguj się, aby komentować',pp:'na porcję',by:'Autor:',svc:'Porcje:',genT:'Nowy przepis AI',tD:'✍️ Opisz',tP:'🧺 Składniki',dL:'Opisz danie',dH:'np. kurczak z ryżem, szybkie i syte...',pL:'Wybierz składniki',genB:'Generuj ✨',genR:'Generuję...',eF:'⛔ W tej opcji generuję przepisy kulinarne.',chefReply:'🍳 AI Kucharz',eI:'⚠️ Błąd. Spróbuj.',tL:`Maks. ${MC} znaków.`,sN:'Zapisz',rCnt:'przepisów',aT:'Admin',uTb:'Użytkownicy',pTb:'Publiczne',fTb:'Family',cTb:'Wyzwanie',ban:'Zablokuj',unban:'Odblokuj',bnd:'🚫',dlP:'Usuń',cP:'Usunąć?',mT:'Tytuł PL',mTE:'Tytuł EN',mMe:'Mięso',mFl:'Smak',mTi:'Czas (min)',mPo:'Porcje',mCa:'Kalorie',mPr:'Białko (g)',mCr:'Węgle (g)',mFt:'Tłuszcze (g)',mI:'Składniki',mPk:'Z listy:',mAC:'+ Własny',mNm:'Nazwa',mAm:'Ilość',mUn:'Jedn.',mS:'Kroki',mAS:'+ Dodaj krok',mTg:'Tagi',mSv:'Zapisz przepis',mnT:'Nowy przepis ręcznie',TAGS:['#śniadanie','#obiad','#kolacja','#szybkie','#wegetariańskie','#mięsne','#zdrowe','#dieta','#meal-prep','#ostre'],tgC:'np. #keto',nT:'Powiadomienia',nE:'Brak nowych.',nMr:'Oznacz jako przeczytane',prT:'Profil',prR:'Przepisy',prL:'Polubienia',prA:'Śr. ocena',hT:'Historia AI',hE:'Brak historii.',wel:'Odkryj przepisy',welS:'Zaloguj się, aby tworzyć własne i używać AI',selR:'Wybierz przepis z listy',svd:'★ Zapisane',svB:'☆ Zapisz',fAdm:'Pierwsza zarejestrowana osoba zostaje adminem.',
     upT:'Ulepszenie planu',upS:'Odblokuj więcej z KuchniAI',
     limDaily:'Limit dzienny wyczerpany',limHour:'Możesz generować 1/h (Basic)',limFav:'Limit ulubionych osiągnięty',
     watchAd:'📺 Obejrzyj reklamę → +1 przepis',watching:'Odtwarza się...',adDone:'Reklama obejrzana!',adLeft:n=>`Zostało ${n} reklam dziś`,
@@ -438,8 +448,10 @@ const T={
     transT:'Tłumaczę...',transErr:'Błąd tłumaczenia',
     gamTree:'🌳 Drzewko',gamTreeTip:'Gotuj przepisy i utrzymuj serię, aby zdobywać kolejne odznaki!',
     profFlag:'Flaga kraju',profBadges:'Przypięte odznaki',profPinHint:'Kliknij odznakę aby przypiąć ją do profilu',profNoBadges:'Zdobądź odznaki gotując przepisy!',
+    cookPause:'⏸ Pauza',cookTimer:'▶ Timer',
+    famShareTitle:'Udostępnij swój przepis rodzinie',famRecipesTitle:'Przepisy rodziny',famBeFirst:'Bądź pierwszy! Napisz wiadomość. 👋',famNoRecipes:'Brak przepisów. Udostępnij swój!',famSharedBy:'Udostępnił:',famNoCols:'Brak kolekcji. Utwórz pierwszą!',famColAuthor:'Autor:',
   },
-  en:{app:'KuchniAI',tag:'AI recipes',login:'Log in',reg:'Register',logout:'Log out',uname:'Username',email:'Email',pwd:'Password',pwd2:'Confirm password',nlQ:'Want to receive a newsletter with the best recipes?',nlY:'Yes, sign me up!',nlN:'Not now',otpT:'Activation code',otpSent:'Code sent to: ',otpL:'Enter activation code',verify:'Activate',resend:'Resend',sending:'Sending...',loginBtn:'Log in',regBtn:'Register',toReg:"No account? Register",toLogin:'Have account? Log in',loginErr:'Wrong username or password.',userExists:'Username taken.',emailExists:'Email in use.',pwdMM:"Passwords don't match.",pwdSh:'Min. 4 chars.',otpErr:'Wrong or expired code.',ok:'Check your inbox!',fReq:'Fill in fields.',myT:'📖 My',disT:'🌍 Discover',favT:'❤️ Favorites',famT:'🏠 Family',add:'+ Add',addAI:'✨ Generate with AI',addM:'📝 Add manually',sNew:'Newest',sRat:'Top rated',sPop:'Popular',sDis:'Discussed',sTim:'Quickest',sUnr:'To rate',fAll:'All',chicken:'Chicken',beef:'Beef',pork:'Pork',fish:'Fish',shrimp:'Shrimp',eggs:'Eggs',tofu:'Tofu',other:'Other',spicy:'🌶 Spicy',sweet:'🍯 Sweet',savory:'🧂 Savory',mixed:'🔀 Mixed',emM:'No recipes.\nAdd your first!',emD:'No public recipes.',emF:'No favorites.',noF:'No results.',homeClearFilters:'Clear filters',homeFullFeed:'Full home view',homeCompactHint:'Below are matches only. Reset filters to restore the full feed.',clearSearch:'Clear search',homeSubRotD:'Community favourite',homeSubChefs:'Most active chefs',homeSubNew:'Recently added',homeSubCat:'Curated picks',srch:'Search...',por:'servings',min:'min',kcal:'kcal',g:'g',prot:'Protein',carb:'Carbs',fat:'Fat',ing:'Ingredients',stp:'Preparation',not:'Notes',notH:'Your notes...',rP:'Your rating (1–10)',rPu:'Rate (1–10)',yR:'Rated:',ph:'📷 Photo',del:'Delete',cDel:'Delete?',shr:'🌍 Share',unsh:'Unshare',shrd:'✓ Public',cUn:'Remove?',lk:'❤️',cm:'💬',addC:'Comment...',snd:'Send',lSee:'🔒 Log in to see the recipe',lInt:'Log in to comment',pp:'per serving',by:'By:',svc:'Servings:',genT:'New AI Recipe',tD:'✍️ Describe',tP:'🧺 Ingredients',dL:'Describe the dish',dH:'e.g. chicken with rice, quick and filling...',pL:'Pick ingredients',genB:'Generate ✨',genR:'Generating...',eF:'⛔ This generator is for cooking recipes.',chefReply:'🍳 AI Chef',eI:'⚠️ Error. Try again.',tL:`Max ${MC} chars.`,sN:'Save',rCnt:'recipes',aT:'Admin',uTb:'Users',pTb:'Public',fTb:'Family',cTb:'Challenge',ban:'Ban',unban:'Unban',bnd:'🚫',dlP:'Delete',cP:'Delete?',mT:'Title PL',mTE:'Title EN',mMe:'Meat',mFl:'Flavor',mTi:'Time (min)',mPo:'Servings',mCa:'Calories',mPr:'Protein (g)',mCr:'Carbs (g)',mFt:'Fat (g)',mI:'Ingredients',mPk:'From list:',mAC:'+ Custom',mNm:'Name',mAm:'Amount',mUn:'Unit',mS:'Steps',mAS:'+ Add step',mTg:'Tags',mSv:'Save recipe',mnT:'New recipe (manual)',TAGS:['#breakfast','#lunch','#dinner','#quick','#vegetarian','#meat','#healthy','#diet','#meal-prep','#spicy'],tgC:'e.g. #keto',nT:'Notifications',nE:'No new notifications.',nMr:'Mark as read',prT:'Profile',prR:'Recipes',prL:'Likes',prA:'Avg rating',hT:'AI History',hE:'No history.',wel:'Discover recipes',welS:'Log in to create your own and use AI',selR:'Select a recipe',svd:'★ Saved',svB:'☆ Save',fAdm:'First registered user becomes admin.',
+  en:{app:'KuchniAI',tag:'AI recipes',login:'Log in',reg:'Register',logout:'Log out',uname:'Username',email:'Email',pwd:'Password',pwd2:'Confirm password',nlQ:'Want to receive a newsletter with the best recipes?',nlY:'Yes, sign me up!',nlN:'Not now',otpT:'Activation code',otpSent:'Code sent to: ',otpL:'Enter activation code',verify:'Activate',resend:'Resend',resendIn:n=>`Resend (${n}s)`,resendWait:n=>`Wait ${n}s before trying again.`,stayLoggedIn:'Stay logged in',sending:'Sending...',loginBtn:'Log in',regBtn:'Register',toReg:"No account? Register",toLogin:'Have account? Log in',loginErr:'Wrong email or password.',userExists:'Username taken.',emailExists:'Email in use.',pwdMM:"Passwords don't match.",pwdSh:'Min. 4 chars.',otpErr:'Wrong or expired code.',ok:'Check your inbox!',otpResent:'A new activation code has been sent.',fReq:'Fill in fields.',authEmailDisabled:'Email auth is disabled in Supabase.',authCfgErr:'Invalid SUPABASE URL/ANON KEY configuration.',authNetworkErr:'No connection to Supabase.',authSignupErr:'Registration failed.',authResendErr:'Could not resend activation code.',myT:'📖 My',disT:'🌍 Discover',favT:'❤️ Favorites',famT:'🏠 Family',add:'+ Add',addAI:'✨ Generate with AI',addM:'📝 Add manually',sNew:'Newest',sRat:'Top rated',sPop:'Popular',sDis:'Discussed',sTim:'Quickest',sUnr:'To rate',fAll:'All',chicken:'Chicken',beef:'Beef',pork:'Pork',fish:'Fish',shrimp:'Shrimp',eggs:'Eggs',tofu:'Tofu',other:'Other',spicy:'🌶 Spicy',sweet:'🍯 Sweet',savory:'🧂 Savory',mixed:'🔀 Mixed',emM:'No recipes.\nAdd your first!',emD:'No public recipes.',emF:'No favorites.',noF:'No results.',homeClearFilters:'Clear filters',homeFullFeed:'Full home view',homeCompactHint:'Below are matches only. Reset filters to restore the full feed.',clearSearch:'Clear search',homeSubRotD:'Community favourite',homeSubChefs:'Most active chefs',homeSubNew:'Recently added',homeSubCat:'Curated picks',srch:'Search...',por:'servings',min:'min',kcal:'kcal',g:'g',prot:'Protein',carb:'Carbs',fat:'Fat',ing:'Ingredients',stp:'Preparation',not:'Notes',notH:'Your notes...',rP:'Your rating (1–10)',rPu:'Rate (1–10)',yR:'Rated:',ph:'📷 Photo',del:'Delete',cDel:'Delete?',shr:'🌍 Share',unsh:'Unshare',shrd:'✓ Public',cUn:'Remove?',lk:'❤️',cm:'💬',addC:'Comment...',snd:'Send',lSee:'🔒 Log in to see the recipe',lInt:'Log in to comment',pp:'per serving',by:'By:',svc:'Servings:',genT:'New AI Recipe',tD:'✍️ Describe',tP:'🧺 Ingredients',dL:'Describe the dish',dH:'e.g. chicken with rice, quick and filling...',pL:'Pick ingredients',genB:'Generate ✨',genR:'Generating...',eF:'⛔ This generator is for cooking recipes.',chefReply:'🍳 AI Chef',eI:'⚠️ Error. Try again.',tL:`Max ${MC} chars.`,sN:'Save',rCnt:'recipes',aT:'Admin',uTb:'Users',pTb:'Public',fTb:'Family',cTb:'Challenge',ban:'Ban',unban:'Unban',bnd:'🚫',dlP:'Delete',cP:'Delete?',mT:'Title PL',mTE:'Title EN',mMe:'Meat',mFl:'Flavor',mTi:'Time (min)',mPo:'Servings',mCa:'Calories',mPr:'Protein (g)',mCr:'Carbs (g)',mFt:'Fat (g)',mI:'Ingredients',mPk:'From list:',mAC:'+ Custom',mNm:'Name',mAm:'Amount',mUn:'Unit',mS:'Steps',mAS:'+ Add step',mTg:'Tags',mSv:'Save recipe',mnT:'New recipe (manual)',TAGS:['#breakfast','#lunch','#dinner','#quick','#vegetarian','#meat','#healthy','#diet','#meal-prep','#spicy'],tgC:'e.g. #keto',nT:'Notifications',nE:'No new notifications.',nMr:'Mark as read',prT:'Profile',prR:'Recipes',prL:'Likes',prA:'Avg rating',hT:'AI History',hE:'No history.',wel:'Discover recipes',welS:'Log in to create your own and use AI',selR:'Select a recipe',svd:'★ Saved',svB:'☆ Save',fAdm:'First registered user becomes admin.',
     upT:'Upgrade plan',upS:'Unlock more with KuchniAI',
     limDaily:'Daily limit reached',limHour:'Basic: 1 per hour',limFav:'Favorites limit reached',
     watchAd:'📺 Watch ad → +1 recipe',watching:'Playing...',adDone:'Ad watched!',adLeft:n=>`${n} ads left today`,
@@ -466,6 +478,8 @@ const T={
     transT:'Translating...',transErr:'Translation error',
     gamTree:'🌳 Tree',gamTreeTip:'Cook recipes and keep your streak to unlock more achievements!',
     profFlag:'Country flag',profBadges:'Pinned badges',profPinHint:'Click a badge to pin it to your profile',profNoBadges:'Earn badges by cooking recipes!',
+    cookPause:'⏸ Pause',cookTimer:'▶ Timer',
+    famShareTitle:'Share your recipe with family',famRecipesTitle:'Family recipes',famBeFirst:'Be the first! Write a message. 👋',famNoRecipes:'No recipes. Share yours!',famSharedBy:'Shared by:',famNoCols:'No collections yet. Create the first!',famColAuthor:'Author:',
   }
 };
 
@@ -488,7 +502,7 @@ const PremiumGate=({C,lang,isUnlocked,onUpgrade,children})=><>
 const Ip=({C,v,o,p,t='text',s={},kd})=><input type={t} value={v} onChange={o} onKeyDown={kd} placeholder={p} onFocus={e=>{e.currentTarget.style.borderColor=C.am+'88';e.currentTarget.style.boxShadow=`0 0 0 2px ${C.am}22`;}} onBlur={e=>{e.currentTarget.style.borderColor=C.bd;e.currentTarget.style.boxShadow='none';}} style={{width:'100%',background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'9px 11px',fontSize:14,fontFamily:FB,boxSizing:'border-box',outline:'none',transition:'border-color .15s, box-shadow .15s',...s}}/>;
 const Btn=({C,ch,o,d,bg,fg,s={}})=><button onClick={o} disabled={d} onMouseDown={e=>{if(!d)e.currentTarget.style.transform='translateY(1px)';}} onMouseUp={e=>{e.currentTarget.style.transform='none';}} onMouseLeave={e=>{e.currentTarget.style.transform='none';}} style={{background:d?C.dim:(bg||C.am),color:d?C.mu:(fg||'#000'),border:'none',borderRadius:8,padding:'9px 16px',cursor:d?'not-allowed':'pointer',fontWeight:700,fontSize:13,fontFamily:FB,transition:'transform .08s, filter .12s',...s}}>{ch}</button>;
 
-function Mdl({C,o,ti,children,mW=460,closeAria='Close'}){
+function Mdl({C,o,ti,children,mW=460,closeAria='Close',closeOnBackdrop=false}){
   const titleId=useId();
   const panelRef=useRef(null);
   const prevFocusRef=useRef(null);
@@ -505,7 +519,7 @@ function Mdl({C,o,ti,children,mW=460,closeAria='Close'}){
       try{prevFocusRef.current?.focus?.();}catch{}
     };
   },[]);
-  return(<div role="presentation" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.88)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:3000,padding:'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))'}} onClick={e=>{if(e.target===e.currentTarget)o();}}>
+  return(<div role="presentation" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.88)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:3000,padding:'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))'}} onClick={e=>{if(closeOnBackdrop&&e.target===e.currentTarget)o();}}>
     <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={e=>handleDialogTabKeyDown(e,panelRef.current)} style={{background:C.card,borderRadius:14,width:'100%',maxWidth:mW,border:`1px solid ${C.bd}`,overflow:'hidden',boxShadow:'0 24px 60px rgba(0,0,0,0.5)',maxHeight:'92dvh',display:'flex',flexDirection:'column',outline:'none'}}>
       <div style={{padding:'12px 16px',borderBottom:`1px solid ${C.bd}`,display:'flex',alignItems:'center',justifyContent:'space-between',flexShrink:0}}>
         <span id={titleId} style={{fontFamily:FT,fontSize:16,color:C.am}}>{ti}</span>
@@ -546,11 +560,11 @@ function MacCard({C,r,t}){
     {tot>0&&<div style={{height:5,borderRadius:3,overflow:'hidden',display:'flex'}}>{M.map(m=><div key={m.l} style={{width:`${(m.v/tot)*100}%`,background:m.c}}/>)}</div>}
   </div>);
 }
-function SvcSlider({C,t,base,svc,onChange}){
+function SvcSlider({C,t,lang,base,svc,onChange}){
   return(<div style={{background:C.dim,borderRadius:8,padding:'8px 12px',marginBottom:12,border:`1px solid ${C.bd}`}}>
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}}>
       <span style={{color:C.mu,fontSize:12}}>{t.svc}</span>
-      <span style={{color:C.am,fontWeight:700}}>{svc} <span style={{color:C.mu,fontSize:11,fontWeight:400}}>(baza:{base})</span></span>
+      <span style={{color:C.am,fontWeight:700}}>{svc} <span style={{color:C.mu,fontSize:11,fontWeight:400}}>({lang==='pl'?'baza':'base'}:{base})</span></span>
     </div>
     <input type="range" min={1} max={12} value={svc} onChange={e=>onChange(+e.target.value)} style={{width:'100%',accentColor:C.am,cursor:'pointer'}}/>
   </div>);
@@ -575,7 +589,7 @@ function CookingMode({C,t,r,onClose}){
       <div style={{color:'#fff',fontSize:22,lineHeight:1.7,fontFamily:FT}}>{steps[step]||'—'}</div>
     </div>
     <div style={{display:'flex',alignItems:'center',gap:14,marginBottom:36}}>
-      <button onClick={()=>setRun(r=>!r)} style={{background:run?'#f8717122':'#f59e0b22',color:run?'#f87171':C.am,border:`1px solid ${run?'#f8717155':'#f59e0b55'}`,borderRadius:8,padding:'8px 18px',cursor:'pointer',fontFamily:FB,fontSize:14}}>{run?'⏸ Pauza':'▶ Timer'}</button>
+      <button onClick={()=>setRun(r=>!r)} style={{background:run?'#f8717122':'#f59e0b22',color:run?'#f87171':C.am,border:`1px solid ${run?'#f8717155':'#f59e0b55'}`,borderRadius:8,padding:'8px 18px',cursor:'pointer',fontFamily:FB,fontSize:14}}>{run?t.cookPause:t.cookTimer}</button>
       <span style={{color:'#fff',fontSize:22,fontFamily:'monospace',minWidth:60,textAlign:'center'}}>{formatSecondsToClock(sec)}</span>
       <button onClick={()=>{setSec(0);setRun(false);}} style={{background:'none',border:'1px solid #ffffff22',color:'#ffffff66',borderRadius:8,padding:'8px 12px',cursor:'pointer',fontFamily:FB,fontSize:12}}>Reset</button>
     </div>
@@ -593,10 +607,14 @@ function ShoppingListMdl({C,t,lang,recipes,checked,onCheckedChange,onRemove,onCl
   const [svcMap,setSvcMap]=useState(()=>Object.fromEntries(recipes.map(r=>[r.id,r.portions||3])));
   const items=aggregateShoppingItems(recipes,svcMap);
   const copy=()=>{const txt=items.map(i=>`- ${i.name}: ${i.amount}${i.unit}`).join('\n');navigator.clipboard?.writeText(txt);};
-  const markBought=(item)=>{
+  const toggleBought=(item)=>{
     const k=`${item.name}__${item.unit}`;
-    if(checked[k])return;
-    onCheckedChange(prev=>({...prev,[k]:true}));
+    onCheckedChange(prev=>{
+      const next={...(prev||{})};
+      if(next[k])delete next[k];
+      else next[k]=true;
+      return next;
+    });
   };
   return(<Mdl C={C} o={onClose} ti={t.shop} mW={480}><div style={{padding:'14px 16px'}}>
     {recipes.length>0&&<div style={{marginBottom:10}}>
@@ -617,9 +635,9 @@ function ShoppingListMdl({C,t,lang,recipes,checked,onCheckedChange,onRemove,onCl
     {items.length===0
       ?<div style={{padding:'24px 0',textAlign:'center',color:C.mu,fontSize:13}}>{t.shopEmpty}</div>
       :<ul style={{margin:'0 0 14px',padding:'0 0 0 0',listStyle:'none'}}>
-        {items.map((item,idx)=>{const k=`${item.name}__${item.unit}`;const isBought=!!checked[k];return<li key={idx} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,marginBottom:6,color:isBought?C.mu:C.tx,lineHeight:1.5,textDecoration:isBought?'line-through':'none'}}>
-          <button onClick={()=>markBought(item)} style={{flexShrink:0,width:22,height:22,borderRadius:5,border:`1px solid ${isBought?C.gr:C.bd}`,background:isBought?`${C.gr}22`:'none',cursor:'pointer',color:isBought?C.gr:C.mu,fontSize:12,display:'flex',alignItems:'center',justifyContent:'center',fontFamily:FB}}>{isBought?'✓':''}</button>
-          <span><strong style={{color:isBought?C.mu:C.am}}>{item.amount}{unitLabel(item.unit,lang)}</strong> {item.name}</span>
+        {items.map((item,idx)=>{const k=`${item.name}__${item.unit}`;const isBought=!!checked[k];return<li key={idx} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,marginBottom:6,color:isBought?C.mu:C.tx,lineHeight:1.5}}>
+          <button onClick={()=>toggleBought(item)} style={{flexShrink:0,width:22,height:22,borderRadius:5,border:`1px solid ${isBought?C.gr:C.bd}`,background:isBought?`${C.gr}22`:'none',cursor:'pointer',color:isBought?C.gr:C.mu,fontSize:12,display:'flex',alignItems:'center',justifyContent:'center',fontFamily:FB}}>{isBought?'✓':''}</button>
+          <span style={{textDecoration:isBought?'line-through':'none'}}><strong style={{color:isBought?C.mu:C.am}}>{item.amount}{unitLabel(item.unit,lang)}</strong> {item.name}</span>
         </li>;})}
       </ul>}
     <div style={{display:'flex',gap:8,justifyContent:'flex-end'}}>
@@ -1050,7 +1068,21 @@ function PrivD({C,t,r,lang,onUpd,onDel,onShr,onUns,onCook,inShop,onShop,sessId})
     <div style={{display:'flex',gap:11,marginBottom:13}}>
       <div onClick={()=>fRef.current.click()} style={{width:84,height:84,borderRadius:10,overflow:'hidden',background:C.dim,flexShrink:0,cursor:'pointer',border:`1px solid ${C.bd}`}}>
         {r.photo?<img src={r.photo} alt="" style={{width:'100%',height:'100%',objectFit:'cover'}}/>:<div style={{width:'100%',height:'100%',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:3,color:C.mu}}><span style={{fontSize:22}}>{ME[r.meatType]||'🍽️'}</span><span style={{fontSize:9,textAlign:'center'}}>{t.ph}</span></div>}
-        <input ref={fRef} type="file" accept="image/*" style={{display:'none'}} onChange={async e=>{const f=e.target.files[0];if(f)onUpd({photo:await cmp(f)});}}/>
+        <input ref={fRef} type="file" accept="image/*" style={{display:'none'}} onChange={async e=>{
+          const f=e.target.files[0];
+          if(!f)return;
+          if(sessId&&r?.id){
+            try{
+              const url=await uploadRecipePhoto(sessId,r.id,f);
+              if(url)onUpd({photo:url});
+              else onUpd({photo:await cmp(f)});
+            }catch{
+              onUpd({photo:await cmp(f)});
+            }
+          }else{
+            onUpd({photo:await cmp(f)});
+          }
+        }}/>
       </div>
       <div style={{flex:1,minWidth:0}}>
         <h1 style={{fontFamily:FT,fontSize:17,margin:'0 0 2px',lineHeight:1.3,color:C.tx}}>{lang==='en'?(autoXlated?.title||r.titleEN||r.title):r.title}</h1>
@@ -1101,7 +1133,7 @@ function PrivD({C,t,r,lang,onUpd,onDel,onShr,onUns,onCook,inShop,onShop,sessId})
 }
 
 /* ── PUB DETAIL ─────────────────────────────────────────────── */
-function PubD({C,t,r,lang,sess,favs,showAds,onUpd,onFav,onAdmDel,onProf,onReport,onUpgrade,onCook,inShop,onShop,pub}){
+function PubD({C,t,r,lang,sess,favs,showAds,onUpd,onFav,onAdmDel,onProf,onReport,onUpgrade,onCook,inShop,onShop,pub,onSelectSimilar}){
   const [cmt,setCmt]=useState('');const [svc,setSvc]=useState(r.portions||3);const [logged,setLogged]=useState(false);
   const [autoXlated,setAutoXlated]=useState(null);const [autoTranslating,setAutoTranslating]=useState(false);
   const sc=svc/(r.portions||3);const ur=sess?r.ratings?.[sess.id]:null;
@@ -1245,42 +1277,115 @@ function PubD({C,t,r,lang,sess,favs,showAds,onUpd,onFav,onAdmDel,onProf,onReport
 }
 
 /* ── AUTH MODAL ─────────────────────────────────────────────── */
+const PENDING_SIGNUP_KEY='kai_pending_signup_verify';
+const LOGOUT_ON_RELOAD_KEY='kai_logout_on_reload';
+const RESEND_COOLDOWN_MS=60000;
+const getPendingSignup=()=>{
+  try{
+    const raw=localStorage.getItem(PENDING_SIGNUP_KEY);
+    if(!raw)return null;
+    const parsed=JSON.parse(raw);
+    const email=String(parsed?.email||'').trim().toLowerCase();
+    if(!email)return null;
+    const resendAt=Math.max(0,Number(parsed?.resendAt||0));
+    return {email,resendAt};
+  }catch{
+    return null;
+  }
+};
+const setPendingSignup=(email,resendAt=0)=>{
+  try{localStorage.setItem(PENDING_SIGNUP_KEY,JSON.stringify({email,ts:Date.now(),resendAt:Number(resendAt)||0}));}catch{}
+};
+const clearPendingSignup=()=>{
+  try{localStorage.removeItem(PENDING_SIGNUP_KEY);}catch{}
+};
+
 function AuthMdl({C,t,mode,onSw,onCl,onLg}){
+  const isPL=t.loginBtn==='Zaloguj';
   const [step,setStep]=useState('form');const [un,setUn]=useState('');const [em,setEm]=useState('');const [pw,setPw]=useState('');const [pw2,setPw2]=useState('');const [otp,setOtp]=useState('');const [nl,setNl]=useState(true);
+  const [remember,setRemember]=useState(true);
   const [err,setErr]=useState('');const [inf,setInf]=useState('');const [busy,setBusy]=useState(false);const [pend,setPend]=useState(null);
+  const [resendAt,setResendAt]=useState(0);
+  const [nowTs,setNowTs]=useState(Date.now());
+  useEffect(()=>{
+    if(mode==='login'){
+      clearPendingSignup();
+      setPend(null);
+      setResendAt(0);
+      setOtp('');
+      setInf('');
+      setErr('');
+      setStep('form');
+      return;
+    }
+    const saved=getPendingSignup();
+    if(saved&&mode==='register'){
+      setPend(saved);
+      setResendAt(Number(saved.resendAt||0));
+      setStep('verify');
+      setInf(t.ok);
+      setEm(saved.email);
+      return;
+    }
+    setResendAt(0);
+    setStep('form');
+  },[mode,t.ok]);
+  useEffect(()=>{
+    if(step!=='verify')return;
+    const id=setInterval(()=>setNowTs(Date.now()),500);
+    return()=>clearInterval(id);
+  },[step]);
+  const resendLeftSec=Math.max(0,Math.ceil((resendAt-nowTs)/1000));
+  const canResend=resendLeftSec===0;
   const submit=async()=>{
     setErr('');setInf('');if(busy)return;
-    if(!un.trim()||!pw.trim()||(mode==='register'&&(!em.trim()||!pw2.trim()))){setErr(t.fReq);return;}
+    if(mode==='login'&&(!em.trim()||!pw.trim())){setErr(t.fReq);return;}
+    if(mode==='register'&&(!un.trim()||!em.trim()||!pw.trim()||!pw2.trim())){setErr(t.fReq);return;}
     if(mode==='register'&&pw!==pw2){setErr(t.pwdMM);return;}
     if(mode==='register'&&pw.length<4){setErr(t.pwdSh);return;}
     setBusy(true);
     try{
       if(mode==='login'){
-        await signIn(un.trim(),pw);
+        const loginId=em.trim();
+        await signIn(loginId.includes('@')?loginId.toLowerCase():loginId,pw);
         const current=await getCurrentUser();
         if(!current){setErr(t.loginErr);setBusy(false);return;}
         if(current.isBanned){setErr('🚫 '+t.bnd);setBusy(false);return;}
-        onLg(current);
+        clearPendingSignup();
+        onLg(current,{remember});
       }else{
         const email=em.trim().toLowerCase();
         const res=await signUp(email,un.trim(),pw,nl);
         if(res?.session){
           const current=await getCurrentUser();
-          if(current){onLg(current);setBusy(false);return;}
+          if(current){clearPendingSignup();onLg(current,{remember});setBusy(false);return;}
         }
         setPend({email});
+        setPendingSignup(email);
         setStep('verify');
         setInf(t.ok);
       }
     }catch(e){
       const msg=String(e?.message||'');
       const lower=msg.toLowerCase();
-      if(mode==='login')setErr(t.loginErr);
-      else if(lower.includes('already')||lower.includes('exists'))setErr(t.emailExists);
-      else if(lower.includes('email signups are disabled')||lower.includes('email logins are disabled'))setErr('⚠️ W Supabase wyłączony jest email auth.');
-      else if(lower.includes('invalid api key')||lower.includes('jwt')||lower.includes('unauthorized'))setErr('⚠️ Błędna konfiguracja SUPABASE URL/ANON KEY.');
-      else if(lower.includes('network')||lower.includes('fetch'))setErr('⚠️ Brak połączenia z Supabase.');
-      else setErr(`⚠️ ${msg||'Błąd rejestracji.'}`);
+      if(mode==='login'){
+        const code=String(e?.code||e?.cause?.code||'').trim();
+        const status=Number(e?.status||e?.cause?.status||0)||null;
+        const name=String(e?.name||'').trim();
+        const authType=String(e?.__isAuthError||'').trim();
+        const suffix=[
+          code?`code=${code}`:'',
+          status?`status=${status}`:'',
+          name?`name=${name}`:'',
+          authType?`auth=${authType}`:'',
+        ].filter(Boolean).join(', ');
+        setErr(`⚠️ ${msg||t.loginErr}${suffix?` (${suffix})`:''}`);
+      }
+      else if(lower.includes('already')||lower.includes('exists')||lower.includes('email_exists'))setErr(t.emailExists);
+      else if(lower.includes('email signups are disabled')||lower.includes('email logins are disabled'))setErr(`⚠️ ${t.authEmailDisabled||'Email auth is disabled in Supabase.'}`);
+      else if(lower.includes('invalid api key')||lower.includes('jwt')||lower.includes('unauthorized'))setErr(`⚠️ ${t.authCfgErr||'Invalid SUPABASE URL/ANON KEY configuration.'}`);
+      else if(lower.includes('network')||lower.includes('fetch'))setErr(`⚠️ ${t.authNetworkErr||'No connection to Supabase.'}`);
+      else setErr(`⚠️ ${msg||t.authSignupErr||'Registration failed.'}`);
     }
     setBusy(false);
   };
@@ -1291,15 +1396,27 @@ function AuthMdl({C,t,mode,onSw,onCl,onLg}){
       await verifyOtp(pend.email,otp.trim());
       const current=await getCurrentUser();
       if(!current){setErr(t.otpErr);setBusy(false);return;}
-      onLg(current);
+      clearPendingSignup();
+      onLg(current,{remember});
     }catch{
       setErr(t.otpErr);
     }
     setBusy(false);
   };
   const resend=async()=>{
+    if(!pend?.email){setErr(t.fReq);return;}
+    if(!canResend){setErr(`⚠️ ${t.resendWait?t.resendWait(resendLeftSec):`Wait ${resendLeftSec}s before resend.`}`);return;}
     setBusy(true);setErr('');setInf('');
-    try{await resendOtp(pend.email);setInf(t.ok);}catch{setErr('⚠️ Błąd.');}
+    try{
+      await resendOtp(String(pend.email||'').trim().toLowerCase());
+      const nextResendAt=Date.now()+RESEND_COOLDOWN_MS;
+      setResendAt(nextResendAt);
+      setPendingSignup(pend.email,nextResendAt);
+      setInf(t.otpResent||t.ok);
+    }catch(e){
+      const msg=String(e?.message||'').trim();
+      setErr(`⚠️ ${msg||t.authResendErr||'Could not resend activation code.'}`);
+    }
     setBusy(false);
   };
   if(step==='verify')return(<Mdl C={C} o={onCl} ti={t.otpT}><div style={{padding:18}}>
@@ -1308,16 +1425,23 @@ function AuthMdl({C,t,mode,onSw,onCl,onLg}){
     {err&&<div style={{color:C.rd,fontSize:12,marginBottom:9,padding:'5px 9px',background:`${C.rd}15`,borderRadius:6}}>{err}</div>}
     {inf&&<div style={{color:C.gr,fontSize:12,marginBottom:9,padding:'5px 9px',background:`${C.gr}15`,borderRadius:6}}>{inf}</div>}
     <Btn C={C} ch={busy?'...':t.verify} o={verify} d={busy} s={{width:'100%',marginBottom:8}}/>
-    <Btn C={C} ch={t.resend} o={resend} d={busy} bg={C.dim} fg={C.mu} s={{width:'100%'}}/>
+    <Btn C={C} ch={canResend?t.resend:(t.resendIn?t.resendIn(resendLeftSec):`${t.resend} (${resendLeftSec}s)`)} o={resend} d={busy||!canResend} bg={C.dim} fg={C.mu} s={{width:'100%'}}/>
   </div></Mdl>);
   return(<Mdl C={C} o={onCl} ti={mode==='login'?t.login:t.reg}><div style={{padding:18,display:'flex',flexDirection:'column',gap:9}}>
-    <Ip C={C} v={un} o={e=>setUn(e.target.value)} p={t.uname}/>
+    {mode==='login'
+      ?<Ip C={C} v={em} o={e=>setEm(e.target.value)} p={t.email} t="email"/>
+      :<Ip C={C} v={un} o={e=>setUn(e.target.value)} p={t.uname}/>}
     {mode==='register'&&<Ip C={C} v={em} o={e=>setEm(e.target.value)} p={t.email} t="email"/>}
     <Ip C={C} v={pw} o={e=>setPw(e.target.value)} p={t.pwd} t="password"/>
     {mode==='register'&&<Ip C={C} v={pw2} o={e=>setPw2(e.target.value)} p={t.pwd2} t="password"/>}
     {mode==='register'&&<label style={{display:'flex',alignItems:'center',gap:8,cursor:'pointer',padding:'8px 10px',background:nl?`${C.bl}15`:C.dim,borderRadius:8,border:`1px solid ${nl?C.bl+'44':C.bd}`}}>
       <input type="checkbox" checked={nl} onChange={e=>setNl(e.target.checked)} style={{accentColor:C.bl,width:16,height:16}}/>
-      <span style={{color:C.tx,fontSize:13}}>{t.nlQ}</span>
+      <span style={{color:C.tx,fontSize:13}}>{isPL?'Dołączam do Klubu KuchniAI — chcę dostawać inspiracje, poradniki i bonusy dla użytkowników.':'I want to join the KuchniAI Club — send me inspiration, guides, and member bonuses.'}</span>
+    </label>}
+    {mode==='register'&&<div style={{color:C.mu,fontSize:11,lineHeight:1.5,marginTop:-4}}>{isPL?'Możesz zrezygnować w każdej chwili jednym kliknięciem w profilu.':'You can unsubscribe anytime with one click in your profile.'}</div>}
+    {mode==='login'&&<label style={{display:'flex',alignItems:'center',gap:8,cursor:'pointer',padding:'8px 10px',background:remember?`${C.gr}12`:C.dim,borderRadius:8,border:`1px solid ${remember?C.gr+'33':C.bd}`}}>
+      <input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)} style={{accentColor:C.gr,width:16,height:16}}/>
+      <span style={{color:C.tx,fontSize:13}}>{t.stayLoggedIn||'Stay logged in'}</span>
     </label>}
     {err&&<div style={{color:C.rd,fontSize:12,padding:'5px 9px',background:`${C.rd}15`,borderRadius:6}}>{err}</div>}
     {mode==='register'&&<div style={{color:C.mu,fontSize:11,lineHeight:1.5}}>{t.fAdm}</div>}
@@ -1331,10 +1455,11 @@ function OnboardingMdl({C,t,lang,sess,onClose,onShowShop}){
   const [step,setStep]=useState(0);
   const tier=getTier(sess);
   const isProTier=tier==='pro';
+  const superUnlock=!!sess?.isAdmin||tier==='family';
   const tl=tierOf(tier,TIERS);
   const steps=[
     {icon:'👋',title:lang==='pl'?`Witaj, ${sess?.username}!`:`Welcome, ${sess?.username}!`,body:lang==='pl'?`Twój aktualny plan: ${TIERS[tier]?.label}. Masz ${tl.aiDay} generowań AI dziennie${tl.ads?' i wyświetlamy reklamy':' bez reklam'}.`:`Your current plan: ${TIERS[tier]?.label}. You have ${tl.aiDay} AI generations per day${tl.ads?' and see ads':' without ads'}.`},
-    {icon:'✨',title:lang==='pl'?'Co możesz zrobić?':'What can you do?',body:lang==='pl'?`• Generuj przepisy przez AI\n• Korzystaj z tygodniowego planera${!tl.planner?' (od Basic wzwyż)':''}\n• Zbieraj odznaki i buduj streak gotowania\n• Dziel się przepisami ze społecznością`:`• Generate recipes with AI\n• Use the weekly planner${!tl.planner?' (Basic+ only)':''}\n• Collect badges and build cooking streak\n• Share recipes with the community`},
+    {icon:'✨',title:lang==='pl'?'Co możesz zrobić?':'What can you do?',body:lang==='pl'?`• Generuj przepisy przez AI\n• Korzystaj z tygodniowego planera${!tl.planner?' (od Newsletter wzwyż)':''}\n• Zbieraj odznaki i buduj streak gotowania\n• Dziel się przepisami ze społecznością`:`• Generate recipes with AI\n• Use the weekly planner${!tl.planner?' (Newsletter+ only)':''}\n• Collect badges and build cooking streak\n• Share recipes with the community`},
     {icon:'🛒',title:lang==='pl'?'Odkryj Sklep z Perkami':'Discover the Perk Shop',body:lang==='pl'?"Kup jednorazowe perki — nowe avatary, efekty nicku, tematy aplikacji i sloty badge'y. Ceny już od 3 zł!":'Buy one-time perks — new avatars, username effects, app themes, and badge slots. Starting from just 3 PLN!'},
   ];
   const cur=steps[step];
@@ -1721,13 +1846,34 @@ function SubMdl({C,t,lang,sess,onCl,onUpgraded,embedded}){
   const [busy,setBusy]=useState(null);
   const [err,setErr]=useState('');
   const pl=lang==='pl';
+  const cur=getTier(sess);
+  const canSwitchToNewsletter=cur==='free'&&!sess?.newsletter;
   const plans=[
     {id:'free',name:t.subFree,price:'0',year:'0',features:[pl?'1 AI/dzień':'1 AI/day',pl?'5 ulubionych':'5 favorites',pl?'Reklamy':'Ads'],color:C.mu,tier:'free'},
-    {id:'newsletter',name:t.subNL,price:'0',year:'0',features:[pl?'2 AI/dzień':'2 AI/day',pl?'5 ulubionych':'5 favorites','Newsletter'],color:C.bl,tier:'newsletter'},
-    {id:'basic',name:t.subBasic,price:'9 zł',year:'89 zł',features:[pl?'5 AI/dzień (1/h)':'5 AI/day (1/h)',pl?'15 ulubionych':'15 favorites',pl?'Planer + Cele':'Planner + Goals',pl?'Subtelne reklamy':'Subtle ads'],color:C.gr,best:false,tier:'basic'},
-    {id:'premium',name:t.subPrem,price:'19 zł',year:'189 zł',features:[pl?'10 AI/dzień':'10 AI/day',pl?'Nielimitowane':'Unlimited',pl?'Bez reklam':'No ads','Export PDF',pl?'Grupy do 500':'Groups up to 500'],color:C.am,best:true,tier:'premium'},
-    {id:'pro',name:t.subPro,price:'35 zł',year:'349 zł',features:[pl?'25+ AI (priorytet)':'25+ AI (priority)',pl?'Nielimitowane':'Unlimited',pl?'Bez reklam':'No ads',pl?'Grupy bez limitu':'Unlimited groups',pl?'3 badge\'e na profilu':'3 profile badges',pl?'Przestrzeń Rodziny':'Family Space'],color:C.pu,best:false,tier:'pro'},
+    {id:'newsletter',name:t.subNL,price:'0',year:'0',features:[pl?'2 AI/dzień':'2 AI/day',pl?'10 ulubionych':'10 favorites',pl?'Planer + Cele':'Planner + Goals','Newsletter'],color:C.bl,tier:'newsletter'},
+    {id:'basic',name:t.subBasic,price:'9 zł',year:'89 zł',features:[pl?'5 AI/dzień (1/h)':'5 AI/day (1/h)',pl?'25 ulubionych':'25 favorites',pl?'Planer + Cele':'Planner + Goals',pl?'Bez reklam':'No ads'],color:C.gr,best:false,tier:'basic'},
+    {id:'premium',name:t.subPrem,price:'19 zł',year:'189 zł',features:[pl?'12 AI/dzień':'12 AI/day',pl?'Nielimitowane':'Unlimited',pl?'Bez reklam':'No ads','Export PDF',pl?'Grupy do 500':'Groups up to 500'],color:C.am,best:true,tier:'premium'},
+    {id:'pro',name:t.subPro,price:'35 zł',year:'349 zł',features:[pl?'25+ AI (priorytet)':'25+ AI (priority)',pl?'Nielimitowane':'Unlimited',pl?'Bez reklam':'No ads',pl?'Grupy bez limitu':'Unlimited groups',pl?'3 badge\'e na profilu':'3 profile badges'],color:C.pu,best:true,tier:'pro'},
   ];
+  const doNewsletterOptIn=async()=>{
+    if(!canSwitchToNewsletter||busy)return;
+    setErr('');
+    setBusy('newsletter_optin');
+    try{
+      await subscribeNewsletter(sess.id);
+      const next=await getCurrentUser();
+      if(next){
+        onUpgraded&&onUpgraded(next);
+        alert(pl?'✅ Przełączono na plan Newsletter.':'✅ Switched to Newsletter plan.');
+        return;
+      }
+      setErr(pl?'Nie udało się odświeżyć sesji po zapisie do newslettera.':'Could not refresh session after newsletter opt-in.');
+    }catch{
+      setErr(pl?'Nie udało się włączyć newslettera. Spróbuj ponownie.':'Could not enable newsletter. Please try again.');
+    }finally{
+      setBusy(null);
+    }
+  };
   const doUpgrade=async(tier)=>{if(tier==='free'||tier==='newsletter')return;setErr('');setBusy(tier);await new Promise(r=>setTimeout(r,300));
     try{
       const checkoutUrl=await createStripeCheckout(tier,'monthly');
@@ -1747,7 +1893,6 @@ function SubMdl({C,t,lang,sess,onCl,onUpgraded,embedded}){
       setBusy(null);
     }
   };
-  const cur=getTier(sess);
   const inner=(<div style={{padding:embedded?'12px 0':18}}>
     <div style={{display:'flex',gap:8,marginBottom:12,flexWrap:'wrap'}}>
       {plans.map(p=>{const isCur=cur===p.id;return(<div key={p.id} style={{flex:1,background:isCur?`${p.color}15`:C.dim,border:`2px solid ${isCur?p.color:C.bd}`,borderRadius:10,padding:'12px 10px',position:'relative'}}>
@@ -1759,7 +1904,10 @@ function SubMdl({C,t,lang,sess,onCl,onUpgraded,embedded}){
           {p.features.map(f=><li key={f} style={{fontSize:11,color:C.tx,marginBottom:3,lineHeight:1.4}}>{f}</li>)}
         </ul>
         {isCur?<div style={{background:`${p.color}22`,color:p.color,borderRadius:6,padding:'5px',textAlign:'center',fontSize:11,fontWeight:700}}>{t.subCurrent}</div>
-          :(p.id==='newsletter'?<div style={{color:C.mu,fontSize:10,textAlign:'center'}}>{pl?'Przy rejestracji':'On registration'}</div>
+          :(p.id==='newsletter'
+            ?(canSwitchToNewsletter
+              ?<button onClick={doNewsletterOptIn} disabled={!!busy} style={{width:'100%',background:busy==='newsletter_optin'?C.dim:p.color,color:busy==='newsletter_optin'?C.mu:'#000',border:'none',borderRadius:6,padding:'6px',cursor:busy?'wait':'pointer',fontWeight:700,fontSize:12,fontFamily:FB}}>{busy==='newsletter_optin'?(pl?'Zapisywanie...':'Saving...'):(pl?'Włącz newsletter':'Enable newsletter')}</button>
+              :<div style={{color:C.mu,fontSize:10,textAlign:'center'}}>{pl?'Dostępne dla planu Free':'Available for Free plan'}</div>)
           :<button onClick={()=>doUpgrade(p.tier)} disabled={!!busy} style={{width:'100%',background:busy===p.tier?C.dim:p.color,color:busy===p.tier?C.mu:'#000',border:'none',borderRadius:6,padding:'6px',cursor:busy?'wait':'pointer',fontWeight:700,fontSize:12,fontFamily:FB}}>{busy===p.tier?'...':t.subUpgrade}</button>)}
       </div>);})}
     </div>
@@ -1847,18 +1995,18 @@ function HistMdl({C,t,hist,onCl,onSel}){
 }
 
 /* ── UPGRADE PROMPT ─────────────────────────────────────────── */
-function UpgradeMdl({C,t,reason,onCl,onSub}){
+function UpgradeMdl({C,t,reason,onCl,onSub,sess}){
   return(<Mdl C={C} o={onCl} ti={t.upT} mW={360}><div style={{padding:20,textAlign:'center'}}>
     <div style={{fontSize:48,marginBottom:12}}>⬆️</div>
     <div style={{fontFamily:FT,fontSize:18,color:C.am,marginBottom:8}}>{t.upS}</div>
     <div style={{color:C.mu,fontSize:13,marginBottom:18,lineHeight:1.6}}>{reason==='daily'?t.limDaily:reason==='hourly'?t.limHour:t.limFav}</div>
     <Btn C={C} ch="Zobacz plany →" o={()=>{onCl();onSub();}} s={{width:'100%',marginBottom:8}}/>
-    {tierOf(getTier({tier:'free'}),TIERS).ads&&<div style={{color:C.mu,fontSize:11}}>{t.watchAd}</div>}
+    {tierOf(getTier(sess||{tier:'free'}),TIERS).ads&&<div style={{color:C.mu,fontSize:11}}>{t.watchAd}</div>}
   </div></Mdl>);
 }
 
 /* ── BATTLE ADMIN TAB ───────────────────────────────────────── */
-function BattleAdminTab({C}){
+function BattleAdminTab({C,lang}){
   const cur=getBattle();
   const [batTitle,setBatTitle]=useState(cur?.title||'');
   const [batDesc,setBatDesc]=useState(cur?.desc||'');
@@ -1885,8 +2033,9 @@ function BattleAdminTab({C}){
 }
 
 /* ── ADMIN VIEW (inline tab) ───────────────────────────────── */
-function AdminView({C,t,sess,pub,setPub,onRef,onOpenDMUser}){
+function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser}){
   const [tab,setTab]=useState('u');const [users,setUsers]=useState([]);const [pubR,setPubR]=useState(pub||[]);const [codes,setCodes]=useState([]);const [newCode,setNewCode]=useState('');const [ld,setLd]=useState(true);const [reports,setReports]=useState([]);const [mods,setMods]=useState([]);
+  const [adminMsg,setAdminMsg]=useState(null);
   const [repFilter,setRepFilter]=useState('all');
   const [repConvMap,setRepConvMap]=useState({});
   const [repNowTs,setRepNowTs]=useState(Date.now());
@@ -1916,12 +2065,15 @@ function AdminView({C,t,sess,pub,setPub,onRef,onOpenDMUser}){
       await setUserTier(u.id,tier);
       const refreshed=await getAllUsers();
       setUsers(refreshed);
-    }catch{
+      setAdminMsg({type:'ok',text:lang==='pl'?`Ustawiono tier "${tier}" dla ${u.username}.`:`Tier "${tier}" set for ${u.username}.`});
+    }catch(e){
+      const msg=String(e?.message||'unknown_error');
+      setAdminMsg({type:'err',text:lang==='pl'?`Nie udało się ustawić tieru "${tier}" dla ${u.username}: ${msg}`:`Could not set tier "${tier}" for ${u.username}: ${msg}`});
     }
   };
   const dlPub=async id=>{if(!window.confirm(t.cP))return;await adminDeleteRecipe(id);setPubR(pr=>pr.filter(r=>r.id!==id));if(setPub)setPub(pr=>pr.filter(r=>r.id!==id));if(onRef)onRef();};
   const genCode=async()=>{const code=await generateInviteCode(sess.id,sess.username);setCodes(await getInviteCodes());setNewCode(code);};
-  const tierColors={'free':C.mu,'newsletter':C.bl,'basic':C.gr,'premium':C.am,'pro':C.pu};
+  const tierColors={'free':C.mu,'newsletter':C.bl,'basic':C.gr,'premium':C.am,'pro':C.pu,'family':'#c084fc'};
   const toggleMod=async id=>{
     const enable=!mods.includes(id);
     try{
@@ -2059,22 +2211,25 @@ function AdminView({C,t,sess,pub,setPub,onRef,onOpenDMUser}){
     if(repFilter==='all')return sorted;
     return sorted.filter(r=>getRepStateMeta(r).id===repFilter);
   },[reports,repFilter,repConvMap,sess?.id,repNowTs]);
-  const tabs=[['u',`${t.uTb} (${users.length})`],['p',`${t.pTb} (${pubR.length})`],['mod','🛡️ Moderatorzy'],['f','🏠 Family/PRO'],['rep','🚩 Zgłoszenia'],['bat','⚔️ Battles'],['nearby','📍 Kucharze w okolicy']];
+  const tabs=[['u',`${t.uTb} (${users.length})`],['p',`${t.pTb} (${pubR.length})`],['mod','🛡️ Moderatorzy'],['rep','🚩 Zgłoszenia'],['bat','⚔️ Battles'],['nearby','📍 Kucharze w okolicy']];
+  const userTierOptions=sess?.isAdmin?['free','newsletter','basic','premium','pro','family']:['free','newsletter','basic','premium','pro'];
   return(<div style={{flex:1,overflowY:'auto',padding:20,color:C.tx}}>
     <h2 style={{fontFamily:FT,fontSize:20,color:C.am,marginBottom:16}}>{t.aT}</h2>
     <div style={{display:'flex',borderBottom:`1px solid ${C.bd}`,marginBottom:16,overflowX:'auto'}}>
       {tabs.map(([id,lb])=><button key={id} onClick={()=>setTab(id)} style={getTabButtonStyle(C,tab===id,'8px 16px',13)}>{lb}</button>)}
     </div>
+    {!!adminMsg?.text&&<div style={{marginBottom:10,fontSize:12,borderRadius:8,padding:'7px 10px',background:adminMsg.type==='err'?`${C.rd}12`:`${C.gr}12`,color:adminMsg.type==='err'?C.rd:C.gr,border:`1px solid ${(adminMsg.type==='err'?C.rd:C.gr)}33`}}>{adminMsg.text}</div>}
     {ld?<div style={{textAlign:'center',color:C.mu,padding:18}}>⏳</div>
     :tab==='u'?<div>{users.map(u=><div key={u.id} style={{display:'flex',alignItems:'center',gap:8,padding:'7px 9px',background:C.dim,borderRadius:7,marginBottom:5}}>
         <div style={{flex:1}}>
           <span style={{fontWeight:600,fontSize:13,color:C.tx}}>{u.username}</span>
           {u.isAdmin&&<span style={{marginLeft:5,fontSize:10,color:C.am,fontWeight:700}}>ADMIN</span>}
+          {u.tier==='family'&&!u.isAdmin&&<span style={{marginLeft:5,fontSize:10,color:'#c084fc',fontWeight:700}}>FAMILY</span>}
           {u.isBanned&&<span style={{marginLeft:5,fontSize:10,color:C.rd}}>{t.bnd}</span>}
           <div style={{fontSize:10,color:C.mu,marginTop:1}}>{u.email||'—'}</div>
         </div>
         <select value={u.tier||'free'} onChange={e=>setTierU(u,e.target.value)} style={{background:C.inp,color:tierColors[u.tier||'free'],border:`1px solid ${C.bd}`,borderRadius:6,padding:'4px 7px',fontSize:11,fontFamily:FB,cursor:'pointer'}}>
-          {Object.keys(TIERS).map(k=><option key={k} value={k}>{TIERS[k].label}</option>)}
+          {(userTierOptions.includes(u.tier)?userTierOptions:[...userTierOptions,u.tier]).map(k=><option key={k} value={k}>{TIERS[k]?.label||k}</option>)}
         </select>
         {!u.isAdmin&&<button onClick={()=>tglBan(u)} style={{background:u.isBanned?`${C.gr}18`:`${C.rd}18`,color:u.isBanned?C.gr:C.rd,border:`1px solid ${u.isBanned?C.gr:C.rd}44`,borderRadius:6,padding:'4px 9px',cursor:'pointer',fontSize:11,fontFamily:FB,flexShrink:0}}>{u.isBanned?t.unban:t.ban}</button>}
       </div>)}</div>
@@ -2122,7 +2277,7 @@ function AdminView({C,t,sess,pub,setPub,onRef,onOpenDMUser}){
         </div>
       </div>);})}
     </div>)
-    :tab==='bat'?<BattleAdminTab C={C}/>
+    :tab==='bat'?<BattleAdminTab C={C} lang={lang}/>
     :tab==='nearby'?(<div style={{padding:'12px 0'}}>
       <div style={{background:`${C.bl}12`,border:`1px dashed ${C.bl}44`,borderRadius:12,padding:'28px 20px',textAlign:'center'}}>
         <div style={{fontSize:48,marginBottom:12}}>📍</div>
@@ -2140,7 +2295,7 @@ function AdminView({C,t,sess,pub,setPub,onRef,onOpenDMUser}){
         <div style={{marginTop:10,fontSize:11,color:C.mu,opacity:0.6}}>Suwak dystansu – wkrótce aktywny</div>
       </div>
     </div>)
-    :(<div>
+    :tab==='f'?(<div>
         <div style={{marginBottom:14}}>
           <Lb C={C} ch={t.famCode}/>
           <div style={{display:'flex',gap:8,marginBottom:8}}>
@@ -2153,8 +2308,8 @@ function AdminView({C,t,sess,pub,setPub,onRef,onOpenDMUser}){
           </div>)}
         </div>
         <Dv C={C}/>
-        <div style={{color:C.mu,fontSize:12,lineHeight:1.6}}>Ustaw tier <strong style={{color:C.pu}}>PRO ⭐</strong> dla użytkownika z listy powyżej, aby dać dostęp do Przestrzeni Rodziny i wszystkich funkcji PRO.</div>
-      </div>)}
+          <div style={{color:C.mu,fontSize:12,lineHeight:1.6}}>Ustaw tier <strong style={{color:'#c084fc'}}>Rodzina 🔒</strong> tylko dla prywatnych kont rodzinnych. Tę rolę może nadać wyłącznie administrator.</div>
+      </div>):null}
     {activeReport&&<Mdl C={C} o={()=>{setActiveReport(null);setReportReply('');setReportThreadErr('');}} ti={`🚩 Zgłoszenie: ${activeReport.type}`} mW={760}>
       <div style={{padding:'12px 14px',display:'flex',flexDirection:'column',gap:10}}>
         {(()=>{const sla=getRepSlaMeta(activeReport);return(<div style={{fontSize:11,color:sla.color,background:`${sla.color}14`,border:`1px solid ${sla.color}33`,borderRadius:7,padding:'6px 9px',fontWeight:700}}>⏱ SLA: {sla.label}{sla.isUrgent?' — Wymaga pilnej reakcji admina':''}</div>);})()}
@@ -2199,6 +2354,11 @@ function getProfileThemeMeta(profileTheme){
 }
 const PROFILE_FRAME_STYLES={
   none:{},
+  classic:{borderColor:'rgba(148,163,184,0.62)',boxShadow:'0 10px 24px rgba(0,0,0,0.34), inset 0 0 0 1px rgba(148,163,184,0.18)'},
+  soft_glow:{borderColor:'rgba(96,165,250,0.58)',boxShadow:'0 10px 24px rgba(0,0,0,0.34), 0 0 18px rgba(96,165,250,0.16), inset 0 0 0 1px rgba(96,165,250,0.2)'},
+  chef_bronze:{borderColor:'rgba(205,127,50,0.72)',boxShadow:'0 16px 36px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(205,127,50,0.28)'},
+  chef_silver:{borderColor:'rgba(192,192,192,0.74)',boxShadow:'0 16px 36px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(192,192,192,0.28)'},
+  chef_diamond:{borderColor:'rgba(0,212,255,0.76)',boxShadow:'0 16px 36px rgba(0,0,0,0.42), 0 0 16px rgba(0,212,255,0.2), inset 0 0 0 1px rgba(0,212,255,0.24)'},
   gold:{borderColor:'rgba(255,215,120,0.78)',boxShadow:'0 16px 36px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(255,215,120,0.3), inset 0 1px 0 rgba(255,255,255,0.06)'},
   ember:{borderColor:'rgba(248,113,113,0.78)',boxShadow:'0 16px 36px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(248,113,113,0.3), inset 0 1px 0 rgba(255,255,255,0.06)',animation:'pulse 2.4s ease-in-out infinite'},
 };
@@ -2207,7 +2367,7 @@ const PROFILE_ACCENT_STYLES={
   crimson:{chipBg:'rgba(248,113,113,0.16)',chipBd:'rgba(248,113,113,0.45)',chipTx:'#fda4af'},
   arcane:{chipBg:'rgba(167,139,250,0.16)',chipBd:'rgba(167,139,250,0.45)',chipTx:'#c4b5fd'},
 };
-function ProfileHeroCard({C,lang,username,profile,stats,compact}){
+function ProfileHeroCard({C,lang,username,profile,stats,compact,tierLabel,tierColor,isAdmin=false,isModerator=false,isFamily=false}){
   const meta=normalizeProfileMeta(profile||{});
   const themeMeta=getProfileThemeMeta(meta.profileTheme);
   const themeBg=themeMeta.bg||null;
@@ -2216,9 +2376,9 @@ function ProfileHeroCard({C,lang,username,profile,stats,compact}){
   const frameStyle=PROFILE_FRAME_STYLES[meta.frameStyle||'none']||PROFILE_FRAME_STYLES.none;
   const accentStyle=PROFILE_ACCENT_STYLES[meta.accentStyle||'none']||PROFILE_ACCENT_STYLES.none;
   const emblemMap={none:null,season:'🍃'};
+  const pl=lang==='pl';
   const unlockedPerkBadges=(meta.unlockedBadges||[]).map(k=>PERK_BADGES.find(b=>b.unlockKey===k)).filter(Boolean);
   const allBadges=[...BADGES,...unlockedPerkBadges];
-  const pl=lang==='pl';
   return(<div style={{background:themeBg||C.card,border:`1px solid ${frameStyle.borderColor||(themeBg?'rgba(255,215,120,0.5)':C.am+'66')}`,borderRadius:16,padding:compact?'16px 14px':'28px 24px',textAlign:'center',position:'relative',overflow:'hidden',boxShadow:frameStyle.boxShadow||'0 16px 36px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.06)',animation:'profileHeroIn .35s ease-out'}}>
     {!themeBg&&<div style={{position:'absolute',inset:0,background:`radial-gradient(ellipse at 50% 0%, ${C.am}15, transparent 70%)`,pointerEvents:'none'}}/>}
     <div style={{position:'absolute',inset:0,background:themeBg?'linear-gradient(180deg, rgba(255,255,255,0.08), rgba(0,0,0,0.25))':'none',pointerEvents:'none'}}/>
@@ -2226,11 +2386,17 @@ function ProfileHeroCard({C,lang,username,profile,stats,compact}){
     {decor.map((d,i)=><span key={i} aria-hidden="true" style={{position:'absolute',top:d.t,left:d.l,right:d.r,bottom:d.b,fontSize:d.fs,opacity:d.op,transform:`rotate(${d.ro||0}deg)`,pointerEvents:'none',userSelect:'none',lineHeight:1}}>{d.e}</span>)}
     <div style={{position:'relative',zIndex:1}}>
       <div style={{fontSize:compact?54:72,lineHeight:1.1,marginBottom:compact?8:10}}>{meta.avatar||'👨‍🍳'}</div>
-      <div style={{fontFamily:FT,fontSize:compact?20:26,fontWeight:700,color:themeBg?'#fff':(meta.color||C.am),textShadow:themeBg?'0 1px 10px rgba(0,0,0,0.45)':'none',...nickAnim,marginBottom:4,display:'flex',alignItems:'center',justifyContent:'center',gap:8}}>
-        {meta.country&&<span>{meta.country}</span>}
+      <div style={{fontFamily:FT,fontSize:compact?20:26,fontWeight:700,color:(meta.color||C.am),textShadow:themeBg?'0 1px 10px rgba(0,0,0,0.45)':'none',...nickAnim,marginBottom:4,display:'flex',alignItems:'center',justifyContent:'center',gap:8}}>
         <span>{username}</span>
         {emblemMap[meta.profileEmblem||'none']&&<span title={pl?'Sezonowy emblemat':'Seasonal emblem'} style={{fontSize:compact?16:18,filter:'drop-shadow(0 0 6px rgba(255,255,255,0.4))'}}>{emblemMap[meta.profileEmblem||'none']}</span>}
       </div>
+      {(isAdmin||isModerator||isFamily)&&<div style={{display:'flex',justifyContent:'center',gap:6,flexWrap:'wrap',marginBottom:5}}>
+        {isAdmin&&<span style={{background:`${C.rd}22`,color:C.rd,border:`1px solid ${C.rd}44`,borderRadius:999,padding:'2px 9px',fontSize:compact?9:10,fontWeight:700}}>ADMIN</span>}
+        {isModerator&&!isAdmin&&<span style={{background:`${C.am}22`,color:C.am,border:`1px solid ${C.am}44`,borderRadius:999,padding:'2px 9px',fontSize:compact?9:10,fontWeight:700}}>MOD</span>}
+        {isFamily&&!isAdmin&&<span style={{background:'#c084fc22',color:'#c084fc',border:'1px solid #c084fc66',borderRadius:999,padding:'2px 9px',fontSize:compact?9:10,fontWeight:700}}>FAMILY</span>}
+      </div>}
+      {!!tierLabel&&<div style={{marginBottom:5}}><span style={{background:`${tierColor||C.mu}22`,color:tierColor||C.mu,border:`1px solid ${tierColor||C.mu}44`,borderRadius:999,padding:'2px 10px',fontSize:compact?10:11,fontWeight:700}}>{tierLabel}</span></div>}
+      {!!meta.profileMilestone&&<div style={{color:themeBg?'rgba(255,255,255,0.82)':C.am,fontSize:compact?10:11,maxWidth:460,margin:'0 auto 4px',lineHeight:1.4,fontWeight:700}}>🏁 {meta.profileMilestone}</div>}
       {!!meta.bio&&<div style={{color:themeBg?'rgba(255,255,255,0.86)':C.mu,fontSize:compact?12:13,maxWidth:460,margin:'6px auto',lineHeight:1.6,textShadow:themeBg?'0 1px 6px rgba(0,0,0,0.36)':'none'}}>{meta.bio}</div>}
       {!!meta.proIntro&&<div style={{color:themeBg?'rgba(255,255,255,0.92)':C.tx,fontSize:compact?11:12,maxWidth:420,margin:'4px auto 2px',lineHeight:1.5,fontStyle:'italic'}}>
         ✨ {meta.proIntro}
@@ -2260,6 +2426,9 @@ function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onO
   const totalLikes=userPub.reduce((s,r)=>s+(r.likes?.length||0),0);
   const avgRatingVals=userPub.flatMap(r=>Object.values(r.ratings||{}));
   const avgRating=avgRatingVals.length?(avgRatingVals.reduce((a,b)=>a+b,0)/avgRatingVals.length).toFixed(1):null;
+  const remoteTier=userPub.find(r=>r.authorTier)?.authorTier||'free';
+  const remoteTierMeta=TIERS[remoteTier]||TIERS.free;
+  const displayTierLabel=remoteTier==='family'?'':remoteTierMeta.label;
   const pl=lang==='pl';
   const [remProf,setRemProf]=useState(()=>normalizeProfileMeta({}));
   const [remLoading,setRemLoading]=useState(false);
@@ -2300,7 +2469,7 @@ function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onO
     const nextFollow=!isFollowing;
     try{
       const { nextActorMeta, nextTargetMeta }=await updateFollowRelation({actorUserId:sess.id,targetUserId:uid,follow:nextFollow});
-      saveProfApp(normalizeProfileMeta(nextActorMeta));
+      saveProfApp(normalizeProfileMeta(nextActorMeta),sess.id);
       const nextFollowers=Array.isArray(nextTargetMeta?.followers)?nextTargetMeta.followers:[];
       setRemProf(prev=>normalizeProfileMeta({...prev,followers:nextFollowers}));
       setProfileMsg({type:'ok',text:nextFollow?(pl?'Obserwujesz tego użytkownika.':'Now following this user.'):(pl?'Przestałeś obserwować.':'Unfollowed.')});
@@ -2338,12 +2507,13 @@ function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onO
         <button onClick={onClose} style={{position:'absolute',top:10,right:12,background:'none',border:'none',color:C.mu,cursor:'pointer',fontSize:18,lineHeight:1}}>✕</button>
         {remLoading&&<div style={{background:`${C.bl}12`,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'8px 10px',fontSize:12,color:C.bl,marginBottom:10}}>⏳ {pl?'Ładowanie profilu...':'Loading profile...'}</div>}
         {!!remErr&&<div style={{background:`${C.rd}12`,border:`1px solid ${C.rd}33`,borderRadius:8,padding:'8px 10px',fontSize:12,color:C.rd,marginBottom:10}}>{remErr}</div>}
-        {!remLoading&&<ProfileHeroCard C={C} lang={lang} username={username||'User'} profile={remProf} compact stats={{recipes:userPub.length,likes:totalLikes,rating:avgRating||'—'}}/>}
+        {!remLoading&&<ProfileHeroCard C={C} lang={lang} username={username||'User'} profile={remProf} compact tierLabel={displayTierLabel} tierColor={remoteTierMeta.color} isAdmin={targetIsAdmin} isModerator={mods().includes(uid)} isFamily={remoteTier==='family'} stats={{recipes:userPub.length,likes:totalLikes,rating:avgRating||'—'}}/>}
         <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8,margin:'8px 0 12px'}}>
           <div style={{fontSize:12,color:league.color,fontWeight:600}}>{league.icon} {league.name[lang]||league.name.pl}</div>
           {!isMe&&<span style={{fontSize:10,background:`${C.bl}18`,color:C.bl,borderRadius:4,padding:'1px 6px',fontWeight:700}}>👥 {followerCount}</span>}
           {targetIsAdmin&&<span style={{fontSize:10,background:`${C.rd}22`,color:C.rd,borderRadius:4,padding:'1px 6px',fontWeight:700}}>ADMIN</span>}
-          {!targetIsAdmin&&mods().includes(uid)&&<span style={{fontSize:10,background:`${C.am}22`,color:C.am,borderRadius:4,padding:'1px 6px',fontWeight:700}}>MOD</span>}
+          {remoteTier==='family'&&!targetIsAdmin&&<span style={{fontSize:10,background:'#c084fc22',color:'#c084fc',borderRadius:4,padding:'1px 6px',fontWeight:700}}>FAMILY</span>}
+          {remoteTier!=='family'&&!targetIsAdmin&&mods().includes(uid)&&<span style={{fontSize:10,background:`${C.am}22`,color:C.am,borderRadius:4,padding:'1px 6px',fontWeight:700}}>MOD</span>}
         </div>
         {userPub.slice(0,3).map(r=><div key={r.id} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 8px',background:C.dim,borderRadius:7,marginBottom:4,border:`1px solid ${C.bd}`}}>
           <span style={{fontSize:15}}>{ME[r.meatType]||'🍽️'}</span>
@@ -2399,6 +2569,8 @@ function UserProfileFullView({C,lang,uid,username,pub,onClose,profData,sess,onOp
   const totalLikes=userPub.reduce((s,r)=>s+(r.likes?.length||0),0);
   const avgRatingVals=userPub.flatMap(r=>Object.values(r.ratings||{}));
   const avgRating=avgRatingVals.length?(avgRatingVals.reduce((a,b)=>a+b,0)/avgRatingVals.length).toFixed(1):null;
+  const remoteTier=userPub.find(r=>r.authorTier)?.authorTier||'free';
+  const remoteTierMeta=TIERS[remoteTier]||TIERS.free;
   const pl=lang==='pl';
   const [remoteProf,setRemoteProf]=useState(()=>normalizeProfileMeta(profData||{}));
   const [loading,setLoading]=useState(false);
@@ -2446,7 +2618,7 @@ function UserProfileFullView({C,lang,uid,username,pub,onClose,profData,sess,onOp
     const nextFollow=!isFollowing;
     try{
       const { nextActorMeta, nextTargetMeta }=await updateFollowRelation({actorUserId:sess.id,targetUserId:uid,follow:nextFollow});
-      saveProfApp(normalizeProfileMeta(nextActorMeta));
+      saveProfApp(normalizeProfileMeta(nextActorMeta),sess.id);
       const nextFollowers=Array.isArray(nextTargetMeta?.followers)?nextTargetMeta.followers:[];
       setRemoteProf(prev=>normalizeProfileMeta({...prev,followers:nextFollowers}));
     }finally{
@@ -2471,7 +2643,7 @@ function UserProfileFullView({C,lang,uid,username,pub,onClose,profData,sess,onOp
         {loading&&<div style={{background:`${C.bl}14`,border:`1px solid ${C.bl}33`,borderRadius:9,padding:'9px 12px',color:C.bl,fontSize:13,marginBottom:12}}>⏳ {pl?'Ładowanie profilu...':'Loading profile...'}</div>}
         {!!loadErr&&<div style={{background:`${C.rd}14`,border:`1px solid ${C.rd}33`,borderRadius:9,padding:'9px 12px',color:C.rd,fontSize:13,marginBottom:12}}>{loadErr}</div>}
         <div style={{marginBottom:18}}>
-          <ProfileHeroCard C={C} lang={lang} username={username||'User'} profile={normalizedProf} stats={{recipes:userPub.length,likes:totalLikes,rating:avgRating||'—'}}/>
+          <ProfileHeroCard C={C} lang={lang} username={username||'User'} profile={normalizedProf} tierLabel={displayTierLabel} tierColor={remoteTierMeta.color} isAdmin={targetIsAdmin} isModerator={mods().includes(uid)} isFamily={remoteTier==='family'} stats={{recipes:userPub.length,likes:totalLikes,rating:avgRating||'—'}}/>
           <div style={{display:'flex',justifyContent:'center',marginTop:8}}>
             <span style={{fontSize:11,color:C.mu,background:C.dim,border:`1px solid ${C.bd}`,borderRadius:999,padding:'4px 10px'}}>👥 {followerCount} {pl?'obserwujących':'followers'}</span>
           </div>
@@ -2535,6 +2707,7 @@ function UserProfileFullView({C,lang,uid,username,pub,onClose,profData,sess,onOp
 
 /* ── PERK SHOP MODAL ────────────────────────────────────────── */
 function PerkPreviewTooltip({C,perk,sess}){
+  if(!perk)return null;
   const nick=sess?.username||'Nick';
   if(perk.effect==='avatar'){
     return(<div style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:'10px 14px',textAlign:'center',minWidth:110,boxShadow:'0 4px 20px rgba(0,0,0,0.4)'}}>
@@ -2655,12 +2828,12 @@ function PerkShopMdl({C,t,lang,sess,onClose,onBought,embedded}){
   const shopUi=lang==='pl'
     ?{info:'💡 Każdy perk możesz kupić raz. Płatności są symulowane (wersja demo).',packs:'🎁 Pakiety (najlepsza cena)',owned:'✓ Posiadasz',buyPkg:'Kup pakiet',buy:'Kup',already:'Posiadasz już ten perk.',bought:'✓ Kupiono:',boughtPkg:'✓ Kupiono pakiet:',confirmBuy:'Kup',confirmFor:'za',confirmDemo:'(Demo: symulacja płatności)',activateHint:'Aktywuj w Profil -> Personalizacja'}
     :{info:'💡 Each perk can be bought once. Payments are simulated (demo version).',packs:'🎁 Packages (best value)',owned:'✓ Owned',buyPkg:'Buy package',buy:'Buy',already:'You already own this perk.',bought:'✓ Purchased:',boughtPkg:'✓ Package purchased:',confirmBuy:'Buy',confirmFor:'for',confirmDemo:'(Demo: payment simulation)',activateHint:'Activate in Profile -> Personalization'};
-  const [hoveredPerk,setHoveredPerk]=useState(null);
+  const isFamilyTier=getTier(sess)==='family';
   const [selectedPerk,setSelectedPerk]=useState(null);
+  const [selectedByCategory,setSelectedByCategory]=useState({});
   const [recentlyBought,setRecentlyBought]=useState(()=>{
     try{return JSON.parse(sessionStorage.getItem('kai_recent_perks')||'[]')||[];}catch{return[];}
   });
-  const canHoverPreview=typeof window!=='undefined'&&window.matchMedia&&window.matchMedia('(hover: hover)').matches;
   const markRecentlyBought=id=>{
     setRecentlyBought(prev=>{
       const next=Array.from(new Set([id,...(prev||[])])).slice(0,8);
@@ -2668,17 +2841,40 @@ function PerkShopMdl({C,t,lang,sess,onClose,onBought,embedded}){
       return next;
     });
   };
-  const canBuyPerk=id=>{const cnt=shop[id]||0;return cnt<1;};
+  const canBuyPerk=id=>{
+    if(isFamilyTier)return false;
+    const cnt=shop[id]||0;
+    return cnt<1;
+  };
+  const getPerkCategoryKey=perk=>{
+    if(!perk)return 'misc';
+    if(perk.effect==='profile_frame')return 'frame';
+    if(perk.effect==='profile_accent')return 'accent';
+    if(perk.effect==='showcase_slots')return 'showcase';
+    if(perk.effect==='emblem_unlock')return 'emblem';
+    if(perk.effect==='theme')return 'theme';
+    if(perk.effect==='avatar')return 'avatar';
+    if(perk.effect==='nick_color'||perk.effect==='nick_animation')return 'nick';
+    if(perk.effect==='badge_unlock')return 'badge';
+    return perk.cat||'misc';
+  };
+  const cartLabelMap=lang==='pl'
+    ?{frame:'Ramka',accent:'Akcent',showcase:'Showcase',emblem:'Emblemat',theme:'Motyw',avatar:'Avatar',nick:'Nick',badge:'Odznaka',misc:'Inne'}
+    :{frame:'Frame',accent:'Accent',showcase:'Showcase',emblem:'Emblem',theme:'Theme',avatar:'Avatar',nick:'Nickname',badge:'Badge',misc:'Other'};
+  const selectedIds=Object.values(selectedByCategory).filter(Boolean);
+  const selectedPerks=selectedIds.map(id=>PERKS.find(p=>p.id===id)).filter(Boolean);
+  const missingSelectedPerks=selectedPerks.filter(perk=>canBuyPerk(perk.id));
+  const bundleTotal=missingSelectedPerks.reduce((sum,perk)=>sum+Number(perk.price||0),0);
   useEffect(()=>{
     if(!sess?.id)return;
     (async()=>{
       try{
         const serverPerks=await getUserPerks(sess.id);
         if(!serverPerks.length)return;
-        const local=getShop();
+        const local=getShop(sess.id);
         const merged={...local};
         serverPerks.forEach(id=>{merged[id]=1;});
-        saveShop(merged);
+        saveShop(merged,sess.id);
         setShopState({...merged});
       }catch{}
     })();
@@ -2686,18 +2882,18 @@ function PerkShopMdl({C,t,lang,sess,onClose,onBought,embedded}){
   const syncPerkToProfile=async(perk)=>{
     if(!sess?.id)return;
     try{
-      const prof=getProfApp();
+      const prof=getProfApp(sess.id);
       const purchasedPerks={...(prof.purchasedPerks||{}),[perk.id]:1};
-      if(perk.effect==='nick_color'){prof.color=perk.value;saveProfApp(prof);await updateProfileMeta(sess.id,prof).catch(()=>{});}
-      else if(perk.effect==='avatar'){const avs=prof.unlockedAvatars||[];if(!avs.includes(perk.value)){prof.unlockedAvatars=[...avs,perk.value];saveProfApp(prof);await updateProfileMeta(sess.id,prof).catch(()=>{});}}
-      else if(perk.effect==='theme'){const ths=prof.unlockedThemes||[];if(!ths.includes(perk.value)){prof.unlockedThemes=[...ths,perk.value];saveProfApp(prof);await updateProfileMeta(sess.id,prof).catch(()=>{});}}
-      else if(perk.effect==='badge_unlock'){const bds=prof.unlockedBadges||[];if(!bds.includes(perk.value)){prof.unlockedBadges=[...bds,perk.value];saveProfApp(prof);await updateProfileMeta(sess.id,prof).catch(()=>{});}}
-      else if(perk.effect==='profile_frame'){const frs=prof.unlockedFrames||[];if(!frs.includes(perk.value)){prof.unlockedFrames=[...frs,perk.value];saveProfApp(prof);await updateProfileMeta(sess.id,prof).catch(()=>{});}}
-      else if(perk.effect==='profile_accent'){const acs=prof.unlockedAccents||[];if(!acs.includes(perk.value)){prof.unlockedAccents=[...acs,perk.value];saveProfApp(prof);await updateProfileMeta(sess.id,prof).catch(()=>{});}}
-      else if(perk.effect==='showcase_slots'){prof.showcaseSlotsBonus=Math.max(0,Number(prof.showcaseSlotsBonus||0),Number(perk.value||0));saveProfApp(prof);await updateProfileMeta(sess.id,prof).catch(()=>{});}
-      else if(perk.effect==='emblem_unlock'){const ems=prof.unlockedEmblems||[];if(!ems.includes(perk.value)){prof.unlockedEmblems=[...ems,perk.value];}if(!prof.profileEmblem||prof.profileEmblem==='none')prof.profileEmblem=perk.value;saveProfApp(prof);await updateProfileMeta(sess.id,prof).catch(()=>{});}
+      if(perk.effect==='nick_color'){prof.color=perk.value;saveProfApp(prof,sess.id);await updateProfileMeta(sess.id,prof).catch(()=>{});}
+      else if(perk.effect==='avatar'){const avs=prof.unlockedAvatars||[];if(!avs.includes(perk.value)){prof.unlockedAvatars=[...avs,perk.value];saveProfApp(prof,sess.id);await updateProfileMeta(sess.id,prof).catch(()=>{});}}
+      else if(perk.effect==='theme'){const ths=prof.unlockedThemes||[];if(!ths.includes(perk.value)){prof.unlockedThemes=[...ths,perk.value];saveProfApp(prof,sess.id);await updateProfileMeta(sess.id,prof).catch(()=>{});}}
+      else if(perk.effect==='badge_unlock'){const bds=prof.unlockedBadges||[];if(!bds.includes(perk.value)){prof.unlockedBadges=[...bds,perk.value];saveProfApp(prof,sess.id);await updateProfileMeta(sess.id,prof).catch(()=>{});}}
+      else if(perk.effect==='profile_frame'){const frs=prof.unlockedFrames||[];if(!frs.includes(perk.value)){prof.unlockedFrames=[...frs,perk.value];saveProfApp(prof,sess.id);await updateProfileMeta(sess.id,prof).catch(()=>{});}}
+      else if(perk.effect==='profile_accent'){const acs=prof.unlockedAccents||[];if(!acs.includes(perk.value)){prof.unlockedAccents=[...acs,perk.value];saveProfApp(prof,sess.id);await updateProfileMeta(sess.id,prof).catch(()=>{});}}
+      else if(perk.effect==='showcase_slots'){prof.showcaseSlotsBonus=Math.max(0,Number(prof.showcaseSlotsBonus||0),Number(perk.value||0));saveProfApp(prof,sess.id);await updateProfileMeta(sess.id,prof).catch(()=>{});}
+      else if(perk.effect==='emblem_unlock'){const ems=prof.unlockedEmblems||[];if(!ems.includes(perk.value)){prof.unlockedEmblems=[...ems,perk.value];}if(!prof.profileEmblem||prof.profileEmblem==='none')prof.profileEmblem=perk.value;saveProfApp(prof,sess.id);await updateProfileMeta(sess.id,prof).catch(()=>{});}
       prof.purchasedPerks=purchasedPerks;
-      saveProfApp(prof);
+      saveProfApp(prof,sess.id);
       await updateProfileMeta(sess.id,prof).catch(()=>{});
     }catch(e){}
   };
@@ -2708,16 +2904,39 @@ function PerkShopMdl({C,t,lang,sess,onClose,onBought,embedded}){
     const perkName=lang==='en'?(PERK_NAME_EN[perk.id]||perk.name):perk.name;
     const ok=window.confirm(`${shopUi.confirmBuy} "${perkName}" ${shopUi.confirmFor} ${perk.price} zł?\n${shopUi.confirmDemo}`);
     if(ok){
-      buyPerk(perk.id);
+      buyPerk(perk.id,1,sess?.id);
       if(sess?.id){try{await grantUserPerk(sess.id,perk.id,'shop');}catch{}}
-      setShopState({...getShop()});
-      setSelectedPerk(perk.id);
+      setShopState({...getShop(sess.id)});
       markRecentlyBought(perk.id);
       setMsg(`${shopUi.bought} ${perkName} · ${shopUi.activateHint}`);
       await syncPerkToProfile(perk);
       onBought&&onBought();
     }
     setBuying(null);setTimeout(()=>setMsg(''),4500);
+  };
+  const doBuyBundle=async()=>{
+    if(!missingSelectedPerks.length){
+      setMsg(lang==='pl'?'Brak nowych elementów do kupienia w zestawie.':'No new items in the selected bundle.');
+      setTimeout(()=>setMsg(''),3500);
+      return;
+    }
+    const names=missingSelectedPerks.map(perk=>lang==='en'?(PERK_NAME_EN[perk.id]||perk.name):perk.name).join(', ');
+    setBuying('bundle_checkout');
+    await new Promise(r=>setTimeout(r,500));
+    const ok=window.confirm(`${lang==='pl'?'Kup wybrany zestaw':'Buy selected bundle'} (${missingSelectedPerks.length}) ${shopUi.confirmFor} ${bundleTotal} zł?\n${shopUi.confirmDemo}\n${lang==='pl'?'Elementy':'Items'}: ${names}`);
+    if(ok){
+      for(const perk of missingSelectedPerks){
+        buyPerk(perk.id,1,sess?.id);
+        if(sess?.id){try{await grantUserPerk(sess.id,perk.id,'shop');}catch{}}
+        markRecentlyBought(perk.id);
+        await syncPerkToProfile(perk);
+      }
+      setShopState({...getShop(sess.id)});
+      setMsg(`${lang==='pl'?'✓ Kupiono zestaw:':'✓ Bundle purchased:'} ${missingSelectedPerks.length} · ${shopUi.activateHint}`);
+      onBought&&onBought();
+    }
+    setBuying(null);
+    setTimeout(()=>setMsg(''),4500);
   };
   const doBuyPkg=async(pkg)=>{
     setBuying(pkg.id);
@@ -2727,13 +2946,13 @@ function PerkShopMdl({C,t,lang,sess,onClose,onBought,embedded}){
     if(ok){
       const newlyBought=[];
       for(const id of pkg.perks){
-        const alreadyOwned=(getShop()[id]||0)>0;
+        const alreadyOwned=(getShop(sess.id)[id]||0)>0;
         if(alreadyOwned) continue;
-        buyPerk(id);
+        buyPerk(id,1,sess?.id);
         newlyBought.push(id);
         if(sess?.id){try{await grantUserPerk(sess.id,id,'package');}catch{}}
       }
-      setShopState({...getShop()});
+      setShopState({...getShop(sess.id)});
       newlyBought.forEach(markRecentlyBought);
       setMsg(`${shopUi.boughtPkg} ${pkgName} · ${shopUi.activateHint}`);
       for(const id of pkg.perks){const p=PERKS.find(x=>x.id===id);if(p)await syncPerkToProfile(p);}
@@ -2744,13 +2963,17 @@ function PerkShopMdl({C,t,lang,sess,onClose,onBought,embedded}){
   const filtered=tab==='all'?PERKS:PERKS.filter(p=>p.cat===tab);
   const inner=(<div style={{padding:'10px 14px'}}>
     <div style={{marginBottom:10,background:`${C.am}12`,border:`1px solid ${C.am}33`,borderRadius:8,padding:'8px 12px',fontSize:12,color:C.am}}>
-      {shopUi.info}
+      {isFamilyTier
+        ?(lang==='pl'
+          ?'🔓 Tier Rodzina: wszystkie perki i pakiety są odblokowane bez limitu.'
+          :'🔓 Family tier: all perks and packages are unlocked with no limits.')
+        :shopUi.info}
     </div>
     <div style={{marginBottom:14}}>
       <div style={{fontSize:10,color:C.mu,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:7}}>{shopUi.packs}</div>
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
         {PERK_PACKAGES.map(pkg=>{
-          const allOwned=pkg.perks.every(id=>(shop[id]||0)>0);
+          const allOwned=isFamilyTier||pkg.perks.every(id=>(shop[id]||0)>0);
           return(<div key={pkg.id} style={{flex:'1 1 180px',background:C.dim,border:`1px solid ${allOwned?C.gr+'44':C.bd}`,borderRadius:10,padding:'12px',position:'relative'}}>
             <div style={{fontSize:22,marginBottom:4}}>{pkg.icon}</div>
             <div style={{fontWeight:700,fontSize:13,color:C.tx,marginBottom:2}}>{lang==='en'?(PKG_NAME_EN[pkg.id]||pkg.name):pkg.name}</div>
@@ -2766,24 +2989,49 @@ function PerkShopMdl({C,t,lang,sess,onClose,onBought,embedded}){
     <div style={{display:'flex',gap:0,borderBottom:`1px solid ${C.bd}`,marginBottom:10,overflowX:'auto'}}>
       {cats.map(([id,lb])=><button key={id} onClick={()=>setTab(id)} style={{padding:'5px 11px',background:'none',border:'none',borderBottom:`2px solid ${tab===id?C.am:'transparent'}`,color:tab===id?C.am:C.mu,cursor:'pointer',fontSize:11,fontWeight:600,fontFamily:FB,whiteSpace:'nowrap'}}>{lb}</button>)}
     </div>
-    {!canHoverPreview&&<div style={{fontSize:10,color:C.mu,marginBottom:8}}>{lang==='pl'?'Tip: stuknij kartę perka, aby zobaczyć podgląd.':'Tip: tap a perk card to preview it.'}</div>}
-    {(selectedPerk||hoveredPerk)&&<div style={{marginBottom:10,background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:'10px 12px',display:'flex',alignItems:'center',gap:10}}>
-      <PerkPreviewTooltip C={C} perk={PERKS.find(p=>p.id===(selectedPerk||hoveredPerk))} sess={sess}/>
+    <div style={{fontSize:10,color:C.mu,marginBottom:8}}>{lang==='pl'?'Kliknij kartę, aby ustawić podgląd i dodać do zestawu. W każdej kategorii możesz mieć 1 wybrany perk.':'Click a card to preview and add it to your set. You can keep one selected perk per category.'}</div>
+    {!!selectedPerk&&<div style={{marginBottom:10,background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:'10px 12px',display:'flex',alignItems:'center',gap:10}}>
+      <PerkPreviewTooltip C={C} perk={PERKS.find(p=>p.id===selectedPerk)} sess={sess}/>
       <div>
         <div style={{fontSize:11,color:C.mu,marginBottom:2,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Podgląd perka':'Perk preview'}</div>
-        <div style={{fontSize:13,color:C.tx,fontWeight:700}}>{lang==='en'?(PERK_NAME_EN[selectedPerk||hoveredPerk]||PERKS.find(p=>p.id===(selectedPerk||hoveredPerk))?.name):PERKS.find(p=>p.id===(selectedPerk||hoveredPerk))?.name}</div>
+        <div style={{fontSize:13,color:C.tx,fontWeight:700}}>{lang==='en'?(PERK_NAME_EN[selectedPerk]||PERKS.find(p=>p.id===selectedPerk)?.name):PERKS.find(p=>p.id===selectedPerk)?.name}</div>
       </div>
     </div>}
+    <div style={{marginBottom:10,background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:'9px 11px'}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}}>
+        <div style={{fontSize:11,color:C.mu,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Twój zestaw':'Your bundle'}</div>
+        <div style={{fontSize:12,color:C.am,fontWeight:800}}>{bundleTotal} zł</div>
+      </div>
+      {selectedPerks.length===0
+        ?<div style={{fontSize:11,color:C.mu}}>{lang==='pl'?'Brak wybranych perków.':'No perks selected yet.'}</div>
+        :<div style={{display:'grid',gap:5}}>
+          {selectedPerks.map(perk=>{
+            const catKey=getPerkCategoryKey(perk);
+            const owned=!canBuyPerk(perk.id);
+            return <div key={perk.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,background:C.dim,border:`1px solid ${owned?C.gr+'44':C.bd}`,borderRadius:7,padding:'5px 8px'}}>
+              <div style={{fontSize:11,color:C.tx,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
+                <span style={{color:C.mu}}>{cartLabelMap[catKey]||cartLabelMap.misc}:</span> {lang==='en'?(PERK_NAME_EN[perk.id]||perk.name):perk.name}
+              </div>
+              <div style={{fontSize:10,color:owned?C.gr:C.am,fontWeight:700}}>{owned?(lang==='pl'?'POSIADASZ':'OWNED'):`${perk.price} zł`}</div>
+            </div>;
+          })}
+        </div>}
+      <button disabled={!selectedPerks.length||buying==='bundle_checkout'} onClick={doBuyBundle} style={{marginTop:8,background:selectedPerks.length?C.am:C.dim,color:selectedPerks.length?'#000':C.mu,border:'none',borderRadius:7,padding:'7px 10px',cursor:selectedPerks.length?'pointer':'default',fontSize:11,fontWeight:700,fontFamily:FB,width:'100%'}}>
+        {buying==='bundle_checkout'?'...':(lang==='pl'?'Kup cały zestaw':'Buy full bundle')}
+      </button>
+    </div>
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(160px,1fr))',gap:7,maxHeight:320,overflowY:'auto'}}>
       {filtered.map(perk=>{
-        const owned=(shop[perk.id]||0)>0;
+        const owned=isFamilyTier||(shop[perk.id]||0)>0;
         const fresh=recentlyBought.includes(perk.id);
         const rarity=getPerkRarity(perk);
         const rarityMeta=PERK_RARITY_META[rarity]||PERK_RARITY_META.common;
-        return(<div key={perk.id} onMouseEnter={()=>canHoverPreview&&setHoveredPerk(perk.id)} onMouseLeave={()=>canHoverPreview&&setHoveredPerk(null)} onClick={()=>setSelectedPerk(perk.id)} style={{background:C.dim,border:`1px solid ${owned?C.gr+'33':C.bd}`,borderRadius:9,padding:'10px 10px 8px',position:'relative',cursor:'pointer',animation:fresh?'profileHeroIn .35s ease-out':'none',boxShadow:fresh?'0 0 0 1px rgba(245,158,11,0.35), 0 0 16px rgba(245,158,11,0.22)':'none'}}>
-          {canHoverPreview&&hoveredPerk===perk.id&&<div style={{position:'absolute',top:-10,left:'50%',transform:'translateX(-50%) translateY(-100%)',zIndex:200,pointerEvents:'none'}}><PerkPreviewTooltip C={C} perk={perk} sess={sess}/></div>}
+        const catKey=getPerkCategoryKey(perk);
+        const selectedInCat=selectedByCategory[catKey]===perk.id;
+        return(<div key={perk.id} onClick={()=>{setSelectedPerk(perk.id);setSelectedByCategory(prev=>({...prev,[catKey]:perk.id}));}} style={{background:C.dim,border:`1px solid ${selectedInCat?C.am:owned?C.gr+'33':C.bd}`,borderRadius:9,padding:'10px 10px 8px',position:'relative',cursor:'pointer',animation:fresh?'profileHeroIn .35s ease-out':'none',boxShadow:fresh?'0 0 0 1px rgba(245,158,11,0.35), 0 0 16px rgba(245,158,11,0.22)':'none'}}>
           {fresh&&<div style={{position:'absolute',top:7,left:7,fontSize:9,fontWeight:700,color:C.am,background:`${C.am}22`,border:`1px solid ${C.am}55`,borderRadius:10,padding:'1px 6px'}}>{lang==='pl'?'NOWE':'NEW'}</div>}
           <div style={{position:'absolute',top:7,right:7,fontSize:9,fontWeight:700,color:rarityMeta.color,background:`${rarityMeta.color}22`,border:`1px solid ${rarityMeta.color}55`,borderRadius:10,padding:'1px 6px'}}>{lang==='pl'?rarityMeta.pl:rarityMeta.en}</div>
+          {selectedInCat&&<div style={{position:'absolute',bottom:36,right:7,fontSize:9,fontWeight:700,color:C.am,background:`${C.am}22`,border:`1px solid ${C.am}55`,borderRadius:10,padding:'1px 6px'}}>{lang==='pl'?'W ZESTAWIE':'IN SET'}</div>}
           <div style={{fontSize:24,marginBottom:4}}>{perk.icon}</div>
           <div style={{fontWeight:600,fontSize:12,color:C.tx,marginBottom:2,lineHeight:1.3}}>{lang==='en'?(PERK_NAME_EN[perk.id]||perk.name):perk.name}</div>
           <div style={{fontSize:10,color:C.mu,marginBottom:7,lineHeight:1.4}}>{lang==='en'?(PERK_DESC_EN[perk.id]||perk.desc):perk.desc}</div>
@@ -2929,7 +3177,7 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
     try{
       let peerId=selDM.peerId;
       if(!peerId){
-        const users=await getAllUsers();
+        const users=await getPublicProfilesByUsernames([selDM.peerName]);
         const peer=(users||[]).find(u=>String(u.username||'').toLowerCase()===String(selDM.peerName||'').toLowerCase());
         if(!peer?.id){
           setDmErr(pl?'Nie znaleziono użytkownika.':'User not found.');
@@ -3050,7 +3298,18 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
   };
   return(
     <div style={isMobile
-      ?{position:'fixed',inset:0,zIndex:1200,background:C.card,display:'flex',flexDirection:'column',overflow:'hidden'}
+      ?{
+        position:'fixed',
+        top:0,
+        left:0,
+        right:0,
+        bottom:`calc(${LAYOUT.navMobileHeight}px + env(safe-area-inset-bottom))`,
+        zIndex:1200,
+        background:C.card,
+        display:'flex',
+        flexDirection:'column',
+        overflow:'hidden',
+      }
       :{position:'fixed',bottom:24,right:24,zIndex:1200,width:360,height:520,background:C.card,border:`1px solid ${C.bd}`,borderRadius:16,boxShadow:'0 8px 40px rgba(0,0,0,0.55)',display:'flex',flexDirection:'column',overflow:'hidden'}}>
       <div style={{background:C.dim,padding:'8px 12px',display:'flex',alignItems:'center',justifyContent:'space-between',flexShrink:0,borderBottom:`1px solid ${C.bd}`}}>
         <div style={{display:'flex',gap:0}}>
@@ -3084,8 +3343,8 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
         </div>
         {sess?(<div style={{padding:'6px 8px',borderTop:`1px solid ${C.bd}`,flexShrink:0}}>
           {/* PRO: udostępnij przepis */}
-          {(()=>{const isPro=sess.tier==='pro';
-            if(!isPro||!pub||pub.length===0)return null;
+          {(()=>{const isElite=sess.tier==='pro'||sess.tier==='family';
+            if(!isElite||!pub||pub.length===0)return null;
             const myPub=pub.filter(r=>r.authorId===sess.id).slice(0,20);
             if(myPub.length===0)return null;
             return(<div style={{marginBottom:5}}>
@@ -3181,17 +3440,6 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
               <div ref={dmEndRef}/>
             </div>
             {!!dmErr&&<div style={{padding:'6px 8px',borderTop:`1px solid ${C.bd}`,fontSize:10,color:C.rd,background:`${C.rd}14`}}>{dmErr}</div>}
-            <div style={{padding:'6px 8px',display:'flex',flexWrap:'wrap',gap:5,borderTop:`1px solid ${C.bd}`}}>
-              {[
-                pl?'👋 Hej! Jak oceniasz mój ostatni przepis?':'👋 Hey! How do you rate my latest recipe?',
-                pl?'🤝 Chcesz wspólne wyzwanie kulinarne?':'🤝 Want to do a cooking challenge together?',
-                pl?'⭐ Dzięki za follow!':'⭐ Thanks for the follow!',
-              ].map(msg=>(
-                <button key={msg} onClick={()=>setDmIn(msg)} style={{background:C.dim,color:C.mu,border:`1px solid ${C.bd}`,borderRadius:999,padding:'3px 8px',cursor:'pointer',fontSize:10,fontFamily:FB}}>
-                  {msg}
-                </button>
-              ))}
-            </div>
             <div style={{padding:'6px 8px',borderTop:`1px solid ${C.bd}`,display:'flex',gap:5,flexShrink:0}}>
               <input value={dmIn} onChange={e=>setDmIn(e.target.value)} onKeyDown={e=>e.key==='Enter'&&sendDM()} placeholder={pl?`Do ${selDM.peerName}...`:`To ${selDM.peerName}...`} maxLength={500} style={{flex:1,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'5px 8px',fontSize:12,fontFamily:FB,outline:'none'}}/>
               <button onClick={sendDM} disabled={!dmIn.trim()} style={{background:dmIn.trim()?C.am:C.dim,color:dmIn.trim()?'#000':C.mu,border:'none',borderRadius:7,padding:'5px 9px',cursor:dmIn.trim()?'pointer':'not-allowed',fontWeight:700,fontFamily:FB,fontSize:12}}>{pl?'Wyślij':'Send'}</button>
@@ -3582,10 +3830,10 @@ function CommunityView({C,t,lang,sess,pub,priv}){
   };
   const myGroups=groups.filter(g=>joined.includes(g.id));
   return(<div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden',color:C.tx}}>
-    {/* Family space banner for PRO */}
+    {/* Family space banner for private Family tier */}
     {tl.family&&<div style={{background:`${C.pu}15`,borderBottom:`1px solid ${C.pu}33`,padding:'6px 14px',display:'flex',alignItems:'center',gap:8,flexShrink:0}}>
       <span style={{fontSize:14}}>🏠</span>
-      <span style={{fontSize:12,color:C.pu,fontWeight:700}}>{pl?'Masz dostęp do Przestrzeni Rodziny w zakładce niżej':'You have access to Family Space below'}</span>
+      <span style={{fontSize:12,color:C.pu,fontWeight:700}}>{pl?'Prywatna Przestrzeń Rodziny jest dostępna w zakładce niżej':'Private Family Space is available in the tab below'}</span>
     </div>}
     <div style={{display:'flex',borderBottom:`1px solid ${C.bd}`,flexShrink:0,padding:'0 12px',background:C.card,overflowX:'auto'}}>
       {[[`🏘️ ${pl?'Grupy':'Groups'}`,'groups'],...(tl.family?[[`🏠 ${pl?'Rodzina':'Family'}`,'fam']]:[])].map(([lb,id])=><button key={id} onClick={()=>setTab(id)} style={tabS(id)}>{lb}</button>)}
@@ -3767,16 +4015,12 @@ const PROF_ANIM_STYLE={
 function ProfileView({ui,data,actions,admin}){
   const { C, t, lang, setLang, appTheme } = ui;
   const { sess, pub, priv, shopList } = data;
-  const { onThemeChange, onShowPerkShop, onSelRecipe, onAddPlannedToShopping } = actions;
+  const { onThemeChange, onShowPerkShop, onSelRecipe, onAddPlannedToShopping, onSessionChange } = actions;
   const { isAdmin, onOpenAdminPanel, embeddedAdminView } = admin;
-  const [prof,setProf]=useState(()=>normalizeProfileMeta(getProfApp()));
-  const [editBio,setEditBio]=useState(false);
+  const [prof,setProf]=useState(()=>normalizeProfileMeta(getProfApp(sess?.id)));
   const [bioTmp,setBioTmp]=useState(prof.bio||'');
   const [proIntroTmp,setProIntroTmp]=useState(prof.proIntro||'');
   const [socialTmp,setSocialTmp]=useState(()=>normalizeProfileMeta(prof).socialLinks||{instagram:'',tiktok:'',website:''});
-  const [pickAvatar,setPickAvatar]=useState(false);
-  const [pickFlag,setPickFlag]=useState(false);
-  const [saved,setSaved]=useState(false);
   const [saveErr,setSaveErr]=useState('');
   const [showCols,setShowCols]=useState(false);
   const [showPlan,setShowPlan]=useState(false);
@@ -3791,17 +4035,22 @@ function ProfileView({ui,data,actions,admin}){
   const [tmpFrame,setTmpFrame]=useState(prof.frameStyle||'none');
   const [tmpAccent,setTmpAccent]=useState(prof.accentStyle||'none');
   const [tmpEmblem,setTmpEmblem]=useState(prof.profileEmblem||'none');
+  const [tmpProfileMilestone,setTmpProfileMilestone]=useState(prof.profileMilestone||'');
+  const [editTab,setEditTab]=useState('identity');
   const [aiHist,setAiHist]=useState([]);
   const [localCols,setLocalCols]=useState(getLocalCols);
   const [battleSubs,setBattleSubs]=useState(getBattleSubs);
   const [battleSubsLoading,setBattleSubsLoading]=useState(false);
-  const profileLeafActive=showCols||showPlan||showDiet||showNut||showGam||showHist||showColorMdl;
-  useRegisterLeafOverlay(profileLeafActive);
   const [unameNew,setUnameNew]=useState('');
   const [unameSaving,setUnameSaving]=useState(false);
   const [unameMsg,setUnameMsg]=useState('');
   const [unameCnt,setUnameCnt]=useState(getUnameCnt);
+  const [newsletterBusy,setNewsletterBusy]=useState(false);
+  const [newsletterMsg,setNewsletterMsg]=useState('');
+  const [newsletterDialogMode,setNewsletterDialogMode]=useState(null);
+  const [newsletterToast,setNewsletterToast]=useState(null);
   const [isMobileProfile,setIsMobileProfile]=useState(()=>typeof window!=='undefined'&&window.innerWidth<BREAKPOINTS.md);
+  const profileRootRef=useRef(null);
   useEffect(()=>{
     const onResize=()=>setIsMobileProfile(window.innerWidth<BREAKPOINTS.md);
     window.addEventListener('resize',onResize);
@@ -3820,7 +4069,7 @@ function ProfileView({ui,data,actions,admin}){
     return()=>window.removeEventListener('keydown',onKey);
   },[showColorMdl]);
   useEffect(()=>{if(sess)(async()=>{try{const h=await getAiHistory(sess.id);setAiHist(h||[]);}catch{setAiHist([]);}})();},[sess]);
-  useEffect(()=>{setLocalCols(getLocalCols());},[showCols,sess?.id]);
+  useEffect(()=>{setLocalCols(getLocalCols(sess?.id));},[showCols,sess?.id]);
   useEffect(()=>{
     if(!sess?.id)return;
     let mounted=true;
@@ -3842,11 +4091,9 @@ function ProfileView({ui,data,actions,admin}){
   },[sess?.id]);
   const save=async(p)=>{
     const np=normalizeProfileMeta({...prof,...p});
-    saveProfApp(np);
+    saveProfApp(np,sess?.id);
     setProf(np);
-    setSaved(true);
     setSaveErr('');
-    setTimeout(()=>setSaved(false),2000);
     if(!sess?.id)return;
     try{
       await updateProfileMeta(sess.id,np);
@@ -3854,16 +4101,79 @@ function ProfileView({ui,data,actions,admin}){
       setSaveErr(lang==='pl'?'Nie udało się zsynchronizować zmian z serwerem.':'Could not sync profile changes to server.');
     }
   };
+  const refreshSessionAfterNewsletterChange=async()=>{
+    const next=await getCurrentUser();
+    if(next&&onSessionChange)onSessionChange(next);
+    return next;
+  };
+  const doNewsletterOptIn=async()=>{
+    if(newsletterBusy||!sess?.id)return;
+    setNewsletterBusy(true);
+    setNewsletterMsg('');
+    try{
+      await subscribeNewsletter(sess.id);
+      const next=await refreshSessionAfterNewsletterChange();
+      if(!next)throw new Error('session_refresh_failed');
+      const msg=lang==='pl'?'✅ Newsletter włączony. Będziesz otrzymywać aktualizacje i bonusy.':'✅ Newsletter enabled. You will receive updates and bonuses.';
+      setNewsletterMsg(msg);
+      setNewsletterToast({type:'ok',text:msg});
+    }catch{
+      const msg=lang==='pl'?'⚠️ Nie udało się zapisać do newslettera. Spróbuj ponownie.':'⚠️ Could not enable newsletter. Please try again.';
+      setNewsletterMsg(msg);
+      setNewsletterToast({type:'err',text:msg});
+    }finally{
+      setNewsletterBusy(false);
+    }
+  };
+  const doNewsletterOptOut=async()=>{
+    if(newsletterBusy||!sess?.id)return;
+    setNewsletterBusy(true);
+    setNewsletterMsg('');
+    try{
+      await unsubscribeNewsletter(sess.id);
+      const next=await refreshSessionAfterNewsletterChange();
+      if(!next)throw new Error('session_refresh_failed');
+      const msg=lang==='pl'?'✅ Newsletter wyłączony. Nie będziemy już wysyłać tych wiadomości.':'✅ Newsletter disabled. These emails will no longer be sent.';
+      setNewsletterMsg(msg);
+      setNewsletterToast({type:'ok',text:msg});
+      setNewsletterDialogMode(null);
+    }catch{
+      const msg=lang==='pl'?'⚠️ Nie udało się wyłączyć newslettera. Spróbuj ponownie.':'⚠️ Could not disable newsletter. Please try again.';
+      setNewsletterMsg(msg);
+      setNewsletterToast({type:'err',text:msg});
+    }finally{
+      setNewsletterBusy(false);
+    }
+  };
+  useEffect(()=>{
+    if(!newsletterToast)return;
+    const id=setTimeout(()=>setNewsletterToast(null),2600);
+    return()=>clearTimeout(id);
+  },[newsletterToast]);
   const myPub=pub.filter(r=>r.authorId===sess?.id);
   const totalLikes=myPub.reduce((s,r)=>s+(r.likes?.length||0),0);
+  const weekAgoTs=Date.now()-7*24*60*60*1000;
+  const weeklyPublished=myPub.filter(r=>new Date(r.createdAt||r.publishedAt||0).getTime()>=weekAgoTs).length;
+  const weeklyLikes=myPub.filter(r=>new Date(r.createdAt||r.publishedAt||0).getTime()>=weekAgoTs).reduce((s,r)=>s+(r.likes?.length||0),0);
+  const league=getLeagueForLikes(totalLikes,LEAGUES)||LEAGUES[LEAGUES.length-1];
+  const socialRivals=Object.values((pub||[]).reduce((acc,r)=>{
+    const authorId=String(r.authorId||'');
+    if(!authorId||authorId===String(sess?.id||''))return acc;
+    const liked=(r.likes||[]).includes(sess?.id);
+    const commented=(r.comments||[]).some(c=>c.userId===sess?.id);
+    if(!liked&&!commented)return acc;
+    if(!acc[authorId])acc[authorId]={id:authorId,name:r.authorName||'Chef',score:0};
+    acc[authorId].score+=(liked?2:0)+(commented?3:0);
+    return acc;
+  },{})).sort((a,b)=>b.score-a.score).slice(0,3);
   const perkBadges=(prof.unlockedBadges||[]).map(k=>PERK_BADGES.find(b=>b.unlockKey===k)).filter(Boolean);
   const availableBadges=[...BADGES.filter(b=>(getGam().badges||[]).includes(b.id)),...perkBadges];
   const avgRatingVals=myPub.flatMap(r=>Object.values(r.ratings||{}));
   const avgRating=avgRatingVals.length?(avgRatingVals.reduce((a,b)=>a+b,0)/avgRatingVals.length).toFixed(1):null;
   const tier=getTier(sess);
   const isProTier=tier==='pro';
+  const superUnlock=!!sess?.isAdmin||tier==='family';
   const openUpgrade=()=>onShowPerkShop&&onShowPerkShop();
-  const animStyle=PROF_ANIM_STYLE[prof.animation]||{};
   const profileMeta=normalizeProfileMeta(prof);
   const maxFeaturedSlots=3+Math.max(0,Number(profileMeta.showcaseSlotsBonus||0));
   const firstUnlockedFrame=(profileMeta.unlockedFrames||[])[0]||'none';
@@ -3874,17 +4184,13 @@ function ProfileView({ui,data,actions,admin}){
     profileMeta.accentStyle==='none'&&firstUnlockedAccent!=='none',
     profileMeta.profileEmblem==='none'&&firstUnlockedEmblem!=='none',
   ].filter(Boolean).length;
-  const tmpThemeMeta=PROF_PAGE_THEMES[tmpBg]||PROF_PAGE_THEMES.none;
-  const tmpThemeBg=tmpThemeMeta.bg||null;
   const tl2=tierOf(tier,TIERS);
+  const isSelfModerator=(()=>{try{return JSON.parse(localStorage.getItem('kai_moderators')||'[]').includes(sess?.id);}catch{return false;}})();
   const profileScrollLogAtRef=useRef(0);
   const logProfileScroll=e=>{
     const now=Date.now();
     if(now-profileScrollLogAtRef.current<300)return;
     profileScrollLogAtRef.current=now;
-    const el=e?.currentTarget;
-    if(!el)return;
-    sendDevTelemetry({sessionId:'fb0f1b',runId:'pre-fix',hypothesisId:'H4',location:'KuchniAI.jsx:ProfileView:logProfileScroll',message:'profile root scroll metrics',data:{scrollTop:Math.round(el.scrollTop),scrollHeight:Math.round(el.scrollHeight),clientHeight:Math.round(el.clientHeight),atBottom:Math.round(el.scrollTop+el.clientHeight)>=Math.round(el.scrollHeight)-2,isMobileProfile},timestamp:Date.now()});
   };
   const featureBtns=[
     {icon:'📚',label:lang==='pl'?'Kolekcje':'Collections',fn:()=>setShowCols(true)},
@@ -3892,145 +4198,38 @@ function ProfileView({ui,data,actions,admin}){
       if(tl2.planner){
         setShowPlan(true);
       }else{
-        alert(lang==='pl'?'Planer dostępny od planu Basic':'Planner available from Basic plan');
+        alert(lang==='pl'?'Planer dostępny od planu Newsletter':'Planner available from Newsletter plan');
       }
     }},
     {icon:'🥗',label:lang==='pl'?'Dieta':'Diet',fn:()=>setShowDiet(true)},
-    {icon:'🎯',label:lang==='pl'?'Cele':'Goals',fn:()=>tl2.planner?setShowNut(true):alert(lang==='pl'?'Cele żywieniowe dostępne od planu Basic':'Nutrition goals available from Basic plan')},
+    {icon:'🎯',label:lang==='pl'?'Cele':'Goals',fn:()=>tl2.planner?setShowNut(true):alert(lang==='pl'?'Cele żywieniowe dostępne od planu Newsletter':'Nutrition goals available from Newsletter plan')},
     {icon:'🏆',label:lang==='pl'?'Osiągnięcia':'Achievements',fn:()=>setShowGam(true)},
     {icon:'🎨',label:lang==='pl'?'Sklep':'Perk Shop',fn:()=>onShowPerkShop&&onShowPerkShop()},
     ...(isAdmin?[{icon:'⚙️',label:lang==='pl'?'Panel admina':'Admin panel',fn:()=>onOpenAdminPanel&&onOpenAdminPanel()}]:[]),
     {icon:'🎬',label:'Creator Program',fn:()=>alert(lang==='pl'?'Creator Program – już wkrótce! 🚀\nZdobywaj nagrody za tworzenie treści dla społeczności KuchniAI.':'Creator Program – coming soon! 🚀\nEarn rewards for creating content for the KuchniAI community.'),locked:true},
   ];
-  return(<div style={{flex:1,overflowY:'auto',display:'flex',flexDirection:isMobileProfile?'column':'row',gap:0,color:C.tx}} onScroll={isMobileProfile?logProfileScroll:undefined}>
+  return(<div ref={profileRootRef} style={{flex:1,minHeight:0,overflow:'hidden',WebkitOverflowScrolling:'touch',display:'flex',flexDirection:isMobileProfile?'column':'row',gap:0,color:C.tx}} onScroll={isMobileProfile?logProfileScroll:undefined}>
     <style>{`@keyframes rainbow{0%{color:#f87171}25%{color:#f59e0b}50%{color:#4ade80}75%{color:#60a5fa}100%{color:#f87171}}@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}@keyframes fireNick{0%{color:#e05500;text-shadow:0 0 3px #ff6600}100%{color:#f59e0b;text-shadow:0 0 5px #ff880055}}@keyframes galaxyNick{0%{color:#c084fc;text-shadow:0 0 3px #7c3aed55}50%{color:#818cf8;text-shadow:0 0 3px #4338ca55}100%{color:#c084fc;text-shadow:0 0 3px #7c3aed55}}@keyframes profileHeroIn{0%{opacity:.86;transform:translateY(8px) scale(.99)}100%{opacity:1;transform:translateY(0) scale(1)}}`}</style>
     {/* LEFT SIDEBAR */}
-    <div style={{width:isMobileProfile?'100%':260,flexShrink:0,borderRight:isMobileProfile?'none':`1px solid ${C.bd}`,borderBottom:isMobileProfile?`1px solid ${C.bd}`:'none',padding:isMobileProfile?'14px 12px':'20px 16px',display:'flex',flexDirection:'column',gap:14,overflowY:isMobileProfile?'visible':'auto'}}>
-      {/* Avatar */}
-      <div style={{textAlign:'center',position:'relative'}}>
-        <div onClick={()=>setPickAvatar(v=>!v)} style={{fontSize:64,cursor:'pointer',lineHeight:1.2,display:'inline-block'}}>{prof.avatar}</div>
-        {pickAvatar&&<div style={{position:'absolute',top:80,left:'50%',transform:'translateX(-50%)',background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:8,zIndex:20,width:224,boxShadow:'0 8px 28px rgba(0,0,0,0.5)'}}>
-          <div style={{color:C.tx,fontSize:10,textTransform:'uppercase',letterSpacing:'0.07em',marginBottom:5,lineHeight:1.3}}>{lang==='pl'?'Bezpłatne':'Free'}</div>
-          <div style={{display:'flex',flexWrap:'wrap',gap:3,marginBottom:8}}>
-            {PROF_AVATAR_OPTIONS.map(a=><button key={a} onClick={()=>{save({avatar:a});setPickAvatar(false);}} style={{fontSize:20,background:prof.avatar===a?`${C.am}22`:'none',border:`1px solid ${prof.avatar===a?C.am:C.bd}`,cursor:'pointer',padding:'3px 5px',borderRadius:6,lineHeight:1}} title={a}>{a}</button>)}
-          </div>
-          <div style={{color:C.am,fontSize:10,textTransform:'uppercase',letterSpacing:'0.07em',marginBottom:5,lineHeight:1.3}}>✨ {lang==='pl'?'Premium (Sklep)':'Premium (Shop)'}</div>
-          <div style={{display:'flex',flexWrap:'wrap',gap:3}}>
-            {PERKS.filter(p=>p.cat==='avatar').map(p=>{const owned=hasPerk(p.id)||prof.avatar===p.value;return(<button key={p.id} onClick={()=>{if(owned){save({avatar:p.value});setPickAvatar(false);}else{setPickAvatar(false);alert(lang==='pl'?`Kup perk "${p.name}" w Sklepie Perków (${p.price} zł)`:`Buy perk "${p.name}" in the Perk Shop (${p.price} PLN)`);}}} title={p.name+(owned?'':`— ${p.price} zł`)} style={{fontSize:20,background:owned?(prof.avatar===p.value?`${C.am}22`:`${C.gr}11`):`${C.rd}08`,border:`1px solid ${owned?(prof.avatar===p.value?C.am:C.gr+'44'):C.bd+'55'}`,cursor:'pointer',padding:'3px 5px',borderRadius:6,lineHeight:1,position:'relative',opacity:owned?1:0.55}}>
-              {p.icon}
-              {!owned&&<span style={{position:'absolute',bottom:-1,right:-1,fontSize:7,background:C.am,color:'#000',borderRadius:3,padding:'0 2px',fontWeight:800}}>{p.price}zł</span>}
-              {owned&&prof.avatar!==p.value&&<span style={{position:'absolute',bottom:-1,right:-1,fontSize:8,background:C.gr,color:'#000',borderRadius:3,padding:'0 2px',fontWeight:800}}>✓</span>}
-            </button>);})}
-          </div>
-        </div>}
-        {/* Username with color+animation */}
-        <div style={{fontFamily:FT,fontSize:16,fontWeight:700,marginTop:4,display:'flex',alignItems:'center',justifyContent:'center',gap:5}}>
-          {prof.country&&<span style={{fontSize:18,lineHeight:1,color:'initial',animation:'none',textShadow:'none'}}>{prof.country}</span>}
-          <span style={{color:prof.color,...animStyle}}>{sess?.username}</span>
-        </div>
-        {/* Tier badge */}
-        <div style={{marginTop:4}}><span style={{background:`${TIERS[tier]?.color||C.mu}22`,color:TIERS[tier]?.color||C.mu,border:`1px solid ${TIERS[tier]?.color||C.mu}44`,borderRadius:20,padding:'2px 10px',fontSize:11,fontWeight:700}}>{TIERS[tier]?.label}</span></div>
-        {/* Pinned badges display */}
-        {(prof.pinnedBadges||[]).length>0&&<div style={{display:'flex',justifyContent:'center',gap:4,marginTop:6}}>
-          {(prof.pinnedBadges||[]).map(id=>{const b=availableBadges.find(x=>x.id===id);return b?<span key={id} title={b.name} style={{fontSize:18,filter:'drop-shadow(0 0 4px '+C.am+'88)'}}>{b.icon}</span>:null;})}
-        </div>}
-      </div>
-      {/* Country flag picker */}
-      <div>
-        <Lb C={C} ch={t.profFlag||'Flaga kraju'}/>
-        <div style={{position:'relative'}}>
-          <button onClick={()=>setPickFlag(v=>!v)} style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:7,padding:'4px 10px',cursor:'pointer',fontSize:18,fontFamily:FB,display:'flex',alignItems:'center',gap:5}}>
-            <span>{prof.country||'🌐'}</span>
-            <span style={{fontSize:11,color:C.mu}}>{pickFlag?'▲':'▼'}</span>
-          </button>
-          {pickFlag&&<div style={{position:'absolute',top:34,left:0,background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:8,zIndex:20,display:'flex',flexWrap:'wrap',gap:3,width:230,boxShadow:'0 8px 24px rgba(0,0,0,0.5)'}}>
-            <button onClick={()=>{save({country:''});setPickFlag(false);}} title="Brak" style={{fontSize:16,background:'none',border:'none',cursor:'pointer',padding:'3px 5px',borderRadius:5,color:C.mu}}>✕</button>
-            {COUNTRY_FLAGS.map(f=><button key={f.c} onClick={()=>{save({country:f.c});setPickFlag(false);}} title={f.n} style={{fontSize:18,background:'none',border:'none',cursor:'pointer',padding:'3px 4px',borderRadius:5}} onMouseEnter={e=>e.currentTarget.style.background=C.hov} onMouseLeave={e=>e.currentTarget.style.background='none'}>{f.c}</button>)}
-          </div>}
-        </div>
-      </div>
-      {/* Bio */}
-      <div>
-        <Lb C={C} ch="Bio"/>
-        {editBio?(<><textarea value={bioTmp} onChange={e=>setBioTmp(e.target.value)} autoFocus style={{width:'100%',background:C.inp,color:C.tx,border:`1px solid ${C.am}`,borderRadius:7,padding:'7px 9px',fontSize:12,resize:'vertical',minHeight:50,boxSizing:'border-box',fontFamily:FB,outline:'none'}}/>
-          <div style={{display:'flex',gap:5,marginTop:5}}>
-            <button onClick={()=>{save({bio:bioTmp});setEditBio(false);}} style={{background:C.am,color:'#000',border:'none',borderRadius:5,padding:'4px 10px',cursor:'pointer',fontWeight:700,fontSize:11,fontFamily:FB}}>✓</button>
-            <button onClick={()=>setEditBio(false)} style={{background:'none',color:C.mu,border:`1px solid ${C.bd}`,borderRadius:5,padding:'4px 8px',cursor:'pointer',fontSize:11,fontFamily:FB}}>✕</button>
-          </div></>)
-        :<div onClick={()=>{setBioTmp(prof.bio||'');setEditBio(true);}} style={{background:C.dim,borderRadius:7,padding:'7px 9px',cursor:'text',fontSize:12,color:prof.bio?C.tx:C.mu,lineHeight:1.5,minHeight:32}}>{prof.bio||(lang==='pl'?'Kliknij, aby dodać bio...':'Click to add bio...')}</div>}
-      </div>
-      <div>
-        <Lb C={C} ch={lang==='pl'?'Pro Intro':'Pro Intro'}/>
-        <PremiumGate C={C} lang={lang} isUnlocked={isProTier} onUpgrade={openUpgrade}>
-          <input disabled={!isProTier} value={proIntroTmp} onChange={e=>setProIntroTmp(e.target.value.slice(0,90))} placeholder={lang==='pl'?'Np. Specjalista od ramen i fermentacji':'E.g. Ramen & fermentation specialist'} style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
-          <button disabled={!isProTier} onClick={()=>save({proIntro:proIntroTmp.trim()})} style={{marginTop:6,background:isProTier?C.am:C.dim,color:isProTier?'#000':C.mu,border:'none',borderRadius:6,padding:'5px 10px',cursor:isProTier?'pointer':'not-allowed',fontSize:11,fontWeight:700,fontFamily:FB}}>
-            {lang==='pl'?'Zapisz intro':'Save intro'}
-          </button>
-        </PremiumGate>
-      </div>
-      <div>
-        <Lb C={C} ch={lang==='pl'?'Linki społecznościowe':'Social links'}/>
-        <PremiumGate C={C} lang={lang} isUnlocked={isProTier} onUpgrade={openUpgrade}>
-          <div style={{display:'grid',gap:6}}>
-            <input disabled={!isProTier} value={socialTmp.instagram||''} onChange={e=>setSocialTmp(s=>({...s,instagram:e.target.value.slice(0,64)}))} placeholder="Instagram" style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
-            <input disabled={!isProTier} value={socialTmp.tiktok||''} onChange={e=>setSocialTmp(s=>({...s,tiktok:e.target.value.slice(0,64)}))} placeholder="TikTok" style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
-            <input disabled={!isProTier} value={socialTmp.website||''} onChange={e=>setSocialTmp(s=>({...s,website:e.target.value.slice(0,140)}))} placeholder={lang==='pl'?'Strona / link':'Website / link'} style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
-          </div>
-          <button disabled={!isProTier} onClick={()=>save({socialLinks:{instagram:(socialTmp.instagram||'').trim(),tiktok:(socialTmp.tiktok||'').trim(),website:(socialTmp.website||'').trim()}})} style={{marginTop:6,background:isProTier?C.am:C.dim,color:isProTier?'#000':C.mu,border:'none',borderRadius:6,padding:'5px 10px',cursor:isProTier?'pointer':'not-allowed',fontSize:11,fontWeight:700,fontFamily:FB}}>
-            {lang==='pl'?'Zapisz linki':'Save links'}
-          </button>
-        </PremiumGate>
-      </div>
+    <div style={{width:isMobileProfile?'100%':260,flexShrink:0,minHeight:0,borderRight:isMobileProfile?'none':`1px solid ${C.bd}`,borderBottom:isMobileProfile?`1px solid ${C.bd}`:'none',padding:isMobileProfile?'14px 12px':'20px 16px',display:'flex',flexDirection:'column',gap:14,overflowY:isMobileProfile?'visible':'auto'}}>
       {/* Profile Edit — one entry point */}
       <div>
         <Lb C={C} ch={lang==='pl'?'Edytuj profil':'Edit profile'}/>
-        <button onClick={()=>{setTmpColor(prof.color||PROF_COLORS[0]);setTmpAnim(prof.animation||'none');setTmpBg(prof.profileTheme||'none');setTmpFrame(prof.frameStyle||'none');setTmpAccent(prof.accentStyle||'none');setTmpEmblem(prof.profileEmblem||'none');setShowColorMdl(true);}} style={{display:'flex',alignItems:'center',gap:8,background:C.dim,border:`1px solid ${C.bd}`,borderRadius:7,padding:'6px 10px',cursor:'pointer',width:'100%'}}>
+        <button onClick={()=>{
+          setEditTab('identity');setTmpProfileMilestone(prof.profileMilestone||'');setTmpColor(prof.color||PROF_COLORS[0]);setTmpAnim(prof.animation||'none');setTmpBg(prof.profileTheme||'none');setTmpFrame(prof.frameStyle||'none');setTmpAccent(prof.accentStyle||'none');setTmpEmblem(prof.profileEmblem||'none');setBioTmp(prof.bio||'');setProIntroTmp(prof.proIntro||'');setSocialTmp(normalizeProfileMeta(prof).socialLinks||{instagram:'',tiktok:'',website:''});setShowColorMdl(true);
+        }} style={{display:'flex',alignItems:'center',gap:8,background:C.dim,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'8px 10px',cursor:'pointer',width:'100%'}}>
           <span style={{width:18,height:18,borderRadius:'50%',background:prof.color||PROF_COLORS[0],display:'inline-block',flexShrink:0,border:`2px solid ${C.bd}`}}/>
           <span style={{fontSize:15}}>{PROF_PAGE_THEMES[prof.profileTheme||'none']?.icon||'🌑'}</span>
-          <span style={{color:prof.color||PROF_COLORS[0],...(PROF_ANIM_STYLE[prof.animation||'none']||{}),fontWeight:700,fontSize:13,fontFamily:FT}}>{sess?.username||'Podgląd'}</span>
+          <span style={{fontWeight:700,fontSize:13,fontFamily:FB,color:C.tx,textShadow:appTheme==='dark'?'0 0 0 transparent':'none'}}>{lang==='pl'?'Otwórz panel edycji':'Open edit panel'}</span>
           <span style={{marginLeft:'auto',color:C.mu,fontSize:11}}>{lang==='pl'?'Zmień':'Change'} ▶</span>
         </button>
-        <div style={{fontSize:10,color:C.mu,marginTop:4}}>{lang==='pl'?'Kolor, animacja i tło w jednym miejscu':'Color, animation and profile background in one place'}</div>
+        <div style={{fontSize:10,color:C.mu,marginTop:4}}>{lang==='pl'?'Awatar, bio, odznaki, nick i wygląd w jednym miejscu':'Avatar, bio, badges, username and visuals in one place'}</div>
       </div>
-      {/* Pinned badges */}
-      {(()=>{
-        const earnedBadges=availableBadges;
-        const slots=getBadgeSlots(tier);
-        const pinned=prof.pinnedBadges||[];
-        const togglePin=id=>{
-          let next;
-          if(pinned.includes(id)) next=pinned.filter(x=>x!==id);
-          else if(pinned.length<slots) next=[...pinned,id];
-          else next=[...pinned.slice(1),id];
-          save({pinnedBadges:next});
-        };
-        return(<div>
-          <Lb C={C} ch={t.profBadges||'Przypięte odznaki'}/>
-          <div style={{fontSize:10,color:C.mu,marginBottom:5,lineHeight:1.35}}>{t.profPinHint||'Kliknij odznakę aby przypiąć ją do profilu'} ({pinned.length}/{slots})</div>
-          {earnedBadges.length===0
-            ?<div style={{fontSize:11,color:C.mu}}>{t.profNoBadges||'Zdobądź odznaki gotując przepisy!'}</div>
-            :<div style={{display:'flex',flexWrap:'wrap',gap:4}}>
-              {earnedBadges.map(b=>{
-                const isPinned=pinned.includes(b.id);
-                return(<button key={b.id} onClick={()=>togglePin(b.id)} title={b.name+' — '+b.desc} style={{background:isPinned?`${C.am}20`:C.dim,border:`2px solid ${isPinned?C.am:C.bd}`,borderRadius:8,padding:'5px 7px',cursor:'pointer',fontSize:18,transition:'all .15s',boxShadow:isPinned?`0 0 8px ${C.am}44`:'none'}}>{b.icon}</button>);
-              })}
-            </div>}
-          {/* Badge display row */}
-          {pinned.length>0&&<div style={{display:'flex',gap:4,marginTop:6}}>
-            {Array.from({length:slots}).map((_,i)=>{
-              const badgeId=pinned[i];
-              const badge=badgeId?availableBadges.find(b=>b.id===badgeId):null;
-              return(<div key={i} style={{width:30,height:30,borderRadius:8,border:`1px dashed ${badge?C.am:C.bd}`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:16,background:badge?`${C.am}10`:C.dim,title:badge?.name||''}}>{badge?badge.icon:<span style={{color:C.bd,fontSize:10}}>+</span>}</div>);
-            })}
-          </div>}
-        </div>);
-      })()}
       {/* App Theme selector */}
       <div>
-        <Lb C={C} ch={lang==='pl'?'Motyw aplikacji':'App theme'}/>
         <div style={{display:'flex',flexWrap:'wrap',gap:5}}>
           {Object.entries(THEME_META).filter(([id])=>!['dark','light'].includes(id)).map(([id,meta])=>{
-            const owned=meta.free||hasPerk('th_'+id)||['basic','premium','pro'].includes(getTier(sess));
+            const owned=meta.free||hasPerk('th_'+id)||['basic','premium','pro','family'].includes(getTier(sess))||superUnlock;
             const active=appTheme===id;
             const pal=THEME_PALETTES[id];
             return(<button key={id} onClick={()=>{if(!owned){alert(lang==='pl'?`Kup perk "${meta.name}" w sklepie`:`Buy perk "${meta.name}" in the shop`);return;}onThemeChange&&onThemeChange(id);}} title={meta.name} style={{background:pal?.card||C.dim,border:`2px solid ${active?C.am:owned?C.bd:'#333'}`,borderRadius:7,width:34,height:34,cursor:owned?'pointer':'not-allowed',display:'flex',alignItems:'center',justifyContent:'center',fontSize:14,opacity:owned?1:0.45,position:'relative'}}>
@@ -4040,50 +4239,10 @@ function ProfileView({ui,data,actions,admin}){
           })}
         </div>
       </div>
-      {/* Username change */}
-      <div>
-        <Lb C={C} ch={t.unameChangeT||'Zmień nick'}/>
-        <div style={{fontSize:10,color:unameCnt===0?C.gr:C.am,marginBottom:5}}>{unameCnt===0?(t.unameFree||'Pierwsza zmiana: gratis'):(t.unamePaid||'Kolejna zmiana: 2 zł')}</div>
-        <div style={{display:'flex',gap:4}}>
-          <input value={unameNew} onChange={e=>setUnameNew(e.target.value)} placeholder={t.unameNew||'Nowy nick...'} style={{flex:1,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:6,padding:'5px 8px',fontSize:12,fontFamily:"'DM Sans',system-ui,sans-serif",outline:'none'}}/>
-          <button disabled={unameSaving||unameNew.trim().length<3} onClick={async()=>{const name=unameNew.trim();if(name.length<3){setUnameMsg(t.unameErr||'Nick za krótki');return;}setUnameSaving(true);try{const cnt=getUnameCnt();if(cnt>0){const ok=window.confirm(`Zmiana nicku kosztuje 2 zł. Kontynuować?\n(W wersji demo – symulacja)`);if(!ok){setUnameSaving(false);return;}}await updateUsername(sess.id,name);saveUnameCnt(cnt+1);setUnameCnt(cnt+1);setUnameMsg(t.unameOk||'✓ Zmieniono! Odśwież stronę.');setUnameNew('');}catch(e){setUnameMsg('⚠️ Błąd: '+String(e?.message||e).slice(0,50));}finally{setUnameSaving(false);}setTimeout(()=>setUnameMsg(''),4000);}} style={{background:unameNew.trim().length>=3?C.am:C.dim,color:unameNew.trim().length>=3?'#000':C.mu,border:'none',borderRadius:6,padding:'5px 9px',cursor:unameNew.trim().length>=3?'pointer':'default',fontSize:11,fontWeight:700,fontFamily:"'DM Sans',system-ui,sans-serif",flexShrink:0}}>{unameSaving?'...':t.unameChange||'Zmień'}</button>
-        </div>
-        {unameMsg&&<div style={{fontSize:10,color:unameMsg.includes('✓')?C.gr:C.rd,marginTop:3}}>{unameMsg}</div>}
-      </div>
-      {/* Lang toggle only — dark mode toggle is in the top bar */}
-      <div style={{display:'flex',gap:6}}>
-        <button onClick={()=>setLang(l=>l==='pl'?'en':'pl')} style={{flex:1,background:C.dim,color:C.mu,border:`1px solid ${C.bd}`,borderRadius:7,padding:'6px',cursor:'pointer',fontSize:12,fontWeight:700,fontFamily:FB}}>{lang.toUpperCase()}</button>
-      </div>
-      <button onClick={()=>save({})} style={{background:saved?`${C.gr}22`:C.am,color:saved?C.gr:'#000',border:`1px solid ${saved?C.gr+'44':'transparent'}`,borderRadius:7,padding:'8px',cursor:'pointer',fontWeight:700,fontSize:13,fontFamily:FB}}>{saved?(lang==='pl'?'✓ Zapisano':'✓ Saved'):(lang==='pl'?'💾 Zapisz ustawienia':'💾 Save settings')}</button>
     </div>
     {/* RIGHT MAIN */}
-    <div style={{flex:1,overflowY:isMobileProfile?'visible':'auto',padding:isMobileProfile?'14px 12px':'20px 24px',display:'flex',flexDirection:'column',gap:20}}>
-      <ProfileHeroCard C={C} lang={lang} username={sess?.username||'Chef'} profile={profileMeta} stats={{recipes:priv.length,likes:totalLikes,rating:avgRating||'—'}}/>
-      <div style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:12,padding:'10px 12px'}}>
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
-          <div style={{fontSize:11,color:C.mu,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Perki premium':'Premium perks'}</div>
-          <div style={{fontSize:12,color:C.am,fontWeight:700}}>
-            {(profileMeta.purchasedPerks&&typeof profileMeta.purchasedPerks==='object'?Object.keys(profileMeta.purchasedPerks).length:0)} {lang==='pl'?'odblokowane':'unlocked'}
-          </div>
-        </div>
-        <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
-          <span style={{fontSize:11,background:`${C.am}16`,border:`1px solid ${C.am}44`,borderRadius:999,padding:'4px 9px',color:C.am}}>
-            {lang==='pl'?'Ramka:' :'Frame:'} {profileMeta.frameStyle&&profileMeta.frameStyle!=='none'?profileMeta.frameStyle:'none'}
-          </span>
-          <span style={{fontSize:11,background:`${C.pu}16`,border:`1px solid ${C.pu}44`,borderRadius:999,padding:'4px 9px',color:C.pu}}>
-            {lang==='pl'?'Akcent:' :'Accent:'} {profileMeta.accentStyle&&profileMeta.accentStyle!=='none'?profileMeta.accentStyle:'none'}
-          </span>
-          <span style={{fontSize:11,background:`${C.bl}16`,border:`1px solid ${C.bl}44`,borderRadius:999,padding:'4px 9px',color:C.bl}}>
-            {lang==='pl'?'Tło:' :'Background:'} {profileMeta.profileTheme||'none'}
-          </span>
-          <span style={{fontSize:11,background:`${C.gr}16`,border:`1px solid ${C.gr}44`,borderRadius:999,padding:'4px 9px',color:C.gr}}>
-            {lang==='pl'?'Showcase+:' :'Showcase+:'} +{Math.max(0,Number(profileMeta.showcaseSlotsBonus||0))}
-          </span>
-          <span style={{fontSize:11,background:`${C.rd}16`,border:`1px solid ${C.rd}44`,borderRadius:999,padding:'4px 9px',color:C.rd}}>
-            {lang==='pl'?'Emblemat:' :'Emblem:'} {profileMeta.profileEmblem&&profileMeta.profileEmblem!=='none'?profileMeta.profileEmblem:'none'}
-          </span>
-        </div>
-      </div>
+    <div style={{flex:1,minHeight:0,overflowY:'auto',padding:isMobileProfile?'14px 12px':'20px 24px',display:'grid',gridAutoRows:'max-content',alignContent:'start',gap:20}}>
+      <ProfileHeroCard C={C} lang={lang} username={sess?.username||'Chef'} profile={profileMeta} tierLabel={tier==='family'?'':TIERS[tier]?.label} tierColor={TIERS[tier]?.color} isAdmin={!!sess?.isAdmin} isModerator={isSelfModerator} isFamily={tier==='family'} stats={{recipes:priv.length,likes:totalLikes,rating:avgRating||'—'}}/>
       {pendingPerkActivation>0&&<div style={{background:`${C.pu}12`,border:`1px solid ${C.pu}33`,borderRadius:12,padding:'10px 12px'}}>
         <div style={{fontSize:12,color:C.pu,fontWeight:700,marginBottom:8}}>
           {lang==='pl'
@@ -4097,6 +4256,26 @@ function ProfileView({ui,data,actions,admin}){
           <button onClick={()=>setShowColorMdl(true)} style={{background:`${C.am}22`,color:C.am,border:`1px solid ${C.am}55`,borderRadius:8,padding:'6px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:700}}>{lang==='pl'?'Personalizacja':'Personalize'}</button>
         </div>
       </div>}
+      <div style={{background:sess?.newsletter?`${C.gr}0d`:C.card,border:`1px solid ${sess?.newsletter?C.gr+'33':C.bd}`,borderRadius:12,padding:'10px 12px'}}>
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:8}}>
+          <div style={{fontWeight:700,fontSize:13,color:C.tx}}>📧 {lang==='pl'?'Klub KuchniAI':'KuchniAI Club'}</div>
+          <span style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:11,color:sess?.newsletter?C.gr:C.mu,fontWeight:700,background:sess?.newsletter?`${C.gr}16`:C.dim,border:`1px solid ${sess?.newsletter?C.gr+'44':C.bd}`,borderRadius:999,padding:'3px 8px'}}>
+            <span style={{width:6,height:6,borderRadius:'50%',background:sess?.newsletter?C.gr:C.mu,display:'inline-block'}}/>
+            {sess?.newsletter?(lang==='pl'?'Aktywny':'Active'):(lang==='pl'?'Nieaktywny':'Inactive')}
+          </span>
+        </div>
+        <div style={{fontSize:11,color:C.mu,lineHeight:1.5,marginBottom:8}}>
+          {lang==='pl'?'Zarządzaj członkostwem jednym kliknięciem.':'Manage membership with one click.'}
+        </div>
+        {!sess?.newsletter
+          ?<button disabled={newsletterBusy} onClick={()=>setNewsletterDialogMode('enable')} style={{width:'100%',background:newsletterBusy?C.dim:`${C.rd}12`,color:newsletterBusy?C.mu:C.rd,border:`1px solid ${C.rd}44`,borderRadius:10,padding:'8px 11px',cursor:newsletterBusy?'not-allowed':'pointer',fontSize:12,fontWeight:700,fontFamily:FB}}>
+            {newsletterBusy?(lang==='pl'?'Zapisywanie...':'Saving...'):(lang==='pl'?'Włącz newsletter':'Enable newsletter')}
+          </button>
+          :<button disabled={newsletterBusy} onClick={()=>setNewsletterDialogMode('disable')} style={{width:'100%',background:newsletterBusy?C.dim:`${C.rd}12`,color:newsletterBusy?C.mu:C.rd,border:`1px solid ${C.rd}44`,borderRadius:10,padding:'8px 11px',cursor:newsletterBusy?'not-allowed':'pointer',fontSize:12,fontWeight:700,fontFamily:FB}}>
+            {newsletterBusy?(lang==='pl'?'Wyłączanie...':'Disabling...'):(lang==='pl'?'Wyłącz newsletter':'Disable newsletter')}
+          </button>}
+        {!!newsletterMsg&&<div style={{fontSize:11,color:newsletterMsg.startsWith('✅')?C.gr:C.rd,marginTop:7}}>{newsletterMsg}</div>}
+      </div>
       {/* Feature buttons */}
       <div>
         <Lb C={C} ch={lang==='pl'?'Funkcje':'Features'}/>
@@ -4236,10 +4415,26 @@ function ProfileView({ui,data,actions,admin}){
           {myPub.length===0&&<div style={{fontSize:12,color:C.mu}}>{lang==='pl'?'Brak aktywności publicznej. Opublikuj pierwszy przepis!':'No public activity yet. Publish your first recipe!'}</div>}
         </div>
       </div>
+      <div>
+        <Lb C={C} ch={lang==='pl'?'Relacje / rywale':'Relations / rivals'}/>
+        <div style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:12,padding:'10px 12px',display:'flex',flexDirection:'column',gap:7}}>
+          {socialRivals.length===0
+            ?<div style={{fontSize:12,color:C.mu}}>{lang==='pl'?'Polub lub skomentuj przepisy innych, aby budować relacje i rywalizacje.':'Like or comment on other creators to build relations and rivalries.'}</div>
+            :socialRivals.map((u,i)=><div key={u.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,background:C.dim,border:`1px solid ${C.bd}`,borderRadius:8,padding:'6px 8px'}}>
+              <span style={{fontSize:12,color:C.tx}}>{i+1}. {u.name}</span>
+              <span style={{fontSize:10,color:C.am}}>⚔️ {u.score}</span>
+            </div>)}
+        </div>
+      </div>
       {!!saveErr&&<div style={{fontSize:12,color:C.rd,background:`${C.rd}14`,border:`1px solid ${C.rd}33`,borderRadius:8,padding:'8px 10px'}}>{saveErr}</div>}
-      {isAdmin&&embeddedAdminView&&<div>
-        <Lb C={C} ch={lang==='pl'?'Panel administratora':'Administrator panel'}/>
-        {embeddedAdminView}
+      {isAdmin&&embeddedAdminView&&<div onClick={()=>onOpenAdminPanel&&onOpenAdminPanel()} style={{position:'fixed',inset:0,zIndex:2000,background:'rgba(0,0,0,0.74)',backdropFilter:'blur(3px)'}}>
+        <div onClick={e=>e.stopPropagation()} style={{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:'min(980px,94vw)',maxHeight:'86vh',overflow:'auto',background:C.card,border:`1px solid ${C.bd}`,borderRadius:14,padding:12}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
+            <div style={{fontWeight:700,color:C.tx}}>{lang==='pl'?'Panel administratora':'Administrator panel'}</div>
+            <button onClick={()=>onOpenAdminPanel&&onOpenAdminPanel()} style={{borderRadius:8,border:`1px solid ${C.bd}`,background:C.dim,color:C.tx,padding:'4px 8px',cursor:'pointer'}}>✕</button>
+          </div>
+          {embeddedAdminView}
+        </div>
       </div>}
     </div>
     {/* Sub-modals rendered from ProfileView */}
@@ -4257,22 +4452,208 @@ function ProfileView({ui,data,actions,admin}){
               ?'Subskrypcja odblokowuje funkcje, a perki odblokowują stałe kosmetyczne dodatki.'
               :'Subscription unlocks features, while perks unlock permanent cosmetic extras.'}
           </div>
-          <div style={{background:tmpThemeBg||C.dim,borderRadius:10,padding:'14px',textAlign:'center',border:`1px solid ${C.bd}`,position:'relative',overflow:'hidden'}}>
-            {tmpThemeMeta.decor.map((d,i)=><span key={i} style={{position:'absolute',top:d.t,left:d.l,right:d.r,fontSize:d.fs,opacity:d.op,transform:`rotate(${d.ro||0}deg)`,pointerEvents:'none'}}>{d.e}</span>)}
-            <div style={{fontSize:11,color:tmpThemeBg?'rgba(255,255,255,0.75)':C.mu,marginBottom:8,textTransform:'uppercase',letterSpacing:'0.08em',position:'relative',zIndex:1}}>{lang==='pl'?'Podgląd':'Preview'}</div>
-            <span style={{fontFamily:FT,fontSize:20,fontWeight:700,color:tmpThemeBg?'#fff':tmpColor,...(PROF_ANIM_STYLE[tmpAnim]||{}),position:'relative',zIndex:1}}>{sess?.username||'Twój nick'}</span>
-            <div style={{fontSize:11,color:tmpThemeBg?'rgba(255,255,255,0.72)':C.mu,marginTop:6,position:'relative',zIndex:1}}>{tmpThemeMeta.icon||'🌑'} {tmpThemeMeta.name||'Domyślne'}</div>
+          <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+            {[
+              ['identity',lang==='pl'?'Tożsamość':'Identity'],
+              ['visuals',lang==='pl'?'Wygląd':'Visuals'],
+              ['content',lang==='pl'?'Content':'Content'],
+              ['premium',lang==='pl'?'Premium':'Premium'],
+              ['progress',lang==='pl'?'Postęp':'Progress'],
+            ].map(([id,label])=>(
+              <button key={id} onClick={()=>setEditTab(id)} style={{background:editTab===id?`${C.am}22`:C.dim,color:editTab===id?C.am:C.mu,border:`1px solid ${editTab===id?C.am+'55':C.bd}`,borderRadius:999,padding:'5px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:700}}>
+                {label}
+              </button>
+            ))}
           </div>
-          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Kolor':'Color'}</div><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{PROF_COLORS.map(c=><button key={c} onClick={()=>setTmpColor(c)} style={{width:26,height:26,borderRadius:'50%',background:c,border:`3px solid ${tmpColor===c?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===c?`0 0 8px ${c}`:'none'}} title={c}/>)}{PERKS.filter(p=>p.effect==='nick_color'&&hasPerk(p.id)).map(p=><button key={p.id} onClick={()=>setTmpColor(p.value)} style={{width:26,height:26,borderRadius:'50%',background:p.value,border:`3px solid ${tmpColor===p.value?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===p.value?`0 0 8px ${p.value}`:'none'}} title={p.name}/>)}</div></div>
-          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Animacja':'Animation'}</div><div style={{display:'flex',gap:5,flexWrap:'wrap'}}>{(()=>{const ba=[{id:'none',label:'brak'},{id:'glow',label:'glow'},{id:'rainbow',label:'rainbow'},{id:'pulse',label:'pulse'}];const pa=[{id:'fire',label:'🔥 fire',perkId:'nick_fire_anim'},{id:'galaxy',label:'🌌 galaxy',perkId:'nick_galaxy'}];const all=[...ba,...pa.filter(p=>hasPerk(p.perkId))];const locked=pa.filter(p=>!hasPerk(p.perkId));return(<>{all.map(a=><button key={a.id} onClick={()=>setTmpAnim(a.id)} style={{background:tmpAnim===a.id?`${C.am}22`:C.dim,color:tmpAnim===a.id?C.am:C.mu,border:`1px solid ${tmpAnim===a.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:tmpAnim===a.id?700:400}}>{a.label}</button>)}{locked.map(a=><button key={a.id} onClick={()=>{setShowColorMdl(false);onShowPerkShop&&onShowPerkShop();}} style={{background:C.dim,color:C.bd,border:`1px dashed ${C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,opacity:0.5}}>{a.label} 🔒</button>)}</>);})()}</div></div>
-          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Tło profilu':'Profile background'}</div><div style={{display:'flex',flexWrap:'wrap',gap:8}}>{Object.entries(PROF_PAGE_THEMES).map(([id,meta])=>{const tr={free:0,newsletter:1,basic:2,premium:3,pro:4};const ur=tr[tier]||0;const rr=tr[meta.tier||'free']||0;const owned=meta.free||ur>=rr||hasPerk('th_'+id);const active=tmpBg===id;return(<button key={id} onClick={()=>{if(!owned){alert(lang==='pl'?`Wymagany plan ${meta.tier}`:`Requires ${meta.tier} plan`);return;}setTmpBg(id);}} title={meta.name+(owned?'':` (${meta.tier})`)} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,background:active?`${C.am}22`:C.dim,border:`2px solid ${active?C.am:owned?C.bd:'#333'}`,borderRadius:8,padding:'6px 8px',cursor:owned?'pointer':'not-allowed',opacity:owned?1:0.45,minWidth:52}}><span style={{fontSize:20}}>{meta.icon}</span><span style={{fontSize:9,color:active?C.am:C.mu,maxWidth:52,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{meta.name.split(' ')[0]}</span></button>);})}</div></div>
-          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Ramka profilu':'Profile frame'}</div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{[{id:'none',label:lang==='pl'?'brak':'none'},...PERKS.filter(p=>p.effect==='profile_frame'&&hasPerk(p.id)).map(p=>({id:p.value,label:p.icon+' '+p.name.split(' ')[0]}))].map(f=><button key={f.id} onClick={()=>setTmpFrame(f.id)} style={{background:tmpFrame===f.id?`${C.am}22`:C.dim,color:tmpFrame===f.id?C.am:C.mu,border:`1px solid ${tmpFrame===f.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{f.label}</button>)}</div></div>
-          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Akcent profilu':'Profile accent'}</div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{[{id:'none',label:lang==='pl'?'brak':'none'},...PERKS.filter(p=>p.effect==='profile_accent'&&hasPerk(p.id)).map(p=>({id:p.value,label:`${p.icon} ${p.name}`}))].map(a=><button key={a.id} onClick={()=>setTmpAccent(a.id)} style={{background:tmpAccent===a.id?`${C.am}22`:C.dim,color:tmpAccent===a.id?C.am:C.mu,border:`1px solid ${tmpAccent===a.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{a.label}</button>)}</div></div>
-          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Emblemat':'Emblem'}</div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{[{id:'none',label:lang==='pl'?'brak':'none'},...PERKS.filter(p=>p.effect==='emblem_unlock'&&hasPerk(p.id)).map(p=>({id:p.value,label:`${p.icon} ${p.name}`}))].map(e=><button key={e.id} onClick={()=>setTmpEmblem(e.id)} style={{background:tmpEmblem===e.id?`${C.am}22`:C.dim,color:tmpEmblem===e.id?C.am:C.mu,border:`1px solid ${tmpEmblem===e.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{e.label}</button>)}</div></div>
+          {editTab==='identity'&&<div style={{display:'flex',flexDirection:'column',gap:12}}>
+            <div>
+              <div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Avatar':'Avatar'}</div>
+              <div style={{display:'flex',flexWrap:'wrap',gap:4,marginBottom:6}}>
+                {PROF_AVATAR_OPTIONS.map(a=><button key={a} onClick={()=>save({avatar:a})} style={{fontSize:20,background:prof.avatar===a?`${C.am}22`:'none',border:`1px solid ${prof.avatar===a?C.am:C.bd}`,cursor:'pointer',padding:'3px 5px',borderRadius:6,lineHeight:1}} title={a}>{a}</button>)}
+              </div>
+              <div style={{display:'flex',flexWrap:'wrap',gap:4}}>
+                {PERKS.filter(p=>p.cat==='avatar').map(p=>{const owned=superUnlock||hasPerk(p.id)||prof.avatar===p.value;return(<button key={p.id} onClick={()=>{if(owned){save({avatar:p.value});}else{alert(lang==='pl'?`Kup perk "${p.name}" w Sklepie Perków (${p.price} zł)`:`Buy perk "${p.name}" in the Perk Shop (${p.price} PLN)`);}}} style={{fontSize:20,background:owned?(prof.avatar===p.value?`${C.am}22`:`${C.gr}11`):`${C.rd}08`,border:`1px solid ${owned?(prof.avatar===p.value?C.am:C.gr+'44'):C.bd+'55'}`,cursor:'pointer',padding:'3px 5px',borderRadius:6,lineHeight:1,position:'relative',opacity:owned?1:0.55}}>{p.icon}</button>);})}
+              </div>
+            </div>
+            <div>
+              <div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>Bio</div>
+              <textarea value={bioTmp} onChange={e=>setBioTmp(e.target.value.slice(0,120))} placeholder={lang==='pl'?'Krótki opis profilu (max 120 znaków)':'Short profile bio (max 120 chars)'} style={{width:'100%',background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,resize:'vertical',minHeight:70,boxSizing:'border-box',fontFamily:FB,outline:'none'}}/>
+              <div style={{fontSize:10,color:C.mu,marginTop:4,textAlign:'right'}}>{bioTmp.length}/120</div>
+              <button onClick={()=>save({bio:bioTmp.trim()})} style={{marginTop:6,background:C.am,color:'#000',border:'none',borderRadius:8,padding:'7px 10px',fontWeight:700,fontSize:12,fontFamily:FB,cursor:'pointer'}}>{lang==='pl'?'Zapisz bio':'Save bio'}</button>
+            </div>
+            <div>
+              <div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{t.unameChangeT||'Zmień nick'}</div>
+              <div style={{fontSize:10,color:unameCnt===0?C.gr:C.am,marginBottom:5}}>{unameCnt===0?(t.unameFree||'Pierwsza zmiana: gratis'):(t.unamePaid||'Kolejna zmiana: 2 zł')}</div>
+              <div style={{display:'flex',gap:4}}>
+                <input value={unameNew} onChange={e=>setUnameNew(e.target.value)} placeholder={t.unameNew||'Nowy nick...'} style={{flex:1,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:6,padding:'5px 8px',fontSize:12,fontFamily:FB,outline:'none'}}/>
+                <button disabled={unameSaving||unameNew.trim().length<3} onClick={async()=>{const name=unameNew.trim();if(name.length<3){setUnameMsg(t.unameErr||'Nick za krótki');return;}setUnameSaving(true);try{const cnt=getUnameCnt();if(cnt>0){const ok=window.confirm(`Zmiana nicku kosztuje 2 zł. Kontynuować?\n(W wersji demo – symulacja)`);if(!ok){setUnameSaving(false);return;}}await updateUsername(sess.id,name);saveUnameCnt(cnt+1);setUnameCnt(cnt+1);setUnameMsg(t.unameOk||'✓ Zmieniono! Odśwież stronę.');setUnameNew('');}catch(e){setUnameMsg('⚠️ Błąd: '+String(e?.message||e).slice(0,50));}finally{setUnameSaving(false);}setTimeout(()=>setUnameMsg(''),4000);}} style={{background:unameNew.trim().length>=3?C.am:C.dim,color:unameNew.trim().length>=3?'#000':C.mu,border:'none',borderRadius:6,padding:'5px 9px',cursor:unameNew.trim().length>=3?'pointer':'default',fontSize:11,fontWeight:700,fontFamily:FB,flexShrink:0}}>{unameSaving?'...':t.unameChange||'Zmień'}</button>
+              </div>
+              {unameMsg&&<div style={{fontSize:10,color:unameMsg.includes('✓')?C.gr:C.rd,marginTop:3}}>{unameMsg}</div>}
+            </div>
+            <div>
+              <Lb C={C} ch={t.profBadges||'Przypięte odznaki'}/>
+              <div style={{fontSize:10,color:C.mu,marginBottom:5,lineHeight:1.35}}>{t.profPinHint||'Kliknij odznakę aby przypiąć ją do profilu'} ({(prof.pinnedBadges||[]).length}/{getBadgeSlots(tier)})</div>
+              {availableBadges.length===0
+                ?<div style={{fontSize:11,color:C.mu}}>{t.profNoBadges||'Zdobądź odznaki gotując przepisy!'}</div>
+                :<div style={{display:'flex',flexWrap:'wrap',gap:4}}>{availableBadges.map(b=>{const pinned=prof.pinnedBadges||[];const isPinned=pinned.includes(b.id);return(<button key={b.id} onClick={()=>{let next;if(isPinned)next=pinned.filter(x=>x!==b.id);else if(pinned.length<getBadgeSlots(tier))next=[...pinned,b.id];else next=[...pinned.slice(1),b.id];save({pinnedBadges:next});}} title={b.name+' — '+b.desc} style={{background:isPinned?`${C.am}20`:C.dim,border:`2px solid ${isPinned?C.am:C.bd}`,borderRadius:8,padding:'5px 7px',cursor:'pointer',fontSize:18}}>{b.icon}</button>);})}</div>}
+            </div>
+            <div>
+              <Lb C={C} ch={lang==='pl'?'Pro Intro':'Pro Intro'}/>
+              <PremiumGate C={C} lang={lang} isUnlocked={isProTier} onUpgrade={openUpgrade}>
+                <input disabled={!isProTier} value={proIntroTmp} onChange={e=>setProIntroTmp(e.target.value.slice(0,90))} placeholder={lang==='pl'?'Np. Specjalista od ramen i fermentacji':'E.g. Ramen & fermentation specialist'} style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
+                <button disabled={!isProTier} onClick={()=>save({proIntro:proIntroTmp.trim()})} style={{marginTop:6,background:isProTier?C.am:C.dim,color:isProTier?'#000':C.mu,border:'none',borderRadius:6,padding:'5px 10px',cursor:isProTier?'pointer':'not-allowed',fontSize:11,fontWeight:700,fontFamily:FB}}>{lang==='pl'?'Zapisz intro':'Save intro'}</button>
+              </PremiumGate>
+            </div>
+            <div>
+              <Lb C={C} ch={lang==='pl'?'Linki społecznościowe':'Social links'}/>
+              <PremiumGate C={C} lang={lang} isUnlocked={isProTier} onUpgrade={openUpgrade}>
+                <div style={{display:'grid',gap:6}}>
+                  <input disabled={!isProTier} value={socialTmp.instagram||''} onChange={e=>setSocialTmp(s=>({...s,instagram:e.target.value.slice(0,64)}))} placeholder="Instagram" style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
+                  <input disabled={!isProTier} value={socialTmp.tiktok||''} onChange={e=>setSocialTmp(s=>({...s,tiktok:e.target.value.slice(0,64)}))} placeholder="TikTok" style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
+                  <input disabled={!isProTier} value={socialTmp.website||''} onChange={e=>setSocialTmp(s=>({...s,website:e.target.value.slice(0,140)}))} placeholder={lang==='pl'?'Strona / link':'Website / link'} style={{width:'100%',background:C.inp,color:!isProTier?C.mu:C.tx,border:`1px solid ${!isProTier?C.pu+'55':C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box',opacity:!isProTier?0.75:1}}/>
+                </div>
+                <button disabled={!isProTier} onClick={()=>save({socialLinks:{instagram:(socialTmp.instagram||'').trim(),tiktok:(socialTmp.tiktok||'').trim(),website:(socialTmp.website||'').trim()}})} style={{marginTop:6,background:isProTier?C.am:C.dim,color:isProTier?'#000':C.mu,border:'none',borderRadius:6,padding:'5px 10px',cursor:isProTier?'pointer':'not-allowed',fontSize:11,fontWeight:700,fontFamily:FB}}>{lang==='pl'?'Zapisz linki':'Save links'}</button>
+              </PremiumGate>
+            </div>
+          </div>}
+          {editTab==='content'&&<div style={{display:'flex',flexDirection:'column',gap:12}}>
+            <div style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:'10px'}}>
+              <div style={{fontSize:11,color:C.mu,marginBottom:8}}>{lang==='pl'?`Showcase: do ${maxFeaturedSlots} przepisów`:`Showcase: up to ${maxFeaturedSlots} recipes`}</div>
+              <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
+                {myPub.slice(0,16).map(r=>{
+                  const featured=(profileMeta.featuredRecipeIds||[]).includes(r.id);
+                  return <button key={r.id} onClick={()=>{const current=profileMeta.featuredRecipeIds||[];const next=featured?current.filter(x=>x!==r.id):(current.length<maxFeaturedSlots?[...current,r.id]:[...current.slice(1),r.id]);save({featuredRecipeIds:next});}} style={{background:featured?`${C.am}18`:C.dim,color:featured?C.am:C.tx,border:`1px solid ${featured?C.am+'55':C.bd}`,borderRadius:8,padding:'6px 8px',fontSize:11,cursor:'pointer',fontFamily:FB,maxWidth:220,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{featured?'⭐ ':'☆ '}{getRecipeTitleForLang(r,lang)}</button>;
+                })}
+              </div>
+            </div>
+            <div style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:'10px'}}>
+              <div style={{fontSize:11,color:C.mu,marginBottom:8}}>{lang==='pl'?'Publiczne kolekcje (max 3)':'Public collections (max 3)'}</div>
+              <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
+                {localCols.map(col=>{
+                  const current=profileMeta.publicCollections||[];
+                  const included=current.some(c=>c.id===col.id);
+                  return <button key={col.id} onClick={()=>{const next=included?current.filter(c=>c.id!==col.id):(current.length<3?[...current,{id:col.id,name:col.name,recipeIds:col.recipeIds||[]}]:[...current.slice(1),{id:col.id,name:col.name,recipeIds:col.recipeIds||[]}]);save({publicCollections:next});}} style={{background:included?`${C.bl}18`:C.dim,color:included?C.bl:C.tx,border:`1px solid ${included?C.bl+'55':C.bd}`,borderRadius:8,padding:'6px 8px',fontSize:11,cursor:'pointer',fontFamily:FB,maxWidth:220,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{included?'🌍 ':'◦ '}{col.name}</button>;
+                })}
+              </div>
+            </div>
+          </div>}
+          {editTab==='premium'&&<div style={{display:'flex',flexDirection:'column',gap:10}}>
+            <div style={{fontSize:11,color:C.mu}}>{lang==='pl'?'Zakup i aktywacja perków premium w jednym miejscu.':'Purchase and activate premium perks in one place.'}</div>
+            <PerkShopMdl C={C} t={t} lang={lang} sess={sess} embedded onBought={()=>setProf(normalizeProfileMeta(getProfApp(sess?.id)))}/>
+          </div>}
+          {editTab==='progress'&&<div style={{display:'flex',flexDirection:'column',gap:10}}>
+            <div style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:9,padding:'8px 10px',fontSize:12,color:C.tx}}>
+              🛡️ {lang==='pl'?'Ranga sezonu':'Season rank'}: <strong style={{color:league.color}}>{league.icon} {league.name[lang]||league.name.pl}</strong>
+              <div style={{fontSize:11,color:C.mu,marginTop:4}}>{lang==='pl'?`Ten tydzień: +${weeklyPublished} publikacji, +${weeklyLikes} polubień`:`This week: +${weeklyPublished} publishes, +${weeklyLikes} likes`}</div>
+            </div>
+            <div style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:9,padding:'8px 10px'}}>
+              <div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Kamień milowy sezonu':'Season milestone'}</div>
+              <input value={tmpProfileMilestone} onChange={e=>setTmpProfileMilestone(e.target.value.slice(0,72))} placeholder={lang==='pl'?'np. Top 100 w tym tygodniu':'e.g. Top 100 this week'} style={{width:'100%',background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'7px 9px',fontSize:12,fontFamily:FB,outline:'none',boxSizing:'border-box'}}/>
+              <button onClick={()=>save({profileMilestone:tmpProfileMilestone.trim()})} style={{marginTop:6,background:C.am,color:'#000',border:'none',borderRadius:7,padding:'6px 10px',cursor:'pointer',fontSize:11,fontWeight:700,fontFamily:FB}}>
+                {lang==='pl'?'Zapisz milestone':'Save milestone'}
+              </button>
+            </div>
+            <div style={{fontSize:11,color:C.mu,lineHeight:1.6}}>
+              {lang==='pl'
+                ?'Sekcja postępu pokazuje Twoją rangę sezonu i aktywność tygodnia.'
+                :'Progress section shows your seasonal rank and weekly activity.'}
+            </div>
+          </div>}
+          {editTab==='visuals'&&<>
+          <div>
+            <div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Podgląd':'Preview'}</div>
+            <ProfileHeroCard
+              C={C}
+              lang={lang}
+              username={sess?.username||'Chef'}
+              compact
+              profile={normalizeProfileMeta({...prof,color:tmpColor,animation:tmpAnim,profileTheme:tmpBg,frameStyle:tmpFrame,accentStyle:tmpAccent,profileEmblem:tmpEmblem})}
+              isAdmin={!!sess?.isAdmin}
+              isModerator={isSelfModerator}
+              isFamily={tier==='family'}
+              stats={{recipes:12,likes:87,rating:'4.8'}}
+            />
+          </div>
+          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Kolor':'Color'}</div><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{PROF_COLORS.map(c=><button key={c} onClick={()=>setTmpColor(c)} style={{width:26,height:26,borderRadius:'50%',background:c,border:`3px solid ${tmpColor===c?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===c?`0 0 8px ${c}`:'none'}} title={c}/>)}{PERKS.filter(p=>p.effect==='nick_color'&&(superUnlock||hasPerk(p.id))).map(p=><button key={p.id} onClick={()=>setTmpColor(p.value)} style={{width:26,height:26,borderRadius:'50%',background:p.value,border:`3px solid ${tmpColor===p.value?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===p.value?`0 0 8px ${p.value}`:'none'}} title={p.name}/>)}</div></div>
+          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Animacja':'Animation'}</div><div style={{display:'flex',gap:5,flexWrap:'wrap'}}>{(()=>{const ba=[{id:'none',label:'brak'},{id:'glow',label:'glow'},{id:'rainbow',label:'rainbow'},{id:'pulse',label:'pulse'}];const pa=[{id:'fire',label:'🔥 fire',perkId:'nick_fire_anim'},{id:'galaxy',label:'🌌 galaxy',perkId:'nick_galaxy'}];const all=[...ba,...pa.filter(p=>superUnlock||hasPerk(p.perkId))];const locked=pa.filter(p=>!(superUnlock||hasPerk(p.perkId)));return(<>{all.map(a=><button key={a.id} onClick={()=>setTmpAnim(a.id)} style={{background:tmpAnim===a.id?`${C.am}22`:C.dim,color:tmpAnim===a.id?C.am:C.mu,border:`1px solid ${tmpAnim===a.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:tmpAnim===a.id?700:400}}>{a.label}</button>)}{locked.map(a=><button key={a.id} onClick={()=>{setShowColorMdl(false);onShowPerkShop&&onShowPerkShop();}} style={{background:C.dim,color:C.bd,border:`1px dashed ${C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,opacity:0.5}}>{a.label} 🔒</button>)}</>);})()}</div></div>
+          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Tło profilu':'Profile background'}</div><div style={{display:'flex',flexWrap:'wrap',gap:8}}>{Object.entries(PROF_PAGE_THEMES).map(([id,meta])=>{const tr={free:0,newsletter:1,basic:2,premium:3,pro:4,family:5};const ur=tr[tier]||0;const rr=tr[meta.tier||'free']||0;const owned=meta.free||ur>=rr||hasPerk('th_'+id);const active=tmpBg===id;return(<button key={id} onClick={()=>{if(!owned){alert(lang==='pl'?`Wymagany plan ${meta.tier}`:`Requires ${meta.tier} plan`);return;}setTmpBg(id);}} title={meta.name+(owned?'':` (${meta.tier})`)} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,background:active?`${C.am}22`:C.dim,border:`2px solid ${active?C.am:owned?C.bd:'#333'}`,borderRadius:8,padding:'6px 8px',cursor:owned?'pointer':'not-allowed',opacity:owned?1:0.45,minWidth:52}}><span style={{fontSize:20}}>{meta.icon}</span><span style={{fontSize:9,color:active?C.am:C.mu,maxWidth:52,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{meta.name.split(' ')[0]}</span></button>);})}</div></div>
+          <div>
+            <div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Ramka profilu':'Profile frame'}</div>
+            <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+              {getProfileFrameCatalog().map(f=>{
+                const avail=getProfileFrameAvailability(f.id,{tier,hasPerk});
+                const active=tmpFrame===f.id;
+                const reason=avail.reason==='free'?(lang==='pl'?'Darmowe':'Free')
+                  :avail.reason==='subscription'?(lang==='pl'?'W planie':'Included in plan')
+                  :avail.reason==='shop'?(lang==='pl'?'Kupione':'Purchased')
+                  :avail.reason==='subscription_locked'?(lang==='pl'?`W planie ${f.tier}`:`Requires ${f.tier}`)
+                  :(lang==='pl'?'Kup w sklepie':'Buy in shop');
+                return <button key={f.id} onClick={()=>{if(!avail.available)return;setTmpFrame(f.id);}} title={reason} style={{background:active?`${C.am}22`:C.dim,color:active?C.am:(avail.available?C.mu:'#777'),border:`1px solid ${active?C.am+'66':avail.available?C.bd:'#444'}`,borderRadius:6,padding:'4px 10px',cursor:avail.available?'pointer':'not-allowed',fontSize:11,fontFamily:FB,opacity:avail.available?1:0.65}}>
+                  {(f.label[lang]||f.label.pl)} {(!avail.available&&avail.reason==='shop_locked')?'🛒':''}
+                </button>;
+              })}
+            </div>
+          </div>
+          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Akcent profilu':'Profile accent'}</div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{[{id:'none',label:lang==='pl'?'brak':'none'},...PERKS.filter(p=>p.effect==='profile_accent'&&(superUnlock||hasPerk(p.id))).map(p=>({id:p.value,label:`${p.icon} ${p.name}`}))].map(a=><button key={a.id} onClick={()=>setTmpAccent(a.id)} style={{background:tmpAccent===a.id?`${C.am}22`:C.dim,color:tmpAccent===a.id?C.am:C.mu,border:`1px solid ${tmpAccent===a.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{a.label}</button>)}</div></div>
+          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Emblemat':'Emblem'}</div><div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{[{id:'none',label:lang==='pl'?'brak':'none'},...PERKS.filter(p=>p.effect==='emblem_unlock'&&(superUnlock||hasPerk(p.id))).map(p=>({id:p.value,label:`${p.icon} ${p.name}`}))].map(e=><button key={e.id} onClick={()=>setTmpEmblem(e.id)} style={{background:tmpEmblem===e.id?`${C.am}22`:C.dim,color:tmpEmblem===e.id?C.am:C.mu,border:`1px solid ${tmpEmblem===e.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{e.label}</button>)}</div></div>
           <button onClick={()=>{save({color:tmpColor,animation:tmpAnim,profileTheme:tmpBg,frameStyle:tmpFrame,accentStyle:tmpAccent,profileEmblem:tmpEmblem});setShowColorMdl(false);}} style={{background:C.am,color:'#000',border:'none',borderRadius:8,padding:'9px',fontWeight:700,fontSize:14,fontFamily:FB,cursor:'pointer'}}>{lang==='pl'?'Zapisz':'Save'}</button>
+          </>}
         </div>
       </Mdl>
     )}
+    {newsletterDialogMode&&(
+      <Mdl C={C} o={()=>setNewsletterDialogMode(null)} ti={newsletterDialogMode==='disable'?(lang==='pl'?'Potwierdź rezygnację':'Confirm unsubscribe'):(lang==='pl'?'Włącz Klub KuchniAI':'Enable KuchniAI Club')} mW={440}>
+        <div style={{padding:16,display:'flex',flexDirection:'column',gap:10}}>
+          <div style={{fontSize:13,color:C.tx,lineHeight:1.6,fontWeight:700}}>
+            {newsletterDialogMode==='disable'
+              ?(lang==='pl'?'Czy na pewno chcesz zrezygnować z Klubu KuchniAI?':'Are you sure you want to leave the KuchniAI Club?')
+              :(lang==='pl'?'Dołącz do Klubu KuchniAI?':'Join the KuchniAI Club?')}
+          </div>
+          <div style={{background:newsletterDialogMode==='disable'?`${C.rd}10`:`${C.gr}10`,border:`1px solid ${newsletterDialogMode==='disable'?C.rd+'33':C.gr+'33'}`,borderRadius:9,padding:'8px 10px',fontSize:11,color:newsletterDialogMode==='disable'?C.rd:C.gr,lineHeight:1.5}}>
+            {newsletterDialogMode==='disable'
+              ?(lang==='pl'?'Po wyłączeniu nie będziemy już wysyłać tych wiadomości.':'After disabling, these emails will no longer be sent.')
+              :(lang==='pl'?'Po włączeniu od razu aktywujesz korzyści Klubu KuchniAI.':'After enabling, Klub KuchniAI benefits are activated immediately.')}
+          </div>
+          <div style={{fontSize:12,color:C.mu,lineHeight:1.6}}>
+            {lang==='pl'
+              ?(newsletterDialogMode==='disable'?'Po rezygnacji przestaniesz otrzymywać maile z:':'W ramach Klubu KuchniAI otrzymasz maile z:')
+              :(newsletterDialogMode==='disable'?'After unsubscribing, you will stop receiving emails with:':'With the KuchniAI Club you will receive emails with:')}
+          </div>
+          <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+            <span style={{fontSize:11,fontWeight:800,color:C.tx,background:`${C.am}1e`,border:`1px solid ${C.am}55`,borderRadius:999,padding:'3px 8px'}}>✨ {lang==='pl'?'Inspiracjami':'Inspiration'}</span>
+            <span style={{fontSize:11,fontWeight:800,color:C.tx,background:`${C.bl}1e`,border:`1px solid ${C.bl}55`,borderRadius:999,padding:'3px 8px'}}>📘 {lang==='pl'?'Poradnikami':'Guides'}</span>
+            <span style={{fontSize:11,fontWeight:800,color:C.tx,background:`${C.gr}1e`,border:`1px solid ${C.gr}55`,borderRadius:999,padding:'3px 8px'}}>🎁 {lang==='pl'?'Bonusami':'Bonuses'}</span>
+          </div>
+          <div style={{display:'flex',flexDirection:'column',gap:4}}>
+            <div style={{fontSize:11,color:C.tx,lineHeight:1.5}}>• {lang==='pl'?'2 AI / dzień':'2 AI / day'}</div>
+            <div style={{fontSize:11,color:C.tx,lineHeight:1.5}}>• {lang==='pl'?'10 ulubionych przepisów':'10 favorite recipes'}</div>
+            <div style={{fontSize:11,color:C.tx,lineHeight:1.5}}>• {lang==='pl'?'Planer i cele żywieniowe':'Planner and nutrition goals'}</div>
+          </div>
+          <div style={{fontSize:11,color:C.mu,lineHeight:1.6}}>
+            {lang==='pl'
+              ?(newsletterDialogMode==='disable'
+                ?'Jeśli masz plan Newsletter, konto wróci do planu Free.'
+                :'Możesz zrezygnować w każdej chwili jednym kliknięciem w profilu.')
+              :(newsletterDialogMode==='disable'
+                ?'If your current plan is Newsletter, your account will return to Free.'
+                :'You can unsubscribe anytime with one click in your profile.')}
+          </div>
+          <div style={{display:'flex',gap:8,justifyContent:'flex-end',marginTop:6}}>
+            <button onClick={()=>setNewsletterDialogMode(null)} style={{background:C.dim,color:C.mu,border:`1px solid ${C.bd}`,borderRadius:9,padding:'8px 12px',cursor:'pointer',fontSize:12,fontFamily:FB}}>
+              {lang==='pl'?'Anuluj':'Cancel'}
+            </button>
+            <button disabled={newsletterBusy} onClick={newsletterDialogMode==='disable'?doNewsletterOptOut:doNewsletterOptIn} style={{background:newsletterBusy?C.dim:(newsletterDialogMode==='disable'?C.rd:C.gr),color:newsletterBusy?C.mu:'#fff',border:'none',borderRadius:9,padding:'8px 12px',cursor:newsletterBusy?'not-allowed':'pointer',fontSize:12,fontWeight:700,fontFamily:FB,minWidth:116}}>
+              {newsletterBusy
+                ?(newsletterDialogMode==='disable'?(lang==='pl'?'Wyłączanie...':'Disabling...'):(lang==='pl'?'Włączanie...':'Enabling...'))
+                :(newsletterDialogMode==='disable'?(lang==='pl'?'Tak, wyłącz':'Yes, disable'):(lang==='pl'?'Tak, włącz':'Yes, enable'))}
+            </button>
+          </div>
+        </div>
+      </Mdl>
+    )}
+    {newsletterToast&&<div role="status" aria-live="polite" style={{position:'fixed',right:isMobileProfile?12:22,bottom:isMobileProfile?18:24,zIndex:4200,background:newsletterToast.type==='ok'?`${C.gr}f0`:`${C.rd}f0`,color:'#fff',border:`1px solid ${newsletterToast.type==='ok'?C.gr:C.rd}`,borderRadius:10,padding:'10px 12px',fontSize:12,fontWeight:700,boxShadow:'0 10px 28px rgba(0,0,0,0.35)',maxWidth:340}}>
+      {newsletterToast.text}
+    </div>}
   </div>);
 }
 
@@ -4370,13 +4751,7 @@ function HomeFeed({C,t,lang,pub,openSelection,setViewingUser,compact,onResetHome
 }
 
 function BootSkeletonGrid({C}){
-  const slots=[0,1,2,3,4,5,6,7];
-  return(<div style={{background:C.bg,minHeight:'100vh',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:'20px 16px',gap:14,fontFamily:FB}}>
-    <div style={{fontSize:26,color:C.mu}}>⏳</div>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill, minmax(168px, 1fr))',gap:12,width:'100%',maxWidth:920}}>
-      {slots.map(i=><div key={i} style={{height:196,background:C.dim,borderRadius:12,border:`1px solid ${C.bd}`}}/>)}
-    </div>
-  </div>);
+  return <div style={{ background: C.bg, minHeight: '100vh' }} />;
 }
 
 /* ── APP ────────────────────────────────────────────────────── */
@@ -4385,7 +4760,7 @@ export default function App(){
   const [dark,setDark]=useState(true);
   const [appTheme,setAppTheme2]=useState(getAppTheme);
   const C=THEME_PALETTES[appTheme]||THEME_PALETTES[dark?'dark':'light'];
-  const [lang,setLang]=useState('pl');const t=T[lang];
+  const [lang,setLang]=useState(getAppLang);const t=T[lang];
   const [sess,setSess]=useState(null);
   const [appReady,setAppReady]=useState(false);
   const [view,setView]=useState('dis');
@@ -4419,9 +4794,29 @@ export default function App(){
   const { ns, nc, setNs, setNc, clrNotif } = useNotificationsState({ sess, setShowNotif });
   const [dmUnreadHint,setDmUnreadHint]=useState(0);
   const [cookRecipe,setCookRecipe]=useState(null);
+  useEffect(()=>{setCtxUid(sess?.id||'');},[sess?.id]);
+  useEffect(()=>{setAppLang(lang);},[lang]);
   const [shopList,setShopList]=useState(initialShoppingState.recipes);
   const [shopChecked,setShopChecked]=useState(initialShoppingState.checked);
   const [perkShopKey,setPerkShopKey]=useState(0);
+  useEffect(()=>{
+    let mounted=true;
+    const maybeDropSession=async()=>{
+      try{
+        if(localStorage.getItem(LOGOUT_ON_RELOAD_KEY)!=='1')return;
+      }catch{return;}
+      try{await signOut();}catch{}
+      try{localStorage.removeItem(LOGOUT_ON_RELOAD_KEY);}catch{}
+      if(!mounted)return;
+      setSess(null);
+      setPriv([]);
+      setFavs([]);
+      setAiHist([]);
+      setView('dis');
+    };
+    void maybeDropSession();
+    return()=>{mounted=false;};
+  },[]);
   useEffect(()=>{
     if(!sess?.id){setDmUnreadHint(0);return;}
     let alive=true;
@@ -4444,7 +4839,7 @@ export default function App(){
     if(!sess?.id){setNc(0);return;}
     const myPublished=(pub||[]).filter(r=>r.authorId===sess.id);
     const commentUnread=myPublished.flatMap(r=>(r.comments||[]).filter(c=>c.userId!==sess.id&&new Date(c.createdAt).getTime()>ns)).length;
-    const followingIds=(normalizeProfileMeta(getProfApp()).following||[]);
+    const followingIds=(normalizeProfileMeta(getProfApp(sess?.id)).following||[]);
     const followingNew=getFollowingActivityEntries(pub,followingIds,ns).filter(r=>r._isNew).length;
     setNc(commentUnread+dmUnreadHint+followingNew);
   },[sess?.id,pub,ns,dmUnreadHint,setNc]);
@@ -4496,9 +4891,44 @@ export default function App(){
   };
   const [dietPrefs,setDietPrefs]=useState(getPrefs);
   const [bootErr,setBootErr]=useState('');
+  const [bootStatus,setBootStatus]=useState({publicFeed:'idle',session:'idle',userData:'idle'});
   const isMobile=useResponsiveLayout(BREAKPOINTS.md);
   useEffect(()=>{clearLegacyNewsFeedStorage();},[]);
   useEffect(()=>{saveShoppingState({recipes:shopList,checked:shopChecked});},[shopList,shopChecked]);
+
+  useShoppingRemoteSync({
+    appReady,
+    userId: sess?.id,
+    shopList,
+    shopChecked,
+    setShopList,
+    setShopChecked,
+  });
+
+  useRecipesLiveSync({
+    appReady,
+    userId: sess?.id || null,
+    setPriv,
+    setPub,
+  });
+
+  useLiveNotifications({
+    appReady,
+    sess,
+    ns,
+    setNc,
+  });
+
+  usePlannerPantryLiveSync({
+    appReady,
+    userId: sess?.id || null,
+    savePlanLocal: savePlan,
+    savePlanDoneLocal: savePlanDone,
+    savePlanHistLocal: savePlanHist,
+    saveShoppingStateLocal: saveShoppingState,
+    setShopList,
+    setShopChecked,
+  });
 
   useAppBootstrap({
     archiveDayNut,
@@ -4520,6 +4950,7 @@ export default function App(){
     setAiHist,
     setNc,
     setBootErr,
+    setBootStatus,
     setAppReady,
     setShopList,
     setShopChecked,
@@ -4607,8 +5038,8 @@ export default function App(){
   const leafDepth=useOverlayDepth();
   const shellBlocked=useMemo(()=>{
     if(leafDepth>0)return true;
-    return !!(cookRecipe||showChatFloat||viewingUserFull||viewingUser||showReport||showOnboard||showPerkShop||showUnifiedShop||showSub||showUpgrade||showShop||showHist||showNotif||showNut||showCols||showPlan||showDiet||showGam||showAI||showMan||showAdd||showAuth||showProfileAdmin);
-  },[leafDepth,cookRecipe,showChatFloat,viewingUserFull,viewingUser,showReport,showOnboard,showPerkShop,showUnifiedShop,showSub,showUpgrade,showShop,showHist,showNotif,showNut,showCols,showPlan,showDiet,showGam,showAI,showMan,showAdd,showAuth,showProfileAdmin]);
+    return !!(cookRecipe||viewingUserFull||viewingUser||showReport||showOnboard||showPerkShop||showUnifiedShop||showSub||showUpgrade||showShop||showHist||showNotif||showNut||showCols||showPlan||showDiet||showGam||showAI||showMan||showAdd||showAuth);
+  },[leafDepth,cookRecipe,viewingUserFull,viewingUser,showReport,showOnboard,showPerkShop,showUnifiedShop,showSub,showUpgrade,showShop,showHist,showNotif,showNut,showCols,showPlan,showDiet,showGam,showAI,showMan,showAdd,showAuth]);
 
   useEscapeCloseStack({
     cookRecipe,setCookRecipe,
@@ -4642,10 +5073,14 @@ export default function App(){
     if(!appReady)return;
   },[isMobile,view,mobileBottomInset]);
   if(!appReady){
-    return<BootSkeletonGrid C={C}/>;
+    return<BootSkeletonGrid C={C} bootStatus={bootStatus} lang={lang}/>;
   }
   return(<>
-    <div aria-hidden={shellBlocked||undefined} inert={shellBlocked?true:undefined} style={{fontFamily:FB,background:C.bg,color:C.tx,minHeight:'100vh',height:'100dvh',display:'flex',flexDirection:'column',fontSize:14,overflow:'hidden'}}>
+    <div
+      aria-hidden={shellBlocked ? true : undefined}
+      {...(shellBlocked ? { inert: '' } : {})}
+      style={{fontFamily:FB,background:C.bg,color:C.tx,minHeight:'100vh',height:'100dvh',display:'flex',flexDirection:'column',fontSize:14,overflow:'hidden'}}
+    >
       <HeaderBar
         ui={{ C, t, FT, FB, lang, isMobile, appTheme, dark, themePalettes: THEME_PALETTES }}
         session={{ sess, tier, nc, shopList, TIERS }}
@@ -4667,7 +5102,7 @@ export default function App(){
           onOpenRegister: ()=>setShowAuth('register'),
         }}
       />
-      <BootErrorBanner C={C} bootErr={bootErr} />
+      <BootErrorBanner C={C} bootErr={bootErr} bootStatus={bootStatus} lang={lang} onRetry={()=>window.location.reload()} />
       {!isMobile&&(
         <DesktopTopNav
           ui={{ C, FB, lang, t }}
@@ -4683,7 +5118,7 @@ export default function App(){
         ui={{ C, t, lang, setLang, appTheme, isMobile, dark, ss2, FT, FB }}
         data={{
           pub, priv, favs, aiHist, tl, sel, selId, selT, disp, base, bootKey: perkShopKey, discoverTab, shopList,
-          followingIds:(normalizeProfileMeta(getProfApp()).following||[]),
+          followingIds:(normalizeProfileMeta(getProfApp(sess?.id)).following||[]),
           srch, srchFocused, searchSuggestions, filtersActive, resetDiscoverFilters, sort, fM, fF, dragOverId,
         }}
         actions={{
@@ -4692,6 +5127,7 @@ export default function App(){
           tglFav, inShop, toggleShop, updPr, delPr, doShr, doUns, updPub, setPub, adminDeleteRecipe,
           onDragStartRecipe, onDragOverRecipe, onDropRecipe, clearDragOverRecipe, refPub, openDMWithUser,
           getRecipeTitleForLang, onThemeChange: id=>{setAppTheme(id);setAppTheme2(id);}, onAddPlannedToShopping: addPlannedToShopping,
+          onSessionChange: setSess,
         }}
         components={{ ProfileView, AdminView, RankingsView, CommunityView, MainRecipePanel, HomeFeed, RCard, RRow, PubD, PrivD, RecipeBattlesView, FABBtn }}
       />
@@ -4708,8 +5144,16 @@ export default function App(){
         <MobileBottomNav
           ui={{ C, FB, lang }}
           state={{ view }}
-          session={{ sess, profileAvatar: getProfApp().avatar }}
-          actions={{ setView, resetSelection, setSort, openAuth }}
+          session={{ sess, profileAvatar: getProfApp(sess?.id).avatar }}
+          actions={{
+            setView: (nextView) => {
+              setShowChatFloat(false);
+              setView(nextView);
+            },
+            resetSelection,
+            setSort,
+            openAuth,
+          }}
         />
       )}
     </div>

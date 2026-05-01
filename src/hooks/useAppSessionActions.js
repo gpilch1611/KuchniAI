@@ -6,8 +6,15 @@ import {
   getAiHistory,
 } from '../lib/api.js';
 
+const LOGOUT_ON_RELOAD_KEY = 'kai_logout_on_reload';
+
 export function useAppSessionActions(config) {
-  const doLg = async u => {
+  const doLg = async (u, options = {}) => {
+    const remember = options?.remember !== false;
+    try {
+      if (remember) localStorage.removeItem(LOGOUT_ON_RELOAD_KEY);
+      else localStorage.setItem(LOGOUT_ON_RELOAD_KEY, '1');
+    } catch {}
     try {
       await config.syncProfileMetaToLocal(u.id);
       config.setSess(u);

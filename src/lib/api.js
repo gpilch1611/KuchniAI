@@ -190,6 +190,11 @@ export async function signUp(email, username, password, newsletter) {
     },
   });
   if (error) throw error;
+  // Supabase may return a "fake success" for already registered emails
+  // when email confirmations are enabled (identities = []).
+  if (!data?.session && Array.isArray(data?.user?.identities) && data.user.identities.length === 0) {
+    throw new Error('email_exists');
+  }
   return data;
 }
 
@@ -236,12 +241,26 @@ export async function getCurrentUser() {
 
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('*')
+    .select('id, username, is_admin, is_banned, tier, newsletter, notif_seen_at')
     .eq('id', user.id)
     .single();
 
   if (error || !profile) return null;
   if (profile.is_banned) { await signOut(); return null; }
+
+  // Backward compatibility: some users could have newsletter=true with tier still set to free
+  // from older flows before self_enable_newsletter RPC was introduced.
+  const rawTier = profile.tier || 'free';
+  const shouldPromoteLegacyNewsletter = !!profile.newsletter && rawTier === 'free';
+  if (shouldPromoteLegacyNewsletter) {
+    try {
+      await supabase.rpc('self_enable_newsletter');
+      profile.tier = 'newsletter';
+    } catch {
+      // Graceful fallback for environments without the RPC applied yet.
+      profile.tier = 'newsletter';
+    }
+  }
 
   return {
     id:         profile.id,
@@ -667,11 +686,66 @@ export async function shareRecipeToFamily(userId, userName, recipeId) {
 
 // ── ADMIN ────────────────────────────────────────────────────────
 
+export async function getPublicProfilesByUsernames(usernames = []) {
+  const normalized = Array.from(
+    new Set(
+      (Array.isArray(usernames) ? usernames : [])
+        .map((name) => String(name || '').trim())
+        .filter(Boolean),
+    ),
+  );
+  if (normalized.length === 0) return [];
+
+  const { data: rpcData, error: rpcError } = await supabase.rpc('get_public_profiles_by_usernames', {
+    p_usernames: normalized,
+  });
+  if (!rpcError) {
+    return (rpcData || []).map((u) => ({
+      id: u.id,
+      username: u.username,
+      tier: u.tier || 'free',
+      createdAt: u.created_at,
+    }));
+  }
+  if (!isMissingRpcError(rpcError)) throw rpcError;
+
+  // Backward compatibility for environments before the RPC migration.
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, username, tier, created_at')
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  const wanted = new Set(normalized.map((name) => name.toLowerCase()));
+  return (data || []).map((u) => ({
+    id: u.id,
+    username: u.username,
+    tier: u.tier || 'free',
+    createdAt: u.created_at,
+  })).filter((u) => wanted.has(String(u.username || '').toLowerCase()));
+}
+
 export async function getAllUsers() {
-  const { data } = await supabase
+  const { data: rpcData, error: rpcError } = await supabase.rpc('admin_list_profiles');
+  if (!rpcError) {
+    return (rpcData || []).map(u => ({
+      id:        u.id,
+      username:  u.username,
+      isAdmin:   u.is_admin,
+      isBanned:  u.is_banned,
+      tier:      u.tier || 'free',
+      newsletter: u.newsletter,
+      createdAt: u.created_at,
+      // email not exposed for privacy — fetch per user if needed
+    }));
+  }
+  if (!isMissingRpcError(rpcError)) throw rpcError;
+
+  // Backward compatibility for environments before admin_list_profiles RPC exists.
+  const { data, error } = await supabase
     .from('profiles')
     .select('id, username, is_admin, is_banned, tier, newsletter, created_at')
     .order('created_at', { ascending: true });
+  if (error) throw error;
 
   return (data || []).map(u => ({
     id:        u.id,
@@ -686,7 +760,7 @@ export async function getAllUsers() {
 }
 
 export async function setUserTier(userId, tier) {
-  const allowed = ['free', 'newsletter', 'basic', 'premium', 'pro'];
+  const allowed = ['free', 'newsletter', 'basic', 'premium', 'pro', 'family'];
   if (!allowed.includes(tier)) throw new Error('invalid_tier');
   const { error } = await supabase.from('profiles').update({ tier }).eq('id', userId);
   if (error) throw error;
@@ -829,23 +903,29 @@ export async function getInviteCodes() {
   }));
 }
 
-/** User redeems a FAM- code → upgrades to PRO tier */
+/** User redeems a FAM- code → upgrades to PRO tier (RPC; no broad invite_codes SELECT). */
 export async function redeemFamilyCode(userId, code) {
-  const { data: row, error } = await supabase
-    .from('invite_codes')
-    .select('*')
-    .eq('code', code.toUpperCase())
-    .is('used_by', null)
-    .maybeSingle();
+  void userId;
+  const { error } = await supabase.rpc('redeem_family_invite_code', { raw_code: code });
+  if (error) throw new Error('invalid_code');
+}
 
-  if (error || !row) throw new Error('invalid_code');
+const RECIPE_PHOTOS_BUCKET = 'recipe-photos';
 
-  await supabase.from('invite_codes').update({
-    used_by: userId,
-    used_at: new Date().toISOString(),
-  }).eq('id', row.id);
-
-  await supabase.from('profiles').update({ tier: 'pro' }).eq('id', userId);
+/** Upload recipe image to Storage (`userId/recipeId.ext`); returns public object URL. */
+export async function uploadRecipePhoto(userId, recipeId, file) {
+  if (!userId || !recipeId || !file) throw new Error('uploadRecipePhoto: missing args');
+  const mime = String(file.type || '');
+  const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+  const path = `${userId}/${recipeId}.${ext}`;
+  const { error } = await supabase.storage.from(RECIPE_PHOTOS_BUCKET).upload(path, file, {
+    upsert: true,
+    cacheControl: '3600',
+    contentType: mime || 'image/jpeg',
+  });
+  if (error) throw error;
+  const { data } = supabase.storage.from(RECIPE_PHOTOS_BUCKET).getPublicUrl(path);
+  return data?.publicUrl || '';
 }
 
 // ── NEWSLETTER ───────────────────────────────────────────────────
@@ -856,13 +936,44 @@ export async function updateUsername(userId, newUsername) {
 }
 
 export async function subscribeNewsletter(userId) {
-  await supabase.from('profiles').update({
-    newsletter: true,
-    tier:       'newsletter',   // upgrade Free → Newsletter
-  }).eq('id', userId).eq('tier', 'free');   // only if still free
+  const { error: rpcError } = await supabase.rpc('self_enable_newsletter');
+  if (!rpcError) return;
 
-  // If already on paid tier, just mark newsletter
-  await supabase.from('profiles').update({ newsletter: true }).eq('id', userId);
+  // Backward compatibility fallback for environments without the RPC yet.
+  const { error: tierUpgradeError } = await supabase.from('profiles').update({
+    newsletter: true,
+    tier:       'newsletter',
+  }).eq('id', userId).eq('tier', 'free');
+  if (!tierUpgradeError) return;
+
+  const { error: newsletterOnlyError } = await supabase
+    .from('profiles')
+    .update({ newsletter: true })
+    .eq('id', userId);
+  if (newsletterOnlyError) throw newsletterOnlyError;
+}
+
+export async function unsubscribeNewsletter(userId) {
+  const { error: rpcError } = await supabase.rpc('self_disable_newsletter');
+  if (!rpcError) return;
+
+  // Backward compatibility fallback for environments without the RPC yet.
+  let tier = null;
+  try {
+    const { data: profileRow, error: profileError } = await supabase
+      .from('profiles')
+      .select('tier')
+      .eq('id', userId)
+      .single();
+    if (!profileError) tier = profileRow?.tier || null;
+  } catch {
+    tier = null;
+  }
+
+  const patch = { newsletter: false };
+  if (tier === 'newsletter') patch.tier = 'free';
+  const { error } = await supabase.from('profiles').update(patch).eq('id', userId);
+  if (error) throw error;
 }
 
 // ── STRIPE CHECKOUT + EDGE AI moved to apiEdge.js (re-exported at top) ──
@@ -953,6 +1064,16 @@ export async function getProfileMeta(userId) {
 export async function updateFollowRelation({ actorUserId, targetUserId, follow }) {
   if (!actorUserId || !targetUserId) throw new Error('invalid_follow_payload');
   if (actorUserId === targetUserId) throw new Error('self_follow_not_allowed');
+  const insertOrDelete = follow
+    ? supabase.from('user_follows').upsert({ follower_id: actorUserId, followed_id: targetUserId }, { onConflict: 'follower_id,followed_id' })
+    : supabase.from('user_follows').delete().eq('follower_id', actorUserId).eq('followed_id', targetUserId);
+  const { error: followTableError } = await insertOrDelete;
+  if (!followTableError) {
+    return { nextActorMeta: null, nextTargetMeta: null };
+  }
+  if (!isMissingTableError(followTableError)) {
+    throw followTableError;
+  }
   const [actorMetaRaw, targetMetaRaw] = await Promise.all([
     getProfileMeta(actorUserId),
     getProfileMeta(targetUserId),
@@ -974,6 +1095,112 @@ export async function updateFollowRelation({ actorUserId, targetUserId, follow }
     updateProfileMeta(targetUserId, nextTargetMeta),
   ]);
   return { nextActorMeta, nextTargetMeta };
+}
+
+export async function getFollowers(userId) {
+  if (!userId) return [];
+  const { data, error } = await supabase
+    .from('user_follows')
+    .select('follower_id')
+    .eq('followed_id', userId);
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    throw error;
+  }
+  return (data || []).map((row) => row.follower_id);
+}
+
+export async function getFollowing(userId) {
+  if (!userId) return [];
+  const { data, error } = await supabase
+    .from('user_follows')
+    .select('followed_id')
+    .eq('follower_id', userId);
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    throw error;
+  }
+  return (data || []).map((row) => row.followed_id);
+}
+
+export async function getProfileActivityEvents(userId, limit = 20) {
+  if (!userId) return [];
+  const safeLimit = Math.max(1, Math.min(100, Number(limit || 20)));
+  const { data, error } = await supabase
+    .from('profile_activity_events')
+    .select('id, event_type, actor_id, subject_id, title, payload, created_at')
+    .eq('subject_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(safeLimit);
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    throw error;
+  }
+  return (data || []).map((row) => ({
+    id: row.id,
+    eventType: row.event_type,
+    actorId: row.actor_id,
+    subjectId: row.subject_id,
+    title: row.title || '',
+    payload: row.payload || {},
+    createdAt: row.created_at,
+  }));
+}
+
+export async function getProfilePrivacyRules(userId) {
+  if (!userId) return null;
+  const { data, error } = await supabase
+    .from('profile_privacy_rules')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) {
+    if (isMissingTableError(error)) return null;
+    throw error;
+  }
+  return data;
+}
+
+export async function upsertProfilePrivacyRules(userId, patch = {}) {
+  if (!userId) throw new Error('missing_user_id');
+  const payload = {
+    user_id: userId,
+    profile_visibility: patch.profile_visibility || patch.profileVisibility || 'public',
+    show_followers: patch.show_followers ?? patch.showFollowers ?? true,
+    show_following: patch.show_following ?? patch.showFollowing ?? true,
+    show_activity: patch.show_activity ?? patch.showActivity ?? true,
+    dm_permission: patch.dm_permission || patch.dmPermission || 'everyone',
+    show_social_links: patch.show_social_links ?? patch.showSocialLinks ?? true,
+  };
+  const { error } = await supabase
+    .from('profile_privacy_rules')
+    .upsert(payload, { onConflict: 'user_id' });
+  if (error) {
+    if (isMissingTableError(error)) return false;
+    throw error;
+  }
+  return true;
+}
+
+export async function upsertProfileStatDaily(userId, date, patch = {}) {
+  if (!userId || !date) return false;
+  const payload = {
+    user_id: userId,
+    day: date,
+    profile_views: Number(patch.profile_views ?? patch.profileViews ?? 0),
+    profile_visitors: Number(patch.profile_visitors ?? patch.profileVisitors ?? 0),
+    follows_gained: Number(patch.follows_gained ?? patch.followsGained ?? 0),
+    link_clicks: Number(patch.link_clicks ?? patch.linkClicks ?? 0),
+    recipe_opens: Number(patch.recipe_opens ?? patch.recipeOpens ?? 0),
+  };
+  const { error } = await supabase
+    .from('profile_stats_daily')
+    .upsert(payload, { onConflict: 'user_id,day' });
+  if (error) {
+    if (isMissingTableError(error)) return false;
+    throw error;
+  }
+  return true;
 }
 
 // ── STREAK / GAMIFICATION ─────────────────────────────────────────
@@ -1666,11 +1893,10 @@ export async function submitToBattle(userId, username, recipeId, title, photo) {
 }
 
 export async function voteBattleSubmission(submissionId, userId) {
-  const { data: sub } = await supabase.from('battle_submissions').select('votes').eq('id', submissionId).single();
-  const votes = sub?.votes || [];
-  const newVotes = votes.includes(userId) ? votes.filter(v => v !== userId) : [...votes, userId];
-  await supabase.from('battle_submissions').update({ votes: newVotes }).eq('id', submissionId);
-  return newVotes;
+  void userId;
+  const { data, error } = await supabase.rpc('vote_battle_submission', { submission_id: submissionId });
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
 }
 
 export async function clearBattleSubmissions() {
@@ -1885,10 +2111,17 @@ export async function replacePlannerState(state) {
 export async function getShoppingStateRemote() {
   const session = await getSession();
   if (!session?.user?.id) return emptyShoppingState();
-  if (isMarkedMissing('shopping_lists') || isMarkedMissing('shopping_list_items')) return emptyShoppingState();
+  const wasMarkedMissing = isMarkedMissing('shopping_lists') || isMarkedMissing('shopping_list_items');
   const userId = session.user.id;
   try {
     const listId = await ensureShoppingListRow(userId);
+    const { data: listRow, error: listError } = await supabase
+      .from('shopping_lists')
+      .select('checked_map')
+      .eq('id', listId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (listError) throw listError;
     const { data: rows, error } = await supabase
       .from('shopping_list_items')
       .select('item_key, is_checked, recipe_id, recipe_snapshot, position')
@@ -1898,12 +2131,17 @@ export async function getShoppingStateRemote() {
       .order('created_at', { ascending: true });
     if (error) throw error;
     const recipes = [];
-    const checked = {};
+    const checked = listRow?.checked_map && typeof listRow.checked_map === 'object' && !Array.isArray(listRow.checked_map)
+      ? listRow.checked_map
+      : {};
     for (const row of rows || []) {
       const snapshot = row.recipe_snapshot && typeof row.recipe_snapshot === 'object' ? row.recipe_snapshot : {};
       const recipe = Object.keys(snapshot).length ? snapshot : (row.recipe_id ? { id: row.recipe_id } : null);
       if (recipe) recipes.push(recipe);
-      if (row.item_key && row.is_checked) checked[row.item_key] = true;
+    }
+    if (wasMarkedMissing) {
+      unmarkMissing('shopping_lists');
+      unmarkMissing('shopping_list_items');
     }
     return { available: true, recipes, checked };
   } catch (error) {
@@ -1919,12 +2157,18 @@ export async function getShoppingStateRemote() {
 export async function replaceShoppingStateRemote(state) {
   const session = await getSession();
   if (!session?.user?.id) return false;
-  if (isMarkedMissing('shopping_lists') || isMarkedMissing('shopping_list_items')) return false;
+  const wasMarkedMissing = isMarkedMissing('shopping_lists') || isMarkedMissing('shopping_list_items');
   const userId = session.user.id;
   const recipes = Array.isArray(state?.recipes) ? state.recipes : [];
   const checked = state?.checked && typeof state.checked === 'object' ? state.checked : {};
   try {
     const listId = await ensureShoppingListRow(userId);
+    const { error: listUpdateError } = await supabase
+      .from('shopping_lists')
+      .update({ checked_map: checked })
+      .eq('id', listId)
+      .eq('user_id', userId);
+    if (listUpdateError) throw listUpdateError;
     const { error: delError } = await supabase.from('shopping_list_items').delete().eq('list_id', listId).eq('user_id', userId);
     if (delError) throw delError;
 
@@ -1937,13 +2181,17 @@ export async function replaceShoppingStateRemote(state) {
         recipe_id: recipeId && isUuid(recipeId) ? recipeId : null,
         recipe_snapshot: recipe && typeof recipe === 'object' ? recipe : {},
         item_key: itemKey,
-        is_checked: !!checked[itemKey],
+        is_checked: false,
         position: idx,
       };
     });
     if (rows.length) {
       const { error: insError } = await supabase.from('shopping_list_items').insert(rows);
       if (insError) throw insError;
+    }
+    if (wasMarkedMissing) {
+      unmarkMissing('shopping_lists');
+      unmarkMissing('shopping_list_items');
     }
     return true;
   } catch (error) {
