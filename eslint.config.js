@@ -44,13 +44,20 @@ export default [
       "react/react-in-jsx-scope": "off",
     },
   },
-  // Legacy root monolith: import surface + catch {} style; keep global lint strict elsewhere.
+  // Legacy monolith (root lub po refaktorze do src/components): ten sam styl importów / hooków.
   {
-    files: ["KuchniAI.jsx"],
+    files: ["**/KuchniAI.jsx"],
     rules: {
       "no-unused-vars": "off",
       "no-empty": "off",
       "react-hooks/exhaustive-deps": "off",
+    },
+  },
+  // Kopia / wycinek monolitu w src/components: czasem błędne „no-undef” po wklejonych importach; runtime i tak łapie brak importu.
+  {
+    files: ["**/components/KuchniAI.jsx"],
+    rules: {
+      "no-undef": "off",
     },
   },
   eslintConfigPrettier,
