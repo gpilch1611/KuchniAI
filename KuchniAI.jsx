@@ -5,6 +5,7 @@ import {
   PERKS as PERKS_CFG,
   PERK_PACKAGES as PERK_PACKAGES_CFG,
   BADGES,
+  PERK_BADGES,
   ME,
   LEAGUES,
 } from "./src/constants.js";
@@ -61,14 +62,7 @@ import {
 
 import { getPublicProfilesByUsernames, uploadRecipePhoto } from "./src/lib/api.js";
 import { getRecipeTitleForLang } from "./src/lib/getRecipeTitleForLang.js";
-import {
-  PROF_PAGE_THEMES,
-  PROF_ANIM_STYLE,
-  PROFILE_FRAME_STYLES,
-  PROFILE_ACCENT_STYLES,
-  getProfileThemeMeta,
-  normalizeExtUrl,
-} from "./src/lib/profilePageThemes.js";
+import { PROF_PAGE_THEMES, normalizeExtUrl } from "./src/lib/profilePageThemes.js";
 
 import {
   getFavorites,
@@ -134,6 +128,7 @@ import AppViewport from "./src/components/AppViewport.jsx";
 import HomeFeed from "./src/components/HomeFeed.jsx";
 import Mdl from "./src/components/Mdl.jsx";
 import BootSkeletonGrid from "./src/components/BootSkeletonGrid.jsx";
+import ProfileHeroCard from "./src/components/profile/ProfileHeroCard.jsx";
 import { AdBanner, AdInline } from "./src/components/ui.jsx";
 import CookingMode from "./src/components/CookingMode.jsx";
 import { getGam, saveGam } from "./src/lib/gamState.js";
@@ -283,10 +278,6 @@ const getPrefs=()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'null'
 const savePrefs=p=>localStorage.setItem(PREF_KEY,JSON.stringify(p));
 const getPrices=()=>{try{return JSON.parse(localStorage.getItem(PRICE_KEY)||'{}');}catch{return{};}};
 const savePrices=p=>localStorage.setItem(PRICE_KEY,JSON.stringify(p));
-const PERK_BADGES=[
-  {id:'perk_chef_pro',icon:'🍴',name:'Chef Pro',source:'perk',unlockKey:'chef_pro'},
-  {id:'perk_foodie',icon:'🌮',name:'Foodie',source:'perk',unlockKey:'foodie'},
-];
 const PERKS=PERKS_CFG;
 const PERK_PACKAGES=PERK_PACKAGES_CFG;
 const SHOP_KEY='kai_shop';

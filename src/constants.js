@@ -92,6 +92,12 @@ export const BADGES = [
   { id: 'streak30',icon: '🏆', name: 'Mistrz serii',   desc: '30 dni z rzędu',        cond: g => g.streak >= 30 },
 ];
 
+/** Odznaki odblokowywane przez perki sklepu (profil / pinned badges). */
+export const PERK_BADGES = [
+  { id: 'perk_chef_pro', icon: '🍴', name: 'Chef Pro', source: 'perk', unlockKey: 'chef_pro' },
+  { id: 'perk_foodie', icon: '🌮', name: 'Foodie', source: 'perk', unlockKey: 'foodie' },
+];
+
 // perki do kupienia w sklepie
 export const PERKS = [
   { id: 'av_chef2',       cat: 'avatar', name: 'Chef Royale 👨‍🍳',    desc: 'Ekskluzywny awatar szefa',        price: 3,  icon: '👨‍🍳', effect: 'avatar',       value: '👨‍🍳', limit: null },
