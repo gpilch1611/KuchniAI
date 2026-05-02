@@ -129,6 +129,8 @@ import HomeFeed from "./src/components/HomeFeed.jsx";
 import Mdl from "./src/components/Mdl.jsx";
 import BootSkeletonGrid from "./src/components/BootSkeletonGrid.jsx";
 import ProfileHeroCard from "./src/components/profile/ProfileHeroCard.jsx";
+import UserProfilePreview from "./src/components/profile/UserProfilePreview.jsx";
+import UserProfileFullView from "./src/components/profile/UserProfileFullView.jsx";
 import { AdBanner, AdInline } from "./src/components/ui.jsx";
 import CookingMode from "./src/components/CookingMode.jsx";
 import { getGam, saveGam } from "./src/lib/gamState.js";
