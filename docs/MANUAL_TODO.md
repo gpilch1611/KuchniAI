@@ -41,7 +41,6 @@ npx supabase functions deploy generate-recipe --project-ref <TWÓJ_REF>
 
 ## Inne (nieblokujące)
 
-- **Playwright / E2E** — jeśli chcesz automatyczny smoke test: zainstaluj `@playwright/test`, dodaj jeden scenariusz (start aplikacji → zamknięcie modala).
 - **Spójność stanu ProfileView vs modale globalne** — jeśli planujesz refaktor, opisz reguły (jeden hook modali vs lokalny stan profilu).
 
 ---
