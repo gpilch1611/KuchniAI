@@ -101,7 +101,7 @@ class RootErrorBoundary extends React.Component {
   }
 }
 
-import("./KuchniAI.jsx")
+import("./src/KuchniaAI.jsx")
   .then(({ default: App }) => {
     createRoot(document.getElementById("root")).render(
       <React.StrictMode>

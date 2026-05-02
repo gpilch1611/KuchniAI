@@ -44,9 +44,11 @@ export default [
       "react/react-in-jsx-scope": "off",
     },
   },
-  // Monolit (root, pages/KuchniaAI.jsx literówka, components/…) — importy, apostrofy w JSX, hooks
+  // Monolit (root KuchniAI.jsx + shim src/KuchniaAI.jsx, pages/components…) — importy, JSX, hooks
   {
     files: [
+      "KuchniAI.jsx",
+      "src/KuchniaAI.jsx",
       "**/KuchniAI.jsx",
       "**/KuchniaAI.jsx",
       "**/components/KuchniAI.jsx",

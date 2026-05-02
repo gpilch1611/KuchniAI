@@ -61,6 +61,14 @@ import {
 
 import { getPublicProfilesByUsernames, uploadRecipePhoto } from "./src/lib/api.js";
 import { getRecipeTitleForLang } from "./src/lib/getRecipeTitleForLang.js";
+import {
+  PROF_PAGE_THEMES,
+  PROF_ANIM_STYLE,
+  PROFILE_FRAME_STYLES,
+  PROFILE_ACCENT_STYLES,
+  getProfileThemeMeta,
+  normalizeExtUrl,
+} from "./src/lib/profilePageThemes.js";
 
 import {
   getFavorites,

@@ -5,6 +5,15 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
+    // Playwright używa *.spec.js — bez wykluczenia Vitest je „widzi” i wywołuje test.describe() poza runnerem Playwright.
+    exclude: [
+      "**/node_modules/**",
+      "**/dist/**",
+      "tests/e2e/**",
+      "**/tests/e2e/**",
+      ".claude/**",
+      "**/.claude/**",
+    ],
   },
   server: {
     port: 8080,
