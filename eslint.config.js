@@ -14,6 +14,9 @@ export default [
       "test-results/**",
       "tests/e2e/**",
       ".claude/**",
+      // Części plików (łączone w głównym module) — nie są samodzielnymi modułami ESM
+      "**/*.body.js",
+      "**/*.chunk.js",
     ],
   },
   js.configs.recommended,

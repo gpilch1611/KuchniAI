@@ -1,9 +1,12 @@
-import { useState, useEffect, useRef, useMemo, useId } from "react";
+import { useState, useEffect, useRef, useMemo, useId, lazy, Suspense } from "react";
 
 import {
   MC,
   PERKS as PERKS_CFG,
   PERK_PACKAGES as PERK_PACKAGES_CFG,
+  BADGES,
+  ME,
+  LEAGUES,
 } from "./src/constants.js";
 import { TIERS, THEME_META, DK, LT, THEME_PALETTES } from "./src/app/themeConfig.js";
 
@@ -119,6 +122,17 @@ import DesktopTopNav from "./src/components/DesktopTopNav.jsx";
 import NewsletterBar from "./src/components/NewsletterBar.jsx";
 import BootErrorBanner from "./src/components/BootErrorBanner.jsx";
 import AppViewport from "./src/components/AppViewport.jsx";
+import { AdBanner, AdInline } from "./src/components/ui.jsx";
+import CookingMode from "./src/components/CookingMode.jsx";
+import { getGam, saveGam } from "./src/lib/gamState.js";
+import { getBattleSubs } from "./src/lib/battleLocal.js";
+import { getGroups, getJoined } from "./src/lib/communityGroupsLocal.js";
+import { getReportsLocal, saveReportsLocal } from "./src/lib/reportsLocal.js";
+
+const RankingsView = lazy(() => import("./src/views/RankingsView.jsx"));
+const CommunityView = lazy(() => import("./src/views/CommunityView.jsx"));
+const RecipeBattlesView = lazy(() => import("./src/views/RecipeBattlesView.jsx"));
+const AdminView = lazy(() => import("./src/views/AdminView.jsx"));
 import { sendDevTelemetry } from "./src/lib/devTelemetry.js";
 import {
   todayStr,
@@ -250,7 +264,7 @@ const logToDaily=(r,sc)=>{const d=getDailyNut();d.cal+=Math.round((r.calories||0
 const resetDailyNut=()=>{const d=createDailyNutrition(todayStr());localStorage.setItem(DAILY_KEY,JSON.stringify(d));return d;};
 const getLocalCols=(userId)=>{try{return JSON.parse(localStorage.getItem(scopedKey(COLL_KEY,userId))||'[]');}catch{return[];}};
 const saveLocalCols=(c,userId)=>localStorage.setItem(scopedKey(COLL_KEY,userId),JSON.stringify(c));
-const PREF_KEY='kai_prefs';const PRICE_KEY='kai_prices';const GAM_KEY='kai_gam';
+const PREF_KEY='kai_prefs';const PRICE_KEY='kai_prices';
 const UNAME_CNT_KEY='kai_uname_cnt';
 const getUnameCnt=()=>{try{return parseInt(localStorage.getItem(UNAME_CNT_KEY)||'0',10);}catch{return 0;}};
 const saveUnameCnt=n=>localStorage.setItem(UNAME_CNT_KEY,String(n));
@@ -258,17 +272,6 @@ const getPrefs=()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'null'
 const savePrefs=p=>localStorage.setItem(PREF_KEY,JSON.stringify(p));
 const getPrices=()=>{try{return JSON.parse(localStorage.getItem(PRICE_KEY)||'{}');}catch{return{};}};
 const savePrices=p=>localStorage.setItem(PRICE_KEY,JSON.stringify(p));
-const getGam=()=>{try{return JSON.parse(localStorage.getItem(GAM_KEY)||'null')||{streak:0,lastCook:null,totalCooked:0,badges:[]};}catch{return{streak:0,lastCook:null,totalCooked:0,badges:[]};}};
-const saveGam=g=>localStorage.setItem(GAM_KEY,JSON.stringify(g));
-const BADGES=[
-  {id:'first',icon:'🍳',name:'Pierwszy krok',desc:'Ugotuj 1 przepis',cond:g=>g.totalCooked>=1},
-  {id:'five',icon:'⭐',name:'Kucharz',desc:'Ugotuj 5 przepisów',cond:g=>g.totalCooked>=5},
-  {id:'ten',icon:'🌟',name:'Szef kuchni',desc:'10 ugotowanych',cond:g=>g.totalCooked>=10},
-  {id:'twenty',icon:'👨‍🍳',name:'Kuchmistrz',desc:'20 ugotowanych',cond:g=>g.totalCooked>=20},
-  {id:'streak3',icon:'🔥',name:'Seria 3 dni',desc:'3 dni z rzędu',cond:g=>g.streak>=3},
-  {id:'streak7',icon:'💥',name:'Seria 7 dni',desc:'Tydzień gotowania',cond:g=>g.streak>=7},
-  {id:'streak30',icon:'🏆',name:'Mistrz serii',desc:'30 dni z rzędu',cond:g=>g.streak>=30},
-];
 const PERK_BADGES=[
   {id:'perk_chef_pro',icon:'🍴',name:'Chef Pro',source:'perk',unlockKey:'chef_pro'},
   {id:'perk_foodie',icon:'🌮',name:'Foodie',source:'perk',unlockKey:'foodie'},
@@ -294,8 +297,6 @@ const getDMReadMap=userId=>{try{return JSON.parse(localStorage.getItem(`${DM_REA
 const saveDMReadMap=(userId,map)=>{if(!userId)return;localStorage.setItem(`${DM_READ_KEY}:${userId}`,JSON.stringify(map||{}));};
 const getBlocked=()=>{try{return JSON.parse(localStorage.getItem(BLOCKED_KEY)||'[]');}catch{return[];}};
 const saveBlocked=b=>localStorage.setItem(BLOCKED_KEY,JSON.stringify(b));
-const getReportsLocal=()=>{try{return JSON.parse(localStorage.getItem(REPORTS_KEY)||'[]');}catch{return[];}};
-const saveReportsLocal=r=>localStorage.setItem(REPORTS_KEY,JSON.stringify(r));
 const getOnboarded=()=>localStorage.getItem(ONBOARD_KEY)==='1';
 const setOnboarded=()=>localStorage.setItem(ONBOARD_KEY,'1');
 const getAppTheme=()=>{const t=localStorage.getItem(APP_THEME_KEY)||'dark';return THEME_PALETTES[t]?t:'dark';};
@@ -335,7 +336,6 @@ const getRecipeTitleForLang=(recipe,lang)=>{
   const cached=getCachedRecipeTranslation(getRecipeTranslationCacheKey(recipe,'en'));
   return getRecipeTitleForLanguage(recipe,lang,cached?.title);
 };
-const ME={chicken:'🍗',beef:'🥩',pork:'🐷',fish:'🐟',shrimp:'🍤',eggs:'🥚',tofu:'🫘',other:'🍽️'};
 const UN=['g','kg','ml','l','szt','łyżka','łyżeczka','szklanka','garść'];
 const UN_EN=['g','kg','ml','l','pieces','tablespoon','teaspoon','cup','handful'];
 const INGREDIENT_GLOSSARY_EN=[
@@ -530,18 +530,6 @@ function Mdl({C,o,ti,children,mW=460,closeAria='Close',closeOnBackdrop=false}){
   </div>);
 }
 
-const AdBanner=({C,t,onUpgrade})=>(
-  <div onClick={onUpgrade} style={{background:`${C.am}10`,border:`1px solid ${C.am}22`,padding:'6px 12px',display:'flex',alignItems:'center',justifyContent:'space-between',cursor:'pointer',flexShrink:0}}>
-    <span style={{color:C.mu,fontSize:11}}>{t.adBanner}</span>
-    <span style={{background:C.am,color:'#000',borderRadius:5,padding:'2px 8px',fontSize:10,fontWeight:700}}>↑ Upgrade</span>
-  </div>
-);
-const AdInline=({C,dark})=>(
-  <div style={{margin:'4px 10px',borderRadius:8,background:dark?'#1a1a1a':'#f0ede7',border:`1px dashed ${dark?'#333':'#ccc'}`,padding:'12px',textAlign:'center'}}>
-    <span style={{color:dark?'#444':'#bbb',fontSize:11}}>[ Miejsce na reklamę ]</span>
-  </div>
-);
-
 /* ── MACROS / SLIDER ────────────────────────────────────────── */
 function MacCard({C,r,t}){
   const M=[{l:t.prot,v:r.protein||0,c:C.gr},{l:t.carb,v:r.carbs||0,c:C.bl},{l:t.fat,v:r.fat||0,c:C.am}];
@@ -567,38 +555,6 @@ function SvcSlider({C,t,lang,base,svc,onChange}){
       <span style={{color:C.am,fontWeight:700}}>{svc} <span style={{color:C.mu,fontSize:11,fontWeight:400}}>({lang==='pl'?'baza':'base'}:{base})</span></span>
     </div>
     <input type="range" min={1} max={12} value={svc} onChange={e=>onChange(+e.target.value)} style={{width:'100%',accentColor:C.am,cursor:'pointer'}}/>
-  </div>);
-}
-
-/* ── COOKING MODE ───────────────────────────────────────────── */
-function CookingMode({C,t,r,onClose}){
-  const [step,setStep]=useState(0);const [sec,setSec]=useState(0);const [run,setRun]=useState(false);
-  useEffect(()=>{if(!run)return;const id=setInterval(()=>setSec(s=>s+1),1000);return()=>clearInterval(id);},[run]);
-  const steps=(r.steps||[]).filter(s=>s.trim());
-  const go=i=>{setStep(i);setSec(0);setRun(false);};
-  return(<div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.95)',zIndex:2000,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:24}}>
-    <div style={{position:'absolute',top:0,left:0,right:0,padding:'16px 20px',display:'flex',justifyContent:'space-between',alignItems:'center',borderBottom:'1px solid #ffffff18'}}>
-      <span style={{color:'#fff',fontFamily:FT,fontSize:17,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',maxWidth:'60%'}}>{r.title}</span>
-      <button onClick={onClose} style={{background:'none',border:'1px solid #ffffff44',color:'#fff',borderRadius:8,padding:'6px 14px',cursor:'pointer',fontFamily:FB,fontSize:13}}>{t.cookEnd}</button>
-    </div>
-    <div style={{display:'flex',gap:5,marginBottom:24,flexWrap:'wrap',justifyContent:'center'}}>
-      {steps.map((_,i)=><div key={i} onClick={()=>go(i)} style={{width:i===step?32:10,height:10,borderRadius:5,background:i===step?C.am:i<step?C.gr+'88':'#ffffff22',transition:'all .3s',cursor:'pointer'}}/>)}
-    </div>
-    <div style={{maxWidth:640,width:'100%',textAlign:'center',padding:'0 12px',marginBottom:32}}>
-      <div style={{color:C.am,fontSize:12,marginBottom:14,fontFamily:FB,letterSpacing:'0.08em',textTransform:'uppercase'}}>{t.cookStep} {step+1} {t.cookOf} {steps.length}</div>
-      <div style={{color:'#fff',fontSize:22,lineHeight:1.7,fontFamily:FT}}>{steps[step]||'—'}</div>
-    </div>
-    <div style={{display:'flex',alignItems:'center',gap:14,marginBottom:36}}>
-      <button onClick={()=>setRun(r=>!r)} style={{background:run?'#f8717122':'#f59e0b22',color:run?'#f87171':C.am,border:`1px solid ${run?'#f8717155':'#f59e0b55'}`,borderRadius:8,padding:'8px 18px',cursor:'pointer',fontFamily:FB,fontSize:14}}>{run?t.cookPause:t.cookTimer}</button>
-      <span style={{color:'#fff',fontSize:22,fontFamily:'monospace',minWidth:60,textAlign:'center'}}>{formatSecondsToClock(sec)}</span>
-      <button onClick={()=>{setSec(0);setRun(false);}} style={{background:'none',border:'1px solid #ffffff22',color:'#ffffff66',borderRadius:8,padding:'8px 12px',cursor:'pointer',fontFamily:FB,fontSize:12}}>Reset</button>
-    </div>
-    <div style={{display:'flex',gap:12}}>
-      <button onClick={()=>go(step-1)} disabled={step===0} style={{background:'none',border:'1px solid #ffffff33',color:step===0?'#ffffff22':'#fff',borderRadius:10,padding:'12px 26px',cursor:step===0?'default':'pointer',fontFamily:FB,fontSize:15,transition:'opacity .2s'}}>{t.cookPrev}</button>
-      {step<steps.length-1
-        ?<button onClick={()=>go(step+1)} style={{background:C.am,color:'#000',border:'none',borderRadius:10,padding:'12px 30px',cursor:'pointer',fontFamily:FB,fontSize:15,fontWeight:700}}>{t.cookNext}</button>
-        :<button onClick={onClose} style={{background:'#4ade80',color:'#000',border:'none',borderRadius:10,padding:'12px 30px',cursor:'pointer',fontFamily:FB,fontSize:15,fontWeight:700}}>{t.cookDone}</button>}
-    </div>
   </div>);
 }
 
@@ -1937,67 +1893,6 @@ function SubMdl({C,t,lang,sess,onCl,onUpgraded,embedded}){
   return embedded?inner:<Mdl C={C} o={onCl} ti={t.subTitle} mW={680}>{inner}</Mdl>;
 }
 
-/* ── FAMILY SPACE ───────────────────────────────────────────── */
-function FamilySpace({C,t,sess,priv,onAddFamPub}){
-  const [tab,setTab]=useState('chat');const [chat,setChat]=useState([]);const [cols,setCols]=useState([]);const [fPubs,setFPubs]=useState([]);const [msg,setMsg]=useState('');const [newCol,setNewCol]=useState('');const [ld,setLd]=useState(true);
-  const famChatEndRef=useRef(null);
-  useEffect(()=>{(async()=>{setChat(await getFamilyChat());setCols(await getFamilyCollections());setFPubs(await getFamilySharedRecipes());setLd(false);})();},[]);
-  useEffect(()=>{if(tab==='chat')famChatEndRef.current?.scrollIntoView({behavior:'smooth'});},[chat,tab]);
-  const sendMsg=async()=>{if(!msg.trim())return;const m=await sendFamilyMessage(sess.id,sess.username,msg.trim());setChat(c=>[...c,m]);setMsg('');};
-  const createCol=async()=>{if(!newCol.trim())return;const c=await createFamilyCollection(sess.id,sess.username,newCol.trim());setCols(cc=>[c,...cc]);setNewCol('');};
-  const shareToFamily=async(r)=>{await shareRecipeToFamily(sess.id,sess.username,r.id);setFPubs(await getFamilySharedRecipes());};
-  const tabs=[['chat',t.famChat],['pubs',t.famPubs],['cols',t.famCols]];
-  return(<div style={{height:'100%',display:'flex',flexDirection:'column',color:C.tx}}>
-    <div style={{display:'flex',borderBottom:`1px solid ${C.bd}`,flexShrink:0}}>
-      {tabs.map(([id,lb])=><button key={id} onClick={()=>setTab(id)} style={{flex:1,padding:'9px',background:'none',border:'none',borderBottom:`2px solid ${tab===id?C.rd:'transparent'}`,color:tab===id?C.rd:C.mu,cursor:'pointer',fontSize:12,fontWeight:600,fontFamily:FB}}>{lb}</button>)}
-    </div>
-    {ld?<div style={{flex:1,display:'flex',alignItems:'center',justifyContent:'center',color:C.mu}}>⏳</div>:
-    tab==='chat'?(<>
-      <div style={{flex:1,overflowY:'auto',padding:'12px 14px',display:'flex',flexDirection:'column',gap:8}}>
-        {chat.length===0&&<div style={{textAlign:'center',color:C.mu,padding:20,fontSize:13}}>Bądź pierwszy! Napisz wiadomość. 👋</div>}
-        {chat.map(m=><div key={m.id} style={{alignSelf:m.userId===sess.id?'flex-end':'flex-start',maxWidth:'80%'}}>
-          {m.userId!==sess.id&&<div style={{fontSize:11,color:C.mu,marginBottom:2}}>👤 {m.userName}</div>}
-          <div style={{background:m.userId===sess.id?`${C.rd}22`:C.dim,border:`1px solid ${m.userId===sess.id?C.rd+'44':C.bd}`,borderRadius:10,padding:'8px 12px',fontSize:13,lineHeight:1.5,color:C.tx}}>{m.text}</div>
-          <div style={{fontSize:10,color:C.mu,marginTop:2,textAlign:m.userId===sess.id?'right':'left'}}>{new Date(m.createdAt).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}</div>
-        </div>)}
-        <div ref={famChatEndRef}/>
-      </div>
-      <div style={{padding:'10px 14px',borderTop:`1px solid ${C.bd}`,display:'flex',gap:8,flexShrink:0}}>
-        <input value={msg} onChange={e=>setMsg(e.target.value)} onKeyDown={e=>e.key==='Enter'&&sendMsg()} placeholder={t.famMsg} style={{flex:1,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'8px 11px',fontSize:13,fontFamily:FB,outline:'none'}}/>
-        <button onClick={sendMsg} disabled={!msg.trim()} style={{background:msg.trim()?C.rd:C.dim,color:msg.trim()?'#fff':C.mu,border:'none',borderRadius:8,padding:'8px 14px',cursor:msg.trim()?'pointer':'default',fontWeight:700,fontSize:12,fontFamily:FB}}>{t.snd}</button>
-      </div>
-    </>)
-    :tab==='pubs'?(<div style={{flex:1,overflowY:'auto',padding:14}}>
-      <div style={{marginBottom:14}}>
-        <Lb C={C} ch="Udostępnij swój przepis rodzinie"/>
-        <div style={{display:'flex',flexDirection:'column',gap:5}}>
-          {priv.filter(r=>!fPubs.some(fp=>fp.id===r.id)).slice(0,8).map(r=><div key={r.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'7px 10px',background:C.dim,borderRadius:7}}>
-            <span style={{fontSize:13,color:C.tx}}>{ME[r.meatType]} {r.title}</span>
-            <button onClick={()=>shareToFamily(r)} style={{background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}33`,borderRadius:6,padding:'3px 9px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{t.famShareHere}</button>
-          </div>)}
-        </div>
-      </div>
-      <Dv C={C}/>
-      <Lb C={C} ch="Przepisy rodziny"/>
-      {fPubs.length===0?<div style={{color:C.mu,fontSize:13,textAlign:'center',padding:14}}>Brak przepisów. Udostępnij swój!</div>:
-        fPubs.map(r=><div key={r.id} style={{padding:'9px 10px',background:C.dim,borderRadius:8,marginBottom:6}}>
-          <div style={{fontWeight:600,fontSize:13,color:C.tx,marginBottom:2}}>{ME[r.meatType]} {r.title}</div>
-          <div style={{fontSize:11,color:C.mu}}>Udostępnił: {r.sharedBy} · {new Date(r.sharedAt).toLocaleDateString()}</div>
-        </div>)}
-    </div>)
-    :(<div style={{flex:1,overflowY:'auto',padding:14}}>
-      <div style={{display:'flex',gap:8,marginBottom:14}}>
-        <input value={newCol} onChange={e=>setNewCol(e.target.value)} onKeyDown={e=>e.key==='Enter'&&createCol()} placeholder={t.famColName} style={{flex:1,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'8px 10px',fontSize:13,fontFamily:FB,outline:'none'}}/>
-        <button onClick={createCol} disabled={!newCol.trim()} style={{background:newCol.trim()?C.rd:C.dim,color:newCol.trim()?'#fff':C.mu,border:'none',borderRadius:8,padding:'8px 14px',cursor:newCol.trim()?'pointer':'default',fontWeight:700,fontSize:12,fontFamily:FB}}>{t.famCreate}</button>
-      </div>
-      {cols.length===0?<div style={{color:C.mu,fontSize:13,textAlign:'center',padding:14}}>Brak kolekcji. Utwórz pierwszą!</div>:
-        cols.map(col=><div key={col.id} style={{padding:'10px',background:C.dim,borderRadius:8,marginBottom:7,border:`1px solid ${C.bd}`}}>
-          <div style={{fontWeight:600,fontSize:14,color:C.rd,marginBottom:2}}>📚 {col.name}</div>
-          <div style={{fontSize:11,color:C.mu}}>Autor: {col.creatorName} · {col.recipeIds.length} przepisów</div>
-        </div>)}
-    </div>)}
-  </div>);
-}
 
 /* ── SMALLER MODALS ─────────────────────────────────────────── */
 function NotifMdl({C,t,sess,pub,ns,onCl,onClr}){
@@ -2025,348 +1920,6 @@ function UpgradeMdl({C,t,reason,onCl,onSub,sess}){
   </div></Mdl>);
 }
 
-/* ── BATTLE ADMIN TAB ───────────────────────────────────────── */
-function BattleAdminTab({C,lang}){
-  const cur=getBattle();
-  const [batTitle,setBatTitle]=useState(cur?.title||'');
-  const [batDesc,setBatDesc]=useState(cur?.desc||'');
-  const [batEnd,setBatEnd]=useState(cur?.endDate||'');
-  const [saved,setSaved]=useState(false);
-  const save=()=>{saveBattle({title:batTitle.trim(),desc:batDesc.trim(),endDate:batEnd,createdAt:new Date().toISOString()});setSaved(true);setTimeout(()=>setSaved(false),2000);};
-  const clear=()=>{if(!window.confirm('Usunąć wyzwanie i wszystkie zgłoszenia?'))return;saveBattle(null);saveBattleSubs([]);clearBattleSubmissions().catch(()=>{});setBatTitle('');setBatDesc('');setBatEnd('');};
-  return(<div>
-    <div style={{fontWeight:700,color:C.am,fontSize:14,marginBottom:12}}>⚔️ Zarządzaj wyzwaniem tygodnia</div>
-    <div style={{display:'flex',flexDirection:'column',gap:8,marginBottom:12}}>
-      <input value={batTitle} onChange={e=>setBatTitle(e.target.value)} placeholder="Tytuł wyzwania..." style={{background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'7px 10px',fontSize:13,fontFamily:FB,outline:'none'}}/>
-      <textarea value={batDesc} onChange={e=>setBatDesc(e.target.value)} placeholder="Opis / zasady wyzwania..." style={{background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'7px 10px',fontSize:13,fontFamily:FB,outline:'none',resize:'vertical',minHeight:70}}/>
-      <div style={{display:'flex',gap:6,alignItems:'center'}}>
-        <span style={{color:C.mu,fontSize:12,flexShrink:0}}>Data końca:</span>
-        <input type="date" value={batEnd} onChange={e=>setBatEnd(e.target.value)} style={{background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'5px 9px',fontSize:12,fontFamily:FB,outline:'none'}}/>
-      </div>
-      <div style={{display:'flex',gap:8}}>
-        <button onClick={save} disabled={!batTitle.trim()} style={{background:batTitle.trim()?C.am:C.dim,color:batTitle.trim()?'#000':C.mu,border:'none',borderRadius:7,padding:'7px 16px',cursor:batTitle.trim()?'pointer':'default',fontWeight:700,fontSize:13,fontFamily:FB}}>{saved?'✓ Zapisano':'Zapisz wyzwanie'}</button>
-        <button onClick={clear} style={{background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}33`,borderRadius:7,padding:'7px 14px',cursor:'pointer',fontSize:12,fontFamily:FB}}>🗑 Usuń + wyczyść zgłoszenia</button>
-      </div>
-    </div>
-    <div style={{color:C.mu,fontSize:11,padding:'8px 10px',background:C.dim,borderRadius:7,lineHeight:1.4}}>📊 Zgłoszenia: <strong style={{color:C.tx}}>{getBattleSubs().length}</strong> · Wyzwanie jest widoczne w sekcji ⚔️ {lang==='pl'?'Pojedynki':'Battles'} w Odkryj dla zalogowanych użytkowników.</div>
-  </div>);
-}
-
-/* ── ADMIN VIEW (inline tab) ───────────────────────────────── */
-function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser}){
-  const [tab,setTab]=useState('u');const [users,setUsers]=useState([]);const [pubR,setPubR]=useState(pub||[]);const [codes,setCodes]=useState([]);const [newCode,setNewCode]=useState('');const [ld,setLd]=useState(true);const [reports,setReports]=useState([]);const [mods,setMods]=useState([]);
-  const [adminMsg,setAdminMsg]=useState(null);
-  const [repFilter,setRepFilter]=useState('all');
-  const [repConvMap,setRepConvMap]=useState({});
-  const [repNowTs,setRepNowTs]=useState(Date.now());
-  const [activeReport,setActiveReport]=useState(null);
-  const [reportThread,setReportThread]=useState([]);
-  const [reportThreadLoading,setReportThreadLoading]=useState(false);
-  const [reportThreadErr,setReportThreadErr]=useState('');
-  const [reportReply,setReportReply]=useState('');
-  const reportThreadEndRef=useRef(null);
-  useEffect(()=>{(async()=>{
-    setUsers(await getAllUsers());
-    setPubR(await getPublicRecipes());
-    setCodes(await getInviteCodes());
-    try{setMods(await getModerators());}catch{setMods((()=>{try{return JSON.parse(localStorage.getItem('kai_moderators')||'[]');}catch{return[];}})());}
-    try{
-      const rs=await getReportsApi();
-      setReports(rs);
-      saveReportsLocal(rs);
-    }catch{
-      setReports(getReportsLocal());
-    }
-    setLd(false);
-  })();},[]);
-  const tglBan=async u=>{await setBanStatus(u.id,!u.isBanned);setUsers(await getAllUsers());};
-  const setTierU=async(u,tier)=>{
-    try{
-      await setUserTier(u.id,tier);
-      const refreshed=await getAllUsers();
-      setUsers(refreshed);
-      setAdminMsg({type:'ok',text:lang==='pl'?`Ustawiono tier "${tier}" dla ${u.username}.`:`Tier "${tier}" set for ${u.username}.`});
-    }catch(e){
-      const msg=String(e?.message||'unknown_error');
-      setAdminMsg({type:'err',text:lang==='pl'?`Nie udało się ustawić tieru "${tier}" dla ${u.username}: ${msg}`:`Could not set tier "${tier}" for ${u.username}: ${msg}`});
-    }
-  };
-  const dlPub=async id=>{if(!window.confirm(t.cP))return;await adminDeleteRecipe(id);setPubR(pr=>pr.filter(r=>r.id!==id));if(setPub)setPub(pr=>pr.filter(r=>r.id!==id));if(onRef)onRef();};
-  const genCode=async()=>{const code=await generateInviteCode(sess.id,sess.username);setCodes(await getInviteCodes());setNewCode(code);};
-  const tierColors={'free':C.mu,'newsletter':C.bl,'basic':C.gr,'premium':C.am,'pro':C.pu,'family':'#c084fc'};
-  const toggleMod=async id=>{
-    const enable=!mods.includes(id);
-    try{
-      await setModerator(id,enable);
-      setMods(await getModerators());
-    }catch{
-      const next=enable?[...mods,id]:mods.filter(x=>x!==id);
-      localStorage.setItem('kai_moderators',JSON.stringify(next));
-      setMods(next);
-    }
-  };
-  useEffect(()=>{
-    if(tab!=='rep'||!sess?.id){setRepConvMap({});return;}
-    let alive=true;
-    getDirectConversations(sess.id)
-      .then(list=>{
-        if(!alive)return;
-        const mapped={};
-        (list||[]).forEach(c=>{if(c.peerId)mapped[c.peerId]=c;});
-        setRepConvMap(mapped);
-      })
-      .catch(()=>{if(alive)setRepConvMap({});});
-    return()=>{alive=false;};
-  },[tab,sess?.id]);
-  useEffect(()=>{
-    if(tab!=='rep'||!sess?.id)return;
-    const sub=subscribeDirectMessages(sess.id,msg=>{
-      const peerId=msg.fromUserId===sess.id?msg.toUserId:msg.fromUserId;
-      const peerName=msg.fromUserId===sess.id?msg.toUserName:msg.fromUserName;
-      if(!peerId)return;
-      setRepConvMap(prev=>({
-        ...prev,
-        [peerId]:{
-          peerId,
-          peerName:peerName||prev[peerId]?.peerName||'',
-          lastMessageText:msg.text,
-          lastMessageAt:msg.createdAt||new Date().toISOString(),
-          lastFromUserId:msg.fromUserId,
-          count:(prev[peerId]?.count||0)+1,
-        },
-      }));
-    });
-    return()=>unsubscribeDirectMessages(sub);
-  },[tab,sess?.id]);
-  useEffect(()=>{
-    if(tab!=='rep')return;
-    const iv=setInterval(()=>setRepNowTs(Date.now()),30000);
-    return()=>clearInterval(iv);
-  },[tab]);
-  const resolveOneReport=async reportId=>{
-    try{
-      await resolveReport(reportId);
-    }catch{}
-    const next=reports.map(x=>x.id===reportId?{...x,status:'resolved'}:x);
-    setReports(next);saveReportsLocal(next);
-    setActiveReport(prev=>prev&&prev.id===reportId?{...prev,status:'resolved'}:prev);
-  };
-  const deleteOneReport=async reportId=>{
-    try{await deleteReport(reportId);}catch{}
-    const next=reports.filter(x=>x.id!==reportId);
-    setReports(next);saveReportsLocal(next);
-    setActiveReport(prev=>prev&&prev.id===reportId?null:prev);
-  };
-  useEffect(()=>{
-    if(tab!=='rep'){setActiveReport(null);return;}
-    if(activeReport&&!reports.some(r=>r.id===activeReport.id))setActiveReport(null);
-  },[tab,reports,activeReport]);
-  useEffect(()=>{
-    if(!activeReport?.reporterId||!sess?.id){setReportThread([]);setReportThreadErr('');return;}
-    let alive=true;
-    setReportThreadLoading(true);
-    setReportThreadErr('');
-    getDirectMessages(sess.id,activeReport.reporterId,{limit:80})
-      .then(msgs=>{if(alive)setReportThread(msgs||[]);})
-      .catch(()=>{if(alive)setReportThreadErr('Nie udało się pobrać rozmowy.');})
-      .finally(()=>{if(alive)setReportThreadLoading(false);});
-    return()=>{alive=false;};
-  },[activeReport?.id,activeReport?.reporterId,sess?.id]);
-  useEffect(()=>{
-    if(!activeReport?.reporterId||!sess?.id)return;
-    const sub=subscribeDirectMessages(sess.id,msg=>{
-      const peerId=msg.fromUserId===sess.id?msg.toUserId:msg.fromUserId;
-      if(peerId!==activeReport.reporterId)return;
-      setReportThread(prev=>{
-        if(prev.some(m=>m.id===msg.id))return prev;
-        return [...prev,msg].slice(-300);
-      });
-    });
-    return()=>unsubscribeDirectMessages(sub);
-  },[activeReport?.reporterId,sess?.id]);
-  useEffect(()=>{if(activeReport&&reportThread.length>0)reportThreadEndRef.current?.scrollIntoView({behavior:'smooth'});},[reportThread,activeReport]);
-  const sendReportReply=async()=>{
-    if(!activeReport?.reporterId||!activeReport?.reporterName||!sess?.id||!reportReply.trim())return;
-    const txt=reportReply.trim();
-    setReportReply('');
-    try{
-      const sent=await sendDirectMessage(sess.id,sess.username,activeReport.reporterId,activeReport.reporterName,txt);
-      setReportThread(prev=>prev.some(m=>m.id===sent.id)?prev:[...prev,sent].slice(-300));
-      setReportThreadErr('');
-    }catch{
-      setReportThreadErr('Nie udało się wysłać wiadomości.');
-      setReportReply(txt);
-    }
-  };
-  const getRepStateMeta=r=>{
-    if(r.status==='resolved')return{id:'resolved',label:'Rozwiązane',color:C.gr};
-    if(!r.reporterId)return{id:'anon',label:'Bez konta',color:C.mu};
-    const conv=repConvMap[r.reporterId];
-    if(!conv)return{id:'new',label:'Nowe',color:C.rd};
-    if(conv.lastFromUserId===sess?.id)return{id:'await_user',label:'Czeka na usera',color:C.am};
-    return{id:'await_admin',label:'Czeka na admina',color:C.bl};
-  };
-  const getRepSlaMeta=r=>{
-    const conv=r.reporterId?repConvMap[r.reporterId]:null;
-    const baseTs=new Date(r.date||0).getTime();
-    const lastTs=conv?.lastMessageAt?new Date(conv.lastMessageAt).getTime():baseTs;
-    const ageMs=Math.max(0,repNowTs-(Number.isFinite(lastTs)?lastTs:Date.now()));
-    const mins=Math.floor(ageMs/60000);
-    const hours=Math.floor(mins/60);
-    const human=hours>=24?`${Math.floor(hours/24)}d ${hours%24}h`:hours>0?`${hours}h ${mins%60}m`:`${mins}m`;
-    const state=getRepStateMeta(r).id;
-    if(state!=='await_admin')return{label:human,color:C.mu,isUrgent:false,isWarn:false};
-    if(ageMs>=24*60*60*1000)return{label:`PILNE ${human}`,color:C.rd,isUrgent:true,isWarn:false};
-    if(ageMs>=6*60*60*1000)return{label:`UWAGA ${human}`,color:C.am,isUrgent:false,isWarn:true};
-    return{label:human,color:C.bl,isUrgent:false,isWarn:false};
-  };
-  const reportsForView=useMemo(()=>{
-    const sorted=[...reports].sort((a,b)=>{
-      const sa=getRepStateMeta(a),sb=getRepStateMeta(b);
-      const slaA=getRepSlaMeta(a),slaB=getRepSlaMeta(b);
-      const byState=getReportStateSortScore(sa.id,slaA)-getReportStateSortScore(sb.id,slaB);
-      if(byState!==0)return byState;
-      return new Date(b.date||0).getTime()-new Date(a.date||0).getTime();
-    });
-    if(repFilter==='all')return sorted;
-    return sorted.filter(r=>getRepStateMeta(r).id===repFilter);
-  },[reports,repFilter,repConvMap,sess?.id,repNowTs]);
-  const tabs=[['u',`${t.uTb} (${users.length})`],['p',`${t.pTb} (${pubR.length})`],['mod','🛡️ Moderatorzy'],['rep','🚩 Zgłoszenia'],['bat','⚔️ Battles'],['nearby','📍 Kucharze w okolicy']];
-  const userTierOptions=sess?.isAdmin?['free','newsletter','basic','premium','pro','family']:['free','newsletter','basic','premium','pro'];
-  return(<div style={{flex:1,overflowY:'auto',padding:20,color:C.tx}}>
-    <h2 style={{fontFamily:FT,fontSize:20,color:C.am,marginBottom:16}}>{t.aT}</h2>
-    <div style={{display:'flex',borderBottom:`1px solid ${C.bd}`,marginBottom:16,overflowX:'auto'}}>
-      {tabs.map(([id,lb])=><button key={id} onClick={()=>setTab(id)} style={getTabButtonStyle(C,tab===id,'8px 16px',13)}>{lb}</button>)}
-    </div>
-    {!!adminMsg?.text&&<div style={{marginBottom:10,fontSize:12,borderRadius:8,padding:'7px 10px',background:adminMsg.type==='err'?`${C.rd}12`:`${C.gr}12`,color:adminMsg.type==='err'?C.rd:C.gr,border:`1px solid ${(adminMsg.type==='err'?C.rd:C.gr)}33`}}>{adminMsg.text}</div>}
-    {ld?<div style={{textAlign:'center',color:C.mu,padding:18}}>⏳</div>
-    :tab==='u'?<div>{users.map(u=><div key={u.id} style={{display:'flex',alignItems:'center',gap:8,padding:'7px 9px',background:C.dim,borderRadius:7,marginBottom:5}}>
-        <div style={{flex:1}}>
-          <span style={{fontWeight:600,fontSize:13,color:C.tx}}>{u.username}</span>
-          {u.isAdmin&&<span style={{marginLeft:5,fontSize:10,color:C.am,fontWeight:700}}>ADMIN</span>}
-          {u.tier==='family'&&!u.isAdmin&&<span style={{marginLeft:5,fontSize:10,color:'#c084fc',fontWeight:700}}>FAMILY</span>}
-          {u.isBanned&&<span style={{marginLeft:5,fontSize:10,color:C.rd}}>{t.bnd}</span>}
-          <div style={{fontSize:10,color:C.mu,marginTop:1}}>{u.email||'—'}</div>
-        </div>
-        <select value={u.tier||'free'} onChange={e=>setTierU(u,e.target.value)} style={{background:C.inp,color:tierColors[u.tier||'free'],border:`1px solid ${C.bd}`,borderRadius:6,padding:'4px 7px',fontSize:11,fontFamily:FB,cursor:'pointer'}}>
-          {(userTierOptions.includes(u.tier)?userTierOptions:[...userTierOptions,u.tier]).map(k=><option key={k} value={k}>{TIERS[k]?.label||k}</option>)}
-        </select>
-        {!u.isAdmin&&<button onClick={()=>tglBan(u)} style={{background:u.isBanned?`${C.gr}18`:`${C.rd}18`,color:u.isBanned?C.gr:C.rd,border:`1px solid ${u.isBanned?C.gr:C.rd}44`,borderRadius:6,padding:'4px 9px',cursor:'pointer',fontSize:11,fontFamily:FB,flexShrink:0}}>{u.isBanned?t.unban:t.ban}</button>}
-      </div>)}</div>
-    :tab==='p'?<div>{pubR.map(r=><div key={r.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'7px 9px',background:C.dim,borderRadius:7,marginBottom:5}}>
-        <div style={{flex:1,minWidth:0}}><div style={{fontWeight:600,fontSize:13,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:C.tx}}>{r.title}</div><div style={{fontSize:11,color:C.mu}}>👤{r.authorName} ❤️{r.likes?.length||0} 💬{r.comments?.length||0}</div></div>
-        <button onClick={()=>dlPub(r.id)} style={{marginLeft:7,background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}33`,borderRadius:6,padding:'4px 9px',cursor:'pointer',fontSize:12,fontFamily:FB,flexShrink:0}}>🗑</button>
-      </div>)}</div>
-    :tab==='mod'?(<div>
-      <div style={{fontWeight:700,color:C.am,fontSize:13,marginBottom:12}}>🛡️ Moderatorzy ({mods.length})</div>
-      {mods.length>0&&<div style={{marginBottom:14}}>
-        <div style={{fontSize:10,color:C.mu,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:6}}>Aktualni moderatorzy</div>
-        {users.filter(u=>mods.includes(u.id)).map(u=><div key={u.id} style={{display:'flex',alignItems:'center',gap:8,padding:'6px 9px',background:`${C.am}12`,border:`1px solid ${C.am}33`,borderRadius:7,marginBottom:4}}>
-          <span style={{fontWeight:600,fontSize:13,color:C.tx,flex:1}}>🛡️ {u.username}</span>
-          <button onClick={()=>toggleMod(u.id)} style={{background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}33`,borderRadius:6,padding:'3px 9px',cursor:'pointer',fontSize:11,fontFamily:FB}}>Odbierz</button>
-        </div>)}
-      </div>}
-      <div style={{fontSize:10,color:C.mu,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:6}}>Nadaj rolę moderatora</div>
-      {users.filter(u=>!u.isAdmin&&!mods.includes(u.id)).map(u=><div key={u.id} style={{display:'flex',alignItems:'center',gap:8,padding:'6px 9px',background:C.dim,borderRadius:7,marginBottom:4}}>
-        <span style={{fontWeight:600,fontSize:13,color:C.tx,flex:1}}>{u.username}</span>
-        <span style={{fontSize:10,color:C.mu}}>{u.email?.split('@')[0]||'—'}</span>
-        <button onClick={()=>toggleMod(u.id)} style={{background:`${C.am}18`,color:C.am,border:`1px solid ${C.am}33`,borderRadius:6,padding:'3px 9px',cursor:'pointer',fontSize:11,fontFamily:FB}}>+ Moderator</button>
-      </div>)}
-    </div>)
-    :tab==='rep'?(<div>
-      <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:10}}>
-        {[['all','Wszystkie'],['await_admin','Czeka na admina'],['new','Nowe'],['await_user','Czeka na usera'],['resolved','Rozwiązane']].map(([id,label])=>(
-          <button key={id} onClick={()=>setRepFilter(id)} style={{background:repFilter===id?`${C.am}22`:C.dim,color:repFilter===id?C.am:C.mu,border:`1px solid ${repFilter===id?C.am+'44':C.bd}`,borderRadius:16,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:600}}>{label}</button>
-        ))}
-      </div>
-      {reportsForView.length===0?<div style={{color:C.mu,textAlign:'center',padding:20}}>Brak zgłoszeń dla tego filtra.</div>:reportsForView.map(r=>{const repMeta=getRepStateMeta(r);const slaMeta=getRepSlaMeta(r);return(<div key={r.id} onClick={()=>setActiveReport(r)} style={{background:C.dim,border:`1px solid ${slaMeta.isUrgent?C.rd+'66':r.status==='resolved'?C.gr+'33':C.rd+'33'}`,borderRadius:8,padding:'10px 12px',marginBottom:6,cursor:'pointer',boxShadow:slaMeta.isUrgent?'0 0 0 1px rgba(248,113,113,0.25)':'none'}}>
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}}>
-          <span style={{fontWeight:700,fontSize:12,color:C.tx}}>🚩 {r.type} — «{r.targetName||r.targetId}»</span>
-          <div style={{display:'flex',gap:5}}>
-            <span style={{background:`${repMeta.color}16`,color:repMeta.color,border:`1px solid ${repMeta.color}33`,borderRadius:5,padding:'2px 8px',fontSize:10,fontFamily:FB,fontWeight:700}}>{repMeta.label}</span>
-            <span style={{background:`${slaMeta.color}16`,color:slaMeta.color,border:`1px solid ${slaMeta.color}33`,borderRadius:5,padding:'2px 8px',fontSize:10,fontFamily:FB,fontWeight:700}}>⏱ {slaMeta.label}</span>
-            <button onClick={e=>{e.stopPropagation();resolveOneReport(r.id);}} style={{background:`${C.gr}18`,color:C.gr,border:`1px solid ${C.gr}33`,borderRadius:5,padding:'2px 8px',cursor:'pointer',fontSize:10,fontFamily:FB}}>✓ Rozwiązano</button>
-            <button onClick={e=>{e.stopPropagation();deleteOneReport(r.id);}} style={{background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}33`,borderRadius:5,padding:'2px 8px',cursor:'pointer',fontSize:10,fontFamily:FB}}>🗑</button>
-          </div>
-        </div>
-        <div style={{fontSize:11,color:C.mu,display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
-          <span>Powód: <strong style={{color:C.tx}}>{r.reason}</strong> · Zgłosił: {r.reporterName} · {new Date(r.date).toLocaleDateString()}</span>
-          {!!r.reporterName&&onOpenDMUser&&<button onClick={e=>{e.stopPropagation();onOpenDMUser({id:r.reporterId,username:r.reporterName});}} style={{background:`${C.bl}16`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:6,padding:'3px 8px',cursor:'pointer',fontSize:10,fontFamily:FB,fontWeight:600}}>
-            ✉️ Napisz PW
-          </button>}
-        </div>
-      </div>);})}
-    </div>)
-    :tab==='bat'?<BattleAdminTab C={C} lang={lang}/>
-    :tab==='nearby'?(<div style={{padding:'12px 0'}}>
-      <div style={{background:`${C.bl}12`,border:`1px dashed ${C.bl}44`,borderRadius:12,padding:'28px 20px',textAlign:'center'}}>
-        <div style={{fontSize:48,marginBottom:12}}>📍</div>
-        <div style={{fontFamily:FT,fontSize:18,color:C.tx,marginBottom:8}}>Kucharze w Twojej okolicy</div>
-        <div style={{fontSize:13,color:C.mu,marginBottom:16,lineHeight:1.7}}>
-          Funkcja w przygotowaniu 🚀<br/>
-          Będziesz mógł odkrywać kucharzy w promieniu <strong style={{color:C.tx}}>1–500 km</strong> od Ciebie.<br/>
-          Wymaga zgody użytkownika na udostępnienie lokalizacji.
-        </div>
-        <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:10,color:C.mu,fontSize:12}}>
-          <span>1 km</span>
-          <input type="range" min={1} max={500} defaultValue={50} disabled style={{width:140,accentColor:C.am,opacity:0.4}}/>
-          <span>500 km</span>
-        </div>
-        <div style={{marginTop:10,fontSize:11,color:C.mu,opacity:0.6}}>Suwak dystansu – wkrótce aktywny</div>
-      </div>
-    </div>)
-    :tab==='f'?(<div>
-        <div style={{marginBottom:14}}>
-          <Lb C={C} ch={t.famCode}/>
-          <div style={{display:'flex',gap:8,marginBottom:8}}>
-            <button onClick={genCode} style={{background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}44`,borderRadius:7,padding:'7px 14px',cursor:'pointer',fontSize:13,fontFamily:FB,fontWeight:600}}>{t.codeGen}</button>
-            {newCode&&<div style={{background:C.dim,border:`1px solid ${C.rd}44`,borderRadius:7,padding:'7px 12px',color:C.tx,fontWeight:700,fontSize:15,letterSpacing:'0.1em'}}>{newCode}</div>}
-          </div>
-          {codes.slice(0,5).map(c=><div key={c.code} style={{display:'flex',justifyContent:'space-between',padding:'5px 8px',background:C.dim,borderRadius:6,marginBottom:4,fontSize:12}}>
-            <span style={{color:C.tx,fontWeight:700}}>{c.code}</span>
-            <span style={{color:C.mu}}>{c.createdAt?.slice(0,10)}</span>
-          </div>)}
-        </div>
-        <Dv C={C}/>
-          <div style={{color:C.mu,fontSize:12,lineHeight:1.6}}>Ustaw tier <strong style={{color:'#c084fc'}}>Rodzina 🔒</strong> tylko dla prywatnych kont rodzinnych. Tę rolę może nadać wyłącznie administrator.</div>
-      </div>):null}
-    {activeReport&&<Mdl C={C} o={()=>{setActiveReport(null);setReportReply('');setReportThreadErr('');}} ti={`🚩 Zgłoszenie: ${activeReport.type}`} mW={760}>
-      <div style={{padding:'12px 14px',display:'flex',flexDirection:'column',gap:10}}>
-        {(()=>{const sla=getRepSlaMeta(activeReport);return(<div style={{fontSize:11,color:sla.color,background:`${sla.color}14`,border:`1px solid ${sla.color}33`,borderRadius:7,padding:'6px 9px',fontWeight:700}}>⏱ SLA: {sla.label}{sla.isUrgent?' — Wymaga pilnej reakcji admina':''}</div>);})()}
-        <div style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:8,padding:'9px 10px',fontSize:12,color:C.mu,lineHeight:1.6}}>
-          <div><strong style={{color:C.tx}}>Cel:</strong> «{activeReport.targetName||activeReport.targetId||'app'}»</div>
-          <div><strong style={{color:C.tx}}>Powód:</strong> {activeReport.reason||'—'} · <strong style={{color:C.tx}}>Status:</strong> {activeReport.status==='resolved'?'resolved':'pending'}</div>
-          <div><strong style={{color:C.tx}}>Zgłosił:</strong> {activeReport.reporterName||'Anon'} · {new Date(activeReport.date).toLocaleString()}</div>
-          {!!activeReport.text&&<div style={{marginTop:6,paddingTop:6,borderTop:`1px solid ${C.bd}`}}><strong style={{color:C.tx}}>Opis:</strong> {activeReport.text}</div>}
-        </div>
-        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-          <button onClick={()=>resolveOneReport(activeReport.id)} style={{background:`${C.gr}18`,color:C.gr,border:`1px solid ${C.gr}33`,borderRadius:7,padding:'5px 10px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>✓ Oznacz jako rozwiązane</button>
-          <button onClick={()=>deleteOneReport(activeReport.id)} style={{background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}33`,borderRadius:7,padding:'5px 10px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>🗑 Usuń zgłoszenie</button>
-          {!!activeReport.reporterName&&onOpenDMUser&&<button onClick={()=>onOpenDMUser({id:activeReport.reporterId,username:activeReport.reporterName})} style={{background:`${C.bl}16`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:7,padding:'5px 10px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>↗ Otwórz pełny PW</button>}
-        </div>
-        <div style={{fontSize:11,color:C.mu,textTransform:'uppercase',letterSpacing:'0.08em'}}>Rozmowa ze zgłaszającym</div>
-        {!activeReport.reporterId?<div style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:8,padding:'12px',fontSize:12,color:C.mu}}>Brak użytkownika przypisanego do zgłoszenia.</div>:(<>
-          <div style={{background:C.inp,border:`1px solid ${C.bd}`,borderRadius:8,padding:'8px 10px',height:260,overflowY:'auto',display:'flex',flexDirection:'column',gap:6}}>
-            {reportThreadLoading&&<div style={{textAlign:'center',color:C.mu,padding:'8px 0',fontSize:12}}>⏳ Ładowanie rozmowy...</div>}
-            {!reportThreadLoading&&reportThread.length===0&&<div style={{textAlign:'center',color:C.mu,padding:'16px 0',fontSize:12}}>Brak wiadomości w tej rozmowie.</div>}
-            {reportThread.map((m,i)=>{const isMe=m.fromUserId===sess?.id;return(<div key={m.id||i} style={{display:'flex',justifyContent:isMe?'flex-end':'flex-start'}}>
-              <div style={{maxWidth:'78%',background:isMe?`${C.am}22`:C.dim,border:`1px solid ${isMe?C.am+'33':C.bd}`,borderRadius:isMe?'12px 12px 2px 12px':'12px 12px 12px 2px',padding:'7px 9px',fontSize:12,color:C.tx,wordBreak:'break-word'}}>
-                <div style={{fontSize:10,color:C.mu,marginBottom:2}}>{isMe?(sess?.username||'Admin'):(activeReport.reporterName||m.fromUserName||'User')} · {new Date(m.createdAt||m.ts||0).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</div>
-                {m.text}
-              </div>
-            </div>);})}
-            <div ref={reportThreadEndRef}/>
-          </div>
-          {!!reportThreadErr&&<div style={{fontSize:11,color:C.rd,background:`${C.rd}14`,border:`1px solid ${C.rd}33`,borderRadius:7,padding:'6px 8px'}}>{reportThreadErr}</div>}
-          <div style={{display:'flex',gap:6}}>
-            <input value={reportReply} onChange={e=>setReportReply(e.target.value)} onKeyDown={e=>e.key==='Enter'&&sendReportReply()} maxLength={500} placeholder="Dopytaj użytkownika o szczegóły..." style={{flex:1,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'8px 10px',fontSize:12,fontFamily:FB,outline:'none'}}/>
-            <button onClick={sendReportReply} disabled={!reportReply.trim()} style={{background:reportReply.trim()?C.am:C.dim,color:reportReply.trim()?'#000':C.mu,border:'none',borderRadius:7,padding:'8px 11px',cursor:reportReply.trim()?'pointer':'default',fontSize:12,fontWeight:700,fontFamily:FB}}>Wyślij</button>
-          </div>
-        </>)}
-      </div>
-    </Mdl>}
-  </div>);
-}
 
 function getProfileThemeMeta(profileTheme){
   const themeId=profileTheme||'none';
@@ -3518,519 +3071,6 @@ function ChatFloatMdl({C,t,lang,sess,pub,onClose,onViewUser,onOpenRecipe,initial
   );
 }
 
-/* ── RANKINGS VIEW ──────────────────────────────────────────── */
-const LEAGUES=[
-  {id:'diamond',icon:'💎',name:{pl:'Diament',en:'Diamond'},color:'#00d4ff',min:100},
-  {id:'platinum',icon:'🔮',name:{pl:'Platyna',en:'Platinum'},color:'#a78bfa',min:50},
-  {id:'gold',icon:'🏆',name:{pl:'Złoto',en:'Gold'},color:'#f59e0b',min:20},
-  {id:'silver',icon:'🥈',name:{pl:'Srebro',en:'Silver'},color:'#C0C0C0',min:5},
-  {id:'bronze',icon:'🥉',name:{pl:'Brąz',en:'Bronze'},color:'#cd7f32',min:0},
-];
-function RankingsView({C,t,pub,lang}){
-  const pl=lang==='pl';
-  const [tab,setTab]=useState('recipes');
-  const [streakBoard,setStreakBoard]=useState([]);
-  useEffect(()=>{if(tab==='streaks')getStreakLeaderboard().then(d=>setStreakBoard(d)).catch(()=>{});},[tab]);
-  const tabs=[['recipes',pl?'🏆 Przepisy':'🏆 Recipes'],['authors',pl?'👤 Autorzy':'👤 Authors'],['likes',pl?'❤️ Polubienia':'❤️ Likes'],['streaks',pl?'🔥 Streaki':'🔥 Streaks'],['leagues',pl?'🎖️ Ligi':'🎖️ Leagues'],['badges',pl?'🏅 Odznaki':'🏅 Badges']];
-  const topRecipes=getTopRatedRecipes(pub,20);
-  const authors=getTopAuthorsByLikes(pub,20);
-  const topLikes=getTopLikedRecipes(pub,20);
-  const gam=getGam();
-  const leagueAuthors=getLeagueAuthors(pub,LEAGUES).map(a=>({...a,league:a.league||getLeagueForLikes(0,LEAGUES)}));
-  const medal=['🥇','🥈','🥉'];
-  return(<div style={{flex:1,overflowY:'auto',padding:'20px 24px',color:C.tx}}>
-    <h2 style={{fontFamily:"'Playfair Display',Georgia,serif",fontSize:22,color:C.am,marginBottom:16}}>🏅 {pl?'Rankingi':'Rankings'}</h2>
-    <div style={{display:'flex',gap:0,borderBottom:`1px solid ${C.bd}`,marginBottom:18,overflowX:'auto'}}>
-      {tabs.map(([id,lb])=><button key={id} onClick={()=>setTab(id)} style={getTabButtonStyle(C,tab===id)}>{lb}</button>)}
-    </div>
-    {tab==='recipes'&&<div>
-      <div style={{color:C.mu,fontSize:11,marginBottom:12}}>{pl?'Najwyżej oceniane przepisy (min. 1 ocena)':'Top rated recipes (min. 1 rating)'}</div>
-      {topRecipes.length===0?<div style={{color:C.mu,textAlign:'center',padding:24}}>{pl?'Brak danych':'No data'}</div>:topRecipes.map((r,i)=><div key={r.id} style={getRankingMedalStyle(C,i)}>
-        <span style={{fontSize:18,minWidth:24}}>{medal[i]||`${i+1}.`}</span>
-        <div style={{flex:1,minWidth:0}}><div style={{fontWeight:600,fontSize:13,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.title}</div><div style={{fontSize:11,color:C.mu}}>👤{r.authorName} · {Object.keys(r.ratings||{}).length} {pl?'ocen':'ratings'}</div></div>
-        <span style={{background:C.am,color:'#000',borderRadius:6,padding:'3px 8px',fontWeight:800,fontSize:13}}>★{avgR(r.ratings)}</span>
-      </div>)}
-    </div>}
-    {tab==='authors'&&<div>
-      <div style={{color:C.mu,fontSize:11,marginBottom:12}}>{pl?'Autorzy z największą liczbą polubień':'Authors sorted by total likes'}</div>
-      {authors.map((a,i)=><div key={a.id} style={getRankingMedalStyle(C,i)}>
-        <span style={{fontSize:18,minWidth:24}}>{medal[i]||`${i+1}.`}</span>
-        <div style={{flex:1}}><div style={{fontWeight:600,fontSize:13}}>{a.name}</div><div style={{fontSize:11,color:C.mu}}>📖 {a.recipes} {pl?'przepisów':'recipes'} · ❤️ {a.likes}</div></div>
-        {a.ratings.length>0&&<span style={{background:`${C.bl}22`,color:C.bl,borderRadius:6,padding:'3px 8px',fontSize:11,fontWeight:600}}>★{(a.ratings.reduce((s,v)=>s+v,0)/a.ratings.length).toFixed(1)}</span>}
-      </div>)}
-    </div>}
-    {tab==='likes'&&<div>
-      <div style={{color:C.mu,fontSize:11,marginBottom:12}}>{pl?'Przepisy z największą liczbą polubień':'Most liked recipes'}</div>
-      {topLikes.filter(r=>(r.likes?.length||0)>0).map((r,i)=><div key={r.id} style={getRankingMedalStyle(C,i)}>
-        <span style={{fontSize:18,minWidth:24}}>{medal[i]||`${i+1}.`}</span>
-        <div style={{flex:1,minWidth:0}}><div style={{fontWeight:600,fontSize:13,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.title}</div><div style={{fontSize:11,color:C.mu}}>👤{r.authorName}</div></div>
-        <span style={{background:`${C.rd}22`,color:C.rd,borderRadius:6,padding:'3px 8px',fontWeight:800,fontSize:13}}>❤️{r.likes.length}</span>
-      </div>)}
-    </div>}
-    {tab==='streaks'&&<div>
-      <div style={{color:C.mu,fontSize:11,marginBottom:12}}>{pl?'Twój streak + globalny ranking':'Your streak + global leaderboard'}</div>
-      <div style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:12,padding:'16px',textAlign:'center',marginBottom:14}}>
-        <div style={{fontSize:40}}>🔥</div>
-        <div style={{fontFamily:"'Playfair Display',Georgia,serif",fontSize:30,color:C.am,fontWeight:700}}>{gam.streak}</div>
-        <div style={{color:C.mu,fontSize:13}}>{pl?'dni z rzędu':'days in a row'}</div>
-        <div style={{marginTop:8,fontSize:12,color:C.mu}}>🍳 {pl?'Łącznie:':'Total:'} {gam.totalCooked}</div>
-      </div>
-      {streakBoard.length>0&&<div>
-        <div style={{color:C.mu,fontSize:10,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>{pl?'Globalny ranking streakov':'Global streak leaderboard'}</div>
-        {streakBoard.map((u,i)=><div key={u.id} style={getRankingMedalStyle(C,i)}>
-          <span style={{fontSize:16,minWidth:22}}>{medal[i]||`${i+1}.`}</span>
-          <div style={{flex:1}}><div style={{fontWeight:600,fontSize:13}}>{u.username}</div><div style={{fontSize:11,color:C.mu}}>🍳 {u.total_cooked||0}</div></div>
-          <span style={{background:`${C.am}22`,color:C.am,borderRadius:6,padding:'3px 8px',fontWeight:800,fontSize:13}}>🔥{u.streak}</span>
-        </div>)}
-      </div>}
-    </div>}
-    {tab==='leagues'&&<div>
-      <div style={{color:C.mu,fontSize:11,marginBottom:14}}>{pl?'Ligi oparte na łącznej liczbie polubień przepisów':'Leagues based on total recipe likes'}</div>
-      <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:18}}>
-        {[...LEAGUES].reverse().map(l=><div key={l.id} style={{background:`${l.color}18`,border:`2px solid ${l.color}44`,borderRadius:10,padding:'10px 16px',textAlign:'center',minWidth:90}}>
-          <div style={{fontSize:28}}>{l.icon}</div>
-          <div style={{fontWeight:700,fontSize:12,color:l.color,marginTop:3}}>{l.name[lang]||l.name.pl}</div>
-          <div style={{fontSize:10,color:C.mu}}>≥{l.min} ❤️</div>
-        </div>)}
-      </div>
-      <div style={{color:C.mu,fontSize:10,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>{pl?'Autorzy według ligi':'Authors by league'}</div>
-      {leagueAuthors.length===0?<div style={{color:C.mu,textAlign:'center',padding:24}}>{pl?'Brak danych':'No data'}</div>:leagueAuthors.map((a,i)=><div key={a.id} style={{background:i===0?`${a.league.color}18`:C.dim,border:`1px solid ${i===0?a.league.color+'44':C.bd}`,borderRadius:8,padding:'9px 12px',display:'flex',alignItems:'center',gap:10,marginBottom:5}}>
-        <span style={{fontSize:18,minWidth:24}}>{a.league.icon}</span>
-        <div style={{flex:1}}><div style={{fontWeight:600,fontSize:13}}>{a.name}</div><div style={{fontSize:11,color:C.mu}}>{a.league.name[lang]||a.league.name.pl}</div></div>
-        <span style={{background:`${C.rd}22`,color:C.rd,borderRadius:6,padding:'3px 8px',fontWeight:800,fontSize:13}}>❤️{a.likes}</span>
-      </div>)}
-    </div>}
-    {tab==='badges'&&<div>
-      <div style={{color:C.mu,fontSize:11,marginBottom:12}}>{pl?'Twoje odznaki':'Your badges'}</div>
-      {gam.badges?.length===0?<div style={{color:C.mu,textAlign:'center',padding:24}}>{pl?'Brak odznak. Gotuj, aby zdobywać!':'No badges yet. Start cooking!'}</div>
-      :<div style={{display:'flex',flexWrap:'wrap',gap:8}}>
-        {BADGES.filter(b=>gam.badges?.includes(b.id)).map(b=><div key={b.id} style={{background:`${C.am}18`,border:`1px solid ${C.am}44`,borderRadius:10,padding:'10px 14px',textAlign:'center'}}>
-          <div style={{fontSize:28}}>{b.icon}</div>
-          <div style={{fontSize:11,fontWeight:700,color:C.am,marginTop:3}}>{b.name}</div>
-        </div>)}
-      </div>}
-    </div>}
-  </div>);
-}
-
-/* ── RECIPE BATTLES ─────────────────────────────────────────── */
-const BATTLE_KEY='kai_battle';
-const BATTLE_SUBS_KEY='kai_battle_subs';
-const getBattle=()=>{try{return JSON.parse(localStorage.getItem(BATTLE_KEY)||'null');}catch{return null;}};
-const saveBattle=b=>localStorage.setItem(BATTLE_KEY,JSON.stringify(b));
-const getBattleSubs=()=>{try{return JSON.parse(localStorage.getItem(BATTLE_SUBS_KEY)||'[]');}catch{return[];}};
-const saveBattleSubs=s=>localStorage.setItem(BATTLE_SUBS_KEY,JSON.stringify(s));
-
-function RecipeBattlesView({C,t,lang,sess,priv,pub}){
-  const pl=lang==='pl';
-  const [battle,setBattleState]=useState(getBattle);
-  const [subs,setSubs]=useState([]);
-  const [subsLoading,setSubsLoading]=useState(true);
-  const [battleMsg,setBattleMsg]=useState(null);
-  const mySub=subs.find(s=>s.userId===sess?.id);
-  const daysLeft=battle?.endDate?Math.max(0,Math.ceil((new Date(battle.endDate)-Date.now())/86400000)):0;
-  const BATTLE_HINT_KEY='kai_battle_hint_seen';
-  const [hintSeen,setHintSeen]=useState(()=>{
-    try{return JSON.parse(localStorage.getItem(BATTLE_HINT_KEY)||'{}');}catch{return{};}
-  });
-  useEffect(()=>{
-    setSubsLoading(true);
-    getBattleSubmissions().then(d=>{setSubs(d);setSubsLoading(false);}).catch(()=>{setSubs(getBattleSubs());setSubsLoading(false);});
-  },[]);
-  const vote=async(subId)=>{
-    if(!sess)return;
-    try{const newVotes=await voteBattleSubmission(subId,sess.id);setSubs(prev=>prev.map(s=>s.id===subId?{...s,votes:newVotes}:s));}
-    catch{const next=subs.map(s=>({...s,votes:s.id===subId?(s.votes||[]).includes(sess.id)?s.votes:(s.votes||[]).concat(sess.id):(s.votes||[]).filter(v=>v!==sess.id)}));setSubs(next);}
-    const g=getGam();
-    const nextGam={...g,battleVotes:(g.battleVotes||0)+1};
-    saveGam(nextGam);
-    setBattleMsg({type:'ok',text:pl?'Dzięki za głos! Chcesz też obserwować autora?':'Thanks for voting! Maybe follow the author too?'});
-  };
-  const submit=async(recId)=>{
-    if(!sess||mySub)return;
-    const rec=priv.find(r=>r.id===recId)||pub.find(r=>r.id===recId);if(!rec)return;
-    try{const s=await submitToBattle(sess.id,sess.username,rec.id,rec.title,rec.photo||null);setSubs(prev=>[...prev,s]);}
-    catch(e){const s={id:gId(),userId:sess.id,username:sess.username,recipeId:rec.id,title:rec.title,photo:rec.photo||null,ts:Date.now(),votes:[]};const next=[...subs,s];saveBattleSubs(next);setSubs(next);}
-    const g=getGam();
-    const nextGam={...g,battleParticipations:(g.battleParticipations||0)+1};
-    saveGam(nextGam);
-    setBattleMsg({type:'ok',text:pl?'Przepis zgłoszony! Następny krok: oddaj głos na 3 inne przepisy.':'Submission sent! Next step: vote for 3 other recipes.'});
-  };
-  const sorted=[...subs].sort((a,b)=>(b.votes?.length||0)-(a.votes?.length||0));
-  return(<div style={{flex:1,overflowY:'auto',padding:'20px 24px',color:C.tx,maxWidth:700,margin:'0 auto',width:'100%'}}>
-    <h2 style={{fontFamily:FT,fontSize:22,color:C.am,marginBottom:4}}>⚔️ {pl?'Pojedynki przepisów':'Recipe Battles'}</h2>
-    <div style={{color:C.mu,fontSize:12,marginBottom:18}}>{pl?'Cotygodniowe wyzwania kulinarne':'Weekly culinary challenges'}</div>
-    {!battle||!battle.title?(<div style={{textAlign:'center',padding:'60px 0',color:C.mu}}>
-      <div style={{fontSize:52,marginBottom:12}}>⚔️</div>
-      <div style={{fontSize:18,fontFamily:FT,color:C.tx,marginBottom:6}}>{pl?'Brak aktywnego wyzwania':'No active challenge'}</div>
-      <div style={{fontSize:13,color:C.mu}}>{pl?'Admin ogłosi kolejne wyzwanie wkrótce!':'The admin will announce the next challenge soon!'}</div>
-    </div>):(
-      <div>
-        {!!battleMsg?.text&&<div style={{background:battleMsg.type==='ok'?`${C.gr}12`:`${C.rd}12`,border:`1px solid ${battleMsg.type==='ok'?C.gr:C.rd}33`,borderRadius:10,padding:'8px 12px',fontSize:12,color:battleMsg.type==='ok'?C.gr:C.rd,marginBottom:10}}>{battleMsg.text}</div>}
-        {daysLeft<=2&&!mySub&&!hintSeen?.[battle?.title]&&<div style={{background:`${C.rd}12`,border:`1px solid ${C.rd}33`,borderRadius:10,padding:'8px 12px',fontSize:12,color:C.rd,marginBottom:10,display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}>
-          <span>{pl?'Wyzwanie kończy się wkrótce - zgłoś przepis, żeby nie stracić serii!':'Challenge ends soon - submit a recipe to keep your streak alive!'}</span>
-          <button onClick={()=>{const next={...(hintSeen||{}),[battle?.title||'default']:1};setHintSeen(next);localStorage.setItem(BATTLE_HINT_KEY,JSON.stringify(next));}} style={{background:'none',border:'none',color:C.rd,cursor:'pointer',fontSize:11,textDecoration:'underline'}}>{pl?'Ukryj':'Hide'}</button>
-        </div>}
-        {/* Challenge card */}
-        <div style={{background:`${C.am}12`,border:`1px solid ${C.am}33`,borderRadius:14,padding:'18px 20px',marginBottom:20}}>
-          <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10}}>
-            <div>
-              <div style={{fontSize:11,color:C.am,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:4}}>{pl?'Wyzwanie tygodnia':'This week\'s challenge'}</div>
-              <div style={{fontFamily:FT,fontSize:20,color:C.tx,marginBottom:6}}>{battle.title}</div>
-              {battle.desc&&<div style={{fontSize:13,color:C.mu,lineHeight:1.6}}>{battle.desc}</div>}
-            </div>
-            {battle.endDate&&<div style={{flexShrink:0,textAlign:'center',background:daysLeft<=1?`${C.rd}22`:`${C.gr}18`,border:`1px solid ${daysLeft<=1?C.rd+'44':C.gr+'33'}`,borderRadius:10,padding:'8px 14px'}}>
-              <div style={{fontFamily:FT,fontSize:22,color:daysLeft<=1?C.rd:C.gr,fontWeight:700}}>{daysLeft}</div>
-              <div style={{fontSize:10,color:C.mu}}>{pl?'dni':'days'}</div>
-            </div>}
-          </div>
-          {sess&&!mySub&&priv.length>0&&<div style={{marginTop:14,borderTop:`1px solid ${C.am}22`,paddingTop:14}}>
-            <div style={{fontSize:12,color:C.mu,marginBottom:7}}>{pl?'Zgłoś swój przepis:':'Submit your recipe:'}</div>
-            <div style={{display:'flex',flexWrap:'wrap',gap:5}}>
-              {priv.slice(0,10).map(r=><button key={r.id} onClick={()=>submit(r.id)} style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:20,padding:'4px 11px',cursor:'pointer',fontSize:11,color:C.tx,fontFamily:FB}} onMouseEnter={e=>e.currentTarget.style.borderColor=C.am} onMouseLeave={e=>e.currentTarget.style.borderColor=C.bd}>{ME[r.meatType]||'🍽️'} {r.title}</button>)}
-            </div>
-          </div>}
-          {mySub&&<div style={{marginTop:12,background:`${C.gr}12`,border:`1px solid ${C.gr}33`,borderRadius:8,padding:'7px 12px',fontSize:12,color:C.gr}}>✓ {pl?'Twój przepis':'Your recipe'}: <strong>{mySub.title}</strong></div>}
-          {!sess&&<div style={{marginTop:12,fontSize:12,color:C.mu,textAlign:'center'}}>{pl?'Zaloguj się, aby wziąć udział':'Log in to participate'}</div>}
-        </div>
-        {/* Leaderboard */}
-        {sorted.length>0&&<div>
-          <div style={{color:C.mu,fontSize:11,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:10}}>{pl?'Wyniki':'Submissions'} ({sorted.length})</div>
-          {sorted.map((s,i)=>{const hasVoted=(s.votes||[]).includes(sess?.id);return(<div key={s.id} style={{background:i===0?`${C.am}12`:C.dim,border:`1px solid ${i===0?C.am+'33':C.bd}`,borderRadius:10,padding:'10px 14px',marginBottom:7,display:'flex',alignItems:'center',gap:10}}>
-            <span style={{fontWeight:800,fontSize:15,color:i===0?C.am:i===1?'#C0C0C0':i===2?'#cd7f32':C.mu,minWidth:22}}>{i===0?'🥇':i===1?'🥈':i===2?'🥉':`${i+1}.`}</span>
-            <div style={{flex:1,minWidth:0}}>
-              <div style={{fontWeight:600,fontSize:13,color:C.tx,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{s.title}</div>
-              <div style={{fontSize:10,color:C.mu}}>👤 {s.username}</div>
-            </div>
-            <button onClick={()=>vote(s.id)} disabled={!sess||s.userId===sess?.id} style={{background:hasVoted?`${C.rd}22`:C.dim,color:hasVoted?C.rd:C.mu,border:`1px solid ${hasVoted?C.rd+'44':C.bd}`,borderRadius:7,padding:'4px 10px',cursor:sess&&s.userId!==sess?.id?'pointer':'default',fontSize:12,fontFamily:FB,display:'flex',alignItems:'center',gap:4,flexShrink:0}}>
-              ❤️ <strong>{s.votes?.length||0}</strong>
-            </button>
-          </div>);})}
-        </div>}
-      </div>
-    )}
-  </div>);
-}
-
-/* ── GROUPS LOCAL STORAGE ───────────────────────────────────── */
-const GROUPS_KEY='kai_groups';const JOINED_KEY='kai_joined';
-const getGroups=()=>{try{return JSON.parse(localStorage.getItem(GROUPS_KEY)||'null')||[
-  {id:'pizza',icon:'🍕',name:'Miłośnicy pizzy',desc:'Wszystko o pizzy!',type:'public',members:['demo'],createdBy:'system',ts:0},
-  {id:'asian',icon:'🍣',name:'Kuchnia azjatycka',desc:'Azjatyckie smaki',type:'public',members:[],createdBy:'system',ts:0},
-  {id:'grill',icon:'🥩',name:'Grill Masters',desc:'BBQ i grillowanie',type:'public',members:[],createdBy:'system',ts:0},
-  {id:'healthy',icon:'🥗',name:'Zdrowe gotowanie',desc:'Zdrowe przepisy',type:'public',members:[],createdBy:'system',ts:0},
-  {id:'sweets',icon:'🍰',name:'Słodkości',desc:'Desery i wypieki',type:'public',members:[],createdBy:'system',ts:0},
-];}catch{return[];}};
-const saveGroups=g=>localStorage.setItem(GROUPS_KEY,JSON.stringify(g));
-const getJoined=()=>{try{return JSON.parse(localStorage.getItem(JOINED_KEY)||'[]');}catch{return[];}};
-const saveJoined=j=>localStorage.setItem(JOINED_KEY,JSON.stringify(j));
-
-/* ── COMMUNITY VIEW ──────────────────────────────────────────── */
-function CommunityView({C,t,lang,sess,pub,priv}){
-  const pl=lang==='pl';
-  const tier=getTier(sess);const tl=tierOf(tier,TIERS);
-  const communityLimits=getCommunityLimitsByTier(tier,TIERS);
-  const [tab,setTab]=useState('groups');
-  const [groups,setGroups]=useState(getGroups);
-  const [joined,setJoined]=useState(getJoined);
-  const [newGrpName,setNewGrpName]=useState('');
-  const [newGrpType,setNewGrpType]=useState('public');
-  const [newGrpIcon,setNewGrpIcon]=useState('🍽️');
-  const [showCreate,setShowCreate]=useState(false);
-  const [selGroup,setSelGroup]=useState(null);
-  const [grpTab,setGrpTab]=useState('recipes');
-  const [grpChatMsgs,setGrpChatMsgs]=useState([]);
-  const [grpChatIn,setGrpChatIn]=useState('');
-  const [grpChatLoading,setGrpChatLoading]=useState(false);
-  const [communityStatus,setCommunityStatus]=useState(()=>getSocialModuleStatus('community_groups'));
-  const [communityChatStatus,setCommunityChatStatus]=useState(()=>getSocialModuleStatus('community_group_chat'));
-  const [communityMsg,setCommunityMsg]=useState(null);
-  const tabS=id=>getTabButtonStyle(C,tab===id);
-  useEffect(()=>{
-    if(!communityMsg?.text)return;
-    const to=setTimeout(()=>setCommunityMsg(null),3500);
-    return()=>clearTimeout(to);
-  },[communityMsg]);
-  useEffect(()=>{
-    if(!selGroup?.id)return;
-    const fresh=groups.find(g=>g.id===selGroup.id);
-    if(fresh)setSelGroup(fresh);
-  },[groups,selGroup?.id]);
-  useEffect(()=>{
-    if(grpTab!=='chat'||!selGroup?.id||!sess?.id)return;
-    let alive=true;
-    setGrpChatLoading(true);
-    (async()=>{
-      try{
-        const data=await getCommunityGroupMessages(selGroup.id);
-        if(alive){
-          setGrpChatMsgs(data);
-          setCommunityChatStatus(getSocialModuleStatus('community_group_chat'));
-        }
-      }catch{
-        if(alive){
-          setGrpChatMsgs([]);
-          setCommunityChatStatus(getSocialModuleStatus('community_group_chat'));
-        }
-      }finally{
-        if(alive)setGrpChatLoading(false);
-      }
-    })();
-    const sub=subscribeCommunityGroupChat(selGroup.id,msg=>setGrpChatMsgs(prev=>mergeRealtimeMessages(prev,[msg],320)));
-    return()=>{
-      alive=false;
-      unsubscribeCommunityGroupChat(sub);
-    };
-  },[grpTab,selGroup?.id,sess?.id]);
-  const sendGroupChat=async()=>{
-    if(!grpChatIn.trim()||!selGroup?.id||!sess?.id)return;
-    if(!joined.includes(selGroup.id))return;
-    const text=grpChatIn.trim().slice(0,500);
-    setGrpChatIn('');
-    try{
-      await sendCommunityGroupMessage(selGroup.id,sess.id,sess.username,text);
-      setCommunityChatStatus(getSocialModuleStatus('community_group_chat'));
-      setCommunityMsg({type:'ok',text:pl?'Wiadomość grupowa wysłana.':'Group message sent.'});
-    }catch{
-      setCommunityChatStatus(getSocialModuleStatus('community_group_chat'));
-      setCommunityMsg({type:'err',text:pl?'Nie udało się wysłać wiadomości grupowej.':'Failed to send group message.'});
-      setGrpChatMsgs(prev=>mergeRealtimeMessages(prev,[{id:gId(),groupId:selGroup.id,userId:sess.id,userName:sess.username,text,createdAt:new Date().toISOString()}],320));
-    }
-  };
-  useEffect(()=>{
-    if(!sess?.id)return;
-    (async()=>{
-      try{
-        const remote=await getCommunityGroups();
-        setGroups(remote);
-        saveGroups(remote);
-        setCommunityStatus(getSocialModuleStatus('community_groups'));
-        const j=remote.filter(g=>(g.memberUserIds||[]).includes(sess.id)).map(g=>g.id);
-        setJoined(j);
-        saveJoined(j);
-      }catch{
-        setCommunityStatus(getSocialModuleStatus('community_groups'));
-      }
-    })();
-  },[sess?.id]);
-  const myJoined=joined.length;
-  const myCreated=groups.filter(g=>(g.createdById&&g.createdById===sess?.id)||(!g.createdById&&g.createdBy===sess?.username)).length;
-  const canCreate=communityLimits.canCreate&&myCreated<communityLimits.maxCreated;
-  const joinGroup=async id=>{
-    if(joined.includes(id))return;
-    const g=groups.find(x=>x.id===id);if(!g)return;
-    if(myJoined>=communityLimits.maxJoined){alert(pl?`Możesz należeć do maksymalnie ${communityLimits.maxJoined} grup jednocześnie`:`You can join up to ${communityLimits.maxJoined} groups at a time`);return;}
-    const username = sess?.username || '?';
-    try{
-      if(sess?.id){
-        await joinCommunityGroup(id,sess.id,username);
-        const remote=await getCommunityGroups();
-        setGroups(remote);saveGroups(remote);
-        setCommunityStatus(getSocialModuleStatus('community_groups'));
-        const j=remote.filter(gr=>(gr.memberUserIds||[]).includes(sess.id)).map(gr=>gr.id);
-        setJoined(j);saveJoined(j);
-        setCommunityMsg({type:'ok',text:pl?'Dołączono do grupy.':'Joined group.'});
-        return;
-      }
-    }catch{
-      setCommunityStatus(getSocialModuleStatus('community_groups'));
-      setCommunityMsg({type:'err',text:pl?'Nie udało się dołączyć do grupy.':'Failed to join group.'});
-    }
-    const next=[...joined,id];saveJoined(next);setJoined(next);
-    const updated=groups.map(x=>{
-      if(x.id!==id) return x;
-      const members = Array.from(new Set([...(x.members||[]), username]));
-      return {...x,members};
-    });
-    saveGroups(updated);setGroups(updated);
-    setCommunityMsg({type:'ok',text:pl?'Dołączono do grupy (lokalnie).':'Joined group (local).'});
-  };
-  const leaveGroup=async id=>{
-    const username = sess?.username || '?';
-    try{
-      if(sess?.id){
-        await leaveCommunityGroup(id,sess.id);
-        const remote=await getCommunityGroups();
-        setGroups(remote);saveGroups(remote);
-        setCommunityStatus(getSocialModuleStatus('community_groups'));
-        const j=remote.filter(gr=>(gr.memberUserIds||[]).includes(sess.id)).map(gr=>gr.id);
-        setJoined(j);saveJoined(j);
-        setCommunityMsg({type:'ok',text:pl?'Opuszczono grupę.':'Left group.'});
-        return;
-      }
-    }catch{
-      setCommunityStatus(getSocialModuleStatus('community_groups'));
-      setCommunityMsg({type:'err',text:pl?'Nie udało się opuścić grupy.':'Failed to leave group.'});
-    }
-    const next=joined.filter(x=>x!==id);saveJoined(next);setJoined(next);
-    const updated = groups.map(x=>{
-      if(x.id!==id) return x;
-      return {...x, members:(x.members||[]).filter(m=>m!==username)};
-    });
-    saveGroups(updated);setGroups(updated);
-    setCommunityMsg({type:'ok',text:pl?'Opuszczono grupę (lokalnie).':'Left group (local).'});
-  };
-  const createGroup=async()=>{
-    if(!newGrpName.trim())return;
-    if(!canCreate){alert(pl?`Tworzenie grup wymaga planu z funkcją społeczności (${communityLimits.maxCreated} własnych grup)`:`Group creation requires a social-enabled plan (${communityLimits.maxCreated} own groups)`);return;}
-    try{
-      if(sess?.id){
-        await createCommunityGroup(sess.id,sess.username,newGrpName.trim(),newGrpType,newGrpIcon);
-        const remote=await getCommunityGroups();
-        setGroups(remote);saveGroups(remote);
-        setCommunityStatus(getSocialModuleStatus('community_groups'));
-        const j=remote.filter(gr=>(gr.memberUserIds||[]).includes(sess.id)).map(gr=>gr.id);
-        setJoined(j);saveJoined(j);
-        setNewGrpName('');setShowCreate(false);
-        setCommunityMsg({type:'ok',text:pl?'Grupa utworzona.':'Group created.'});
-        return;
-      }
-    }catch{
-      setCommunityStatus(getSocialModuleStatus('community_groups'));
-      setCommunityMsg({type:'err',text:pl?'Nie udało się utworzyć grupy.':'Failed to create group.'});
-    }
-    const g={id:gId(),icon:newGrpIcon,name:newGrpName.trim(),desc:'',type:newGrpType,members:[sess?.username||'?'],createdBy:sess?.username,ts:Date.now()};
-    const updated=[...groups,g];saveGroups(updated);setGroups(updated);
-    const next=[...joined,g.id];saveJoined(next);setJoined(next);
-    setNewGrpName('');setShowCreate(false);
-    setCommunityMsg({type:'ok',text:pl?'Grupa utworzona lokalnie.':'Group created locally.'});
-  };
-  const myGroups=groups.filter(g=>joined.includes(g.id));
-  return(<div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden',color:C.tx}}>
-    {/* Family space banner for private Family tier */}
-    {tl.family&&<div style={{background:`${C.pu}15`,borderBottom:`1px solid ${C.pu}33`,padding:'6px 14px',display:'flex',alignItems:'center',gap:8,flexShrink:0}}>
-      <span style={{fontSize:14}}>🏠</span>
-      <span style={{fontSize:12,color:C.pu,fontWeight:700}}>{pl?'Prywatna Przestrzeń Rodziny jest dostępna w zakładce niżej':'Private Family Space is available in the tab below'}</span>
-    </div>}
-    <div style={{display:'flex',borderBottom:`1px solid ${C.bd}`,flexShrink:0,padding:'0 12px',background:C.card,overflowX:'auto'}}>
-      {[[`🏘️ ${pl?'Grupy':'Groups'}`,'groups'],...(tl.family?[[`🏠 ${pl?'Rodzina':'Family'}`,'fam']]:[])].map(([lb,id])=><button key={id} onClick={()=>setTab(id)} style={tabS(id)}>{lb}</button>)}
-    </div>
-    {(communityStatus?.mode==='degraded' || communityChatStatus?.mode==='degraded')&&<div style={{background:`${C.rd}12`,borderBottom:`1px solid ${C.rd}33`,padding:'6px 14px',fontSize:11,color:C.rd}}>
-      {pl?'Tryb awaryjny społeczności: część funkcji może działać lokalnie lub być ograniczona.':'Community degraded mode: some features may be local-only or limited.'}
-    </div>}
-    {!!communityMsg?.text&&<div style={{background:communityMsg.type==='err'?`${C.rd}12`:`${C.gr}12`,borderBottom:`1px solid ${communityMsg.type==='err'?C.rd:C.gr}33`,padding:'6px 14px',fontSize:11,color:communityMsg.type==='err'?C.rd:C.gr}}>{communityMsg.text}</div>}
-
-    {tab==='groups'&&selGroup&&(<div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden'}}>
-        <div style={{background:C.dim,padding:'10px 16px',display:'flex',alignItems:'center',gap:10,borderBottom:`1px solid ${C.bd}`,flexShrink:0}}>
-          <button onClick={()=>{setSelGroup(null);setGrpTab('recipes');}} style={{background:`${C.am}18`,color:C.am,border:`1px solid ${C.am}44`,borderRadius:7,padding:'5px 10px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>← Wróć</button>
-          <span style={{fontSize:20}}>{selGroup.icon}</span>
-          <div style={{flex:1}}><div style={{fontWeight:700,fontSize:14,color:C.tx}}>{selGroup.name}</div><div style={{fontSize:10,color:C.mu}}>{selGroup.members?.length||0} {pl?'członków':'members'} · {selGroup.type==='private'?'🔒 Prywatna':'🌍 Publiczna'}</div></div>
-        </div>
-        <div style={{display:'flex',borderBottom:`1px solid ${C.bd}`,flexShrink:0,background:C.card}}>
-          {[[pl?'📖 Przepisy':'📖 Recipes','recipes'],[pl?'💬 Chat grupy':'💬 Group chat','chat'],[pl?'👥 Członkowie':'👥 Members','members']].map(([lb,id])=>(
-            <button key={id} onClick={()=>setGrpTab(id)} style={{flex:1,padding:'8px',background:'none',border:'none',borderBottom:`2px solid ${grpTab===id?C.am:'transparent'}`,color:grpTab===id?C.am:C.mu,cursor:'pointer',fontSize:11,fontWeight:600,fontFamily:FB}}>{lb}</button>
-          ))}
-        </div>
-        <div style={{flex:1,overflowY:'auto',padding:'14px 16px'}}>
-          {grpTab==='recipes'&&(()=>{
-            const grpRecipes=(pub||[]).filter(r=>(selGroup.members||[]).includes(r.authorName)).slice(0,20);
-            if(grpRecipes.length===0) return <div style={{textAlign:'center',color:C.mu,padding:'40px 0',fontSize:13}}>{pl?'Brak przepisów w tej grupie.':'No recipes in this group yet.'}</div>;
-            return <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(150px,1fr))',gap:8}}>
-              {grpRecipes.map(r=>(
-                <div key={r.id} style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,overflow:'hidden'}}>
-                  {r.photo?<img src={r.photo} alt="" style={{width:'100%',height:80,objectFit:'cover'}}/>:<div style={{height:60,background:C.dim,display:'flex',alignItems:'center',justifyContent:'center',fontSize:24}}>{ME[r.meatType]||'🍽️'}</div>}
-                  <div style={{padding:'6px 8px'}}>
-                    <div style={{fontWeight:600,fontSize:11,color:C.tx,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.title}</div>
-                    <div style={{fontSize:10,color:C.mu}}>{r.authorName} · {r.timeMinutes}m</div>
-                  </div>
-                </div>
-              ))}
-            </div>;
-          })()}
-          {grpTab==='chat'&&(
-            <div style={{display:'flex',flexDirection:'column',height:'100%'}}>
-              {!joined.includes(selGroup.id)
-                ?<div style={{textAlign:'center',color:C.mu,padding:'40px 0',fontSize:13}}>{pl?'Dołącz do grupy, aby pisać na czacie.':'Join this group to use chat.'}</div>
-                :<>
-                  <div style={{flex:1,overflowY:'auto',maxHeight:280,display:'flex',flexDirection:'column',gap:6,paddingBottom:8}}>
-                    {grpChatLoading&&<div style={{textAlign:'center',color:C.mu,fontSize:12,padding:'10px 0'}}>⏳</div>}
-                    {!grpChatLoading&&grpChatMsgs.length===0&&<div style={{textAlign:'center',color:C.mu,fontSize:12,padding:'16px 0'}}>{pl?'Brak wiadomości. Napisz pierwszą!':'No messages yet. Be the first!'}</div>}
-                    {grpChatMsgs.map(m=><div key={m.id} style={{alignSelf:m.userId===sess?.id?'flex-end':'flex-start',maxWidth:'82%',background:m.userId===sess?.id?`${C.am}22`:C.dim,border:`1px solid ${m.userId===sess?.id?C.am+'55':C.bd}`,borderRadius:10,padding:'7px 9px'}}>
-                      <div style={{fontSize:10,color:C.mu,marginBottom:2,fontWeight:600}}>{m.userName}</div>
-                      <div style={{fontSize:12,color:C.tx,lineHeight:1.45,whiteSpace:'pre-wrap'}}>{m.text}</div>
-                      <div style={{fontSize:9,color:C.mu,marginTop:3,textAlign:'right'}}>{new Date(m.createdAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</div>
-                    </div>)}
-                  </div>
-                  <div style={{display:'flex',gap:6,paddingTop:8,borderTop:`1px solid ${C.bd}`}}>
-                    <textarea value={grpChatIn} onChange={e=>setGrpChatIn(e.target.value)} maxLength={500} placeholder={pl?'Napisz wiadomość...':'Write a message...'} style={{flex:1,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'7px 9px',fontSize:12,fontFamily:FB,resize:'none',minHeight:52,outline:'none'}}/>
-                    <button onClick={sendGroupChat} disabled={!grpChatIn.trim()} style={{background:grpChatIn.trim()?C.am:C.dim,color:grpChatIn.trim()?'#000':C.mu,border:'none',borderRadius:8,padding:'8px 12px',cursor:grpChatIn.trim()?'pointer':'default',fontWeight:700,fontSize:12,fontFamily:FB}}>➤</button>
-                  </div>
-                </>}
-            </div>
-          )}
-          {grpTab==='members'&&(
-            <div style={{display:'flex',flexDirection:'column',gap:5}}>
-              {(selGroup.members||[]).length===0
-                ?<div style={{color:C.mu,fontSize:13,textAlign:'center',padding:'20px 0'}}>{pl?'Brak członków':'No members yet'}</div>
-                :(selGroup.members||[]).map((m,i)=>(
-                  <div key={i} style={{display:'flex',alignItems:'center',gap:8,padding:'7px 10px',background:C.dim,borderRadius:8}}>
-                    <span style={{fontSize:16}}>👤</span>
-                    <span style={{fontSize:13,fontWeight:600,color:C.tx}}>{m}</span>
-                    {selGroup.createdBy===m&&<span style={{fontSize:9,background:`${C.am}22`,color:C.am,borderRadius:4,padding:'1px 5px',fontWeight:700}}>ADMIN</span>}
-                  </div>
-                ))
-              }
-            </div>
-          )}
-        </div>
-      </div>)}
-    {tab==='groups'&&!selGroup&&(<div style={{flex:1,overflowY:'auto',padding:'16px 20px'}}>
-      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14}}>
-        <span style={{fontFamily:FT,color:C.am,fontSize:18}}>🏘️ {pl?'Grupy kulinarne':'Culinary Groups'}</span>
-        {canCreate&&<button onClick={()=>setShowCreate(v=>!v)} style={{background:`${C.am}18`,color:C.am,border:`1px solid ${C.am}44`,borderRadius:7,padding:'5px 12px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>+ {pl?'Utwórz grupę':'Create group'}</button>}
-      </div>
-      {/* Tier info */}
-      <div style={{background:`${C.bl}10`,border:`1px solid ${C.bl}22`,borderRadius:8,padding:'7px 11px',fontSize:11,color:C.mu,marginBottom:14}}>
-        {pl?'Możesz dołączyć do max ':'You can join up to '}<strong style={{color:C.tx}}>{communityLimits.maxJoined}</strong>{pl?' grup jednocześnie':' groups at once'}{'. '}
-        {canCreate
-          ?<span style={{color:C.gr}}>{pl?`Możesz stworzyć ${communityLimits.maxCreated} własn${communityLimits.maxCreated===1?'ą':'e'} grup${communityLimits.maxCreated===1?'ę':'y'}`:`You can create up to ${communityLimits.maxCreated} own groups`}</span>
-          :myCreated>=communityLimits.maxCreated&&communityLimits.maxCreated>0
-            ?<span style={{color:C.am}}>{pl?'Masz już maksymalną liczbę własnych grup':'You reached your own-group limit'}</span>
-            :<span style={{color:C.mu}}>{pl?'Tworzenie grup niedostępne w tym planie':'Group creation unavailable for this plan'}</span>}
-      </div>
-      {/* Create group form */}
-      {showCreate&&<div style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:10,padding:'14px',marginBottom:16}}>
-        <div style={{fontWeight:700,fontSize:13,color:C.tx,marginBottom:10}}>{pl?'Nowa grupa':'New group'}</div>
-        <div style={{display:'flex',gap:6,marginBottom:8}}>
-          <select value={newGrpIcon} onChange={e=>setNewGrpIcon(e.target.value)} style={{background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:6,padding:'5px',fontSize:18,cursor:'pointer',width:50}}>
-            {['🍕','🍣','🥩','🥗','🍰','🍜','🍔','🌮','🍱','🥘','🍲','🧆','🥪','🌍','👨‍🍳'].map(ic=><option key={ic} value={ic}>{ic}</option>)}
-          </select>
-          <input value={newGrpName} onChange={e=>setNewGrpName(e.target.value)} placeholder={pl?'Nazwa grupy...':'Group name...'} style={{flex:1,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:6,padding:'5px 8px',fontSize:13,fontFamily:FB,outline:'none'}}/>
-        </div>
-        <div style={{display:'flex',gap:6,marginBottom:8}}>
-          {[['public',pl?'🌍 Publiczna':'🌍 Public'],['private',pl?'🔒 Prywatna':'🔒 Private']].map(([v,lb])=><button key={v} onClick={()=>setNewGrpType(v)} style={{flex:1,background:newGrpType===v?`${C.am}22`:C.dim,color:newGrpType===v?C.am:C.mu,border:`1px solid ${newGrpType===v?C.am+'44':C.bd}`,borderRadius:6,padding:'5px',cursor:'pointer',fontSize:12,fontFamily:FB}}>{lb}</button>)}
-        </div>
-        <button onClick={createGroup} disabled={!newGrpName.trim()} style={{width:'100%',background:newGrpName.trim()?C.am:C.dim,color:newGrpName.trim()?'#000':C.mu,border:'none',borderRadius:7,padding:'7px',cursor:newGrpName.trim()?'pointer':'default',fontWeight:700,fontSize:13,fontFamily:FB}}>{pl?'Utwórz':'Create'}</button>
-      </div>}
-      {/* My groups */}
-      {myGroups.length>0&&<div style={{marginBottom:16}}>
-        <div style={{color:C.mu,fontSize:10,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>{pl?'Moje grupy':'My groups'}</div>
-        {myGroups.map(g=><div key={g.id} style={{background:`${C.pu}12`,border:`1px solid ${C.pu}33`,borderRadius:10,padding:'10px 13px',marginBottom:6,display:'flex',alignItems:'center',gap:10}}>
-          <span style={{fontSize:22}}>{g.icon}</span>
-          <div style={{flex:1}}><div style={{fontWeight:700,fontSize:13,color:C.tx}}>{g.name}</div><div style={{fontSize:10,color:C.mu}}>{g.members?.length||1} {pl?'członków':'members'} · {g.type==='private'?(pl?'🔒 Prywatna':'🔒 Private'):(pl?'🌍 Publiczna':'🌍 Public')}</div></div>
-          <button onClick={()=>leaveGroup(g.id)} style={{background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}33`,borderRadius:6,padding:'3px 9px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{pl?'Opuść':'Leave'}</button>
-        </div>)}
-      </div>}
-      {/* All groups */}
-      <div style={{color:C.mu,fontSize:10,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>{pl?'Wszystkie grupy':'All groups'}</div>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(170px,1fr))',gap:10}}>
-        {groups.filter(g=>g.type==='public'||joined.includes(g.id)).map(g=>{const isJoined=joined.includes(g.id);return(<div key={g.id} style={{background:C.dim,border:`1px solid ${isJoined?C.am+'44':C.bd}`,borderRadius:12,padding:'13px',cursor:'pointer',transition:'all .15s'}} onMouseEnter={e=>e.currentTarget.style.borderColor=isJoined?C.am:C.am+'77'} onMouseLeave={e=>e.currentTarget.style.borderColor=isJoined?C.am+'44':C.bd} onClick={()=>{setSelGroup(g);setGrpTab('recipes');}}>
-          <div style={{fontSize:28,marginBottom:5}}>{g.icon}</div>
-          <div style={{fontWeight:700,color:C.tx,fontSize:13,marginBottom:2}}>{g.name}</div>
-          <div style={{color:C.mu,fontSize:10,marginBottom:8}}>{g.members?.length||0} {pl?'os.':'mbrs'} {g.type==='private'?'🔒':''}</div>
-          <button onClick={e=>{e.stopPropagation();isJoined?leaveGroup(g.id):joinGroup(g.id);}} style={{width:'100%',background:isJoined?`${C.gr}18`:C.am,color:isJoined?C.gr:'#000',border:`1px solid ${isJoined?C.gr+'44':'transparent'}`,borderRadius:8,padding:'4px',cursor:'pointer',fontSize:11,fontWeight:700,fontFamily:FB}}>
-            {isJoined?(pl?'✓ Dołączyłeś':'✓ Joined'):(pl?'Dołącz':'Join')}
-          </button>
-        </div>);})}
-      </div>
-    </div>)}
-
-    {tab==='fam'&&tl.family&&sess&&(
-      <FamilySpace C={C} t={t} sess={sess} priv={priv||[]}/>
-    )}
-  </div>);
-}
-
 /* ── PROFILE PAGE THEMES ────────────────────────────────────── */
 const PROF_PAGE_THEMES={
   none:       {name:'Brak',icon:'⬛',bg:null,free:true,decor:[]},
@@ -4811,12 +3851,18 @@ export default function App(){
   } = useRecipeDnDOrder(priv);
   const [initialDMUser,setInitialDMUser]=useState(null);
   const [showOnboard,setShowOnboard]=useState(false);
+  const [plannerShopToast,setPlannerShopToast]=useState(null);
+  useEffect(()=>{
+    if(!plannerShopToast?.text)return;
+    const id=setTimeout(()=>setPlannerShopToast(null),4200);
+    return()=>clearTimeout(id);
+  },[plannerShopToast]);
   const toggleShop=r=>{setShopList(sl=>sl.some(x=>x.id===r.id)?sl.filter(x=>x.id!==r.id):[...sl,r]);};
   const inShop=r=>shopList.some(x=>x.id===r?.id);
   const addPlannedToShopping=recIds=>{
     const ids=[...new Set((recIds||[]).filter(Boolean))];
     if(!ids.length){
-      alert(lang==='pl'?'Brak zaplanowanych przepisów do dodania.':'No planned recipes to add.');
+      setPlannerShopToast({type:'warn',text:lang==='pl'?'Brak zaplanowanych przepisów do dodania.':'No planned recipes to add.'});
       return;
     }
     const allRecipes=[...priv,...pub];
@@ -4835,8 +3881,8 @@ export default function App(){
       });
       return next;
     });
-    if(added>0)alert(lang==='pl'?`Dodano ${added} przepis(y) z planera do listy zakupów.`:`Added ${added} planned recipe(s) to shopping list.`);
-    else alert(lang==='pl'?'Wszystkie przepisy z planera są już na liście.':'All planned recipes are already in shopping list.');
+    if(added>0)setPlannerShopToast({type:'ok',text:lang==='pl'?`Dodano ${added} przepis(y) z planera do listy zakupów.`:`Added ${added} planned recipe(s) to shopping list.`});
+    else setPlannerShopToast({type:'ok',text:lang==='pl'?'Wszystkie przepisy z planera są już na liście.':'All planned recipes are already in shopping list.'});
   };
   const [viewingUser,setViewingUser]=useState(null);const [viewingUserFull,setViewingUserFull]=useState(null);
   const openShop=()=>setShowUnifiedShop(true);
@@ -5060,6 +4106,29 @@ export default function App(){
         }}
       />
       <BootErrorBanner C={C} bootErr={bootErr} bootStatus={bootStatus} lang={lang} onRetry={()=>window.location.reload()} />
+      {!!plannerShopToast?.text&&(
+        <div
+          role="status"
+          style={{
+            position:'fixed',
+            left:'50%',
+            transform:'translateX(-50%)',
+            bottom: isMobile ? 'calc(88px + env(safe-area-inset-bottom))' : 24,
+            zIndex: 4000,
+            maxWidth: 'min(92vw, 420px)',
+            padding: '10px 16px',
+            borderRadius: 12,
+            fontSize: 13,
+            fontFamily: FB,
+            boxShadow: '0 12px 32px rgba(0,0,0,0.45)',
+            background: plannerShopToast.type==='warn' ? `${C.rd}18` : `${C.gr}16`,
+            color: plannerShopToast.type==='warn' ? C.rd : C.gr,
+            border: `1px solid ${plannerShopToast.type==='warn' ? `${C.rd}44` : `${C.gr}44`}`,
+          }}
+        >
+          {plannerShopToast.text}
+        </div>
+      )}
       {!isMobile&&(
         <DesktopTopNav
           ui={{ C, FB, lang, t }}
