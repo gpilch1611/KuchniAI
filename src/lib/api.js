@@ -495,17 +495,15 @@ export async function rateRecipe(recipeId, rating) {
   const session = await getSession();
   if (!session) return;
 
-  await supabase
-    .from("recipe_ratings")
-    .upsert(
-      {
-        recipe_id: recipeId,
-        user_id: session.user.id,
-        rating,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "recipe_id,user_id" }
-    );
+  await supabase.from("recipe_ratings").upsert(
+    {
+      recipe_id: recipeId,
+      user_id: session.user.id,
+      rating,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "recipe_id,user_id" }
+  );
   return getPublicRecipe(recipeId);
 }
 
@@ -586,18 +584,16 @@ export async function getAiUsage(userId) {
 export async function recordAiUse(userId) {
   const usage = await getAiUsage(userId);
   const count = (usage.date === today() ? usage.count : 0) + 1;
-  const { error } = await supabase
-    .from("ai_usage")
-    .upsert(
-      {
-        user_id: userId,
-        date: today(),
-        count,
-        last_used: Date.now(),
-        reward_count: usage.reward_count,
-      },
-      { onConflict: "user_id" }
-    );
+  const { error } = await supabase.from("ai_usage").upsert(
+    {
+      user_id: userId,
+      date: today(),
+      count,
+      last_used: Date.now(),
+      reward_count: usage.reward_count,
+    },
+    { onConflict: "user_id" }
+  );
   if (error && typeof import.meta !== "undefined" && import.meta.env?.DEV) {
     console.warn("[recordAiUse]", error);
   }
