@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { getAllUsers, importDirectMessages } from '../lib/api.js';
+import { getPublicProfilesByUsernames, importDirectMessages } from '../lib/api.js';
 
 const DM_KEY = 'kai_dms';
 const DM_MIGRATED_KEY = 'kai_dms_migrated_v1';
@@ -48,7 +48,7 @@ export function useDirectMessagesMigration(sess) {
           return;
         }
 
-        const users = await getAllUsers();
+        const users = await getPublicProfilesByUsernames(peerNames);
         if (!alive) return;
         const byName = new Map((users || []).map(u => [String(u.username || '').toLowerCase(), u]));
         const payload = [];
