@@ -29,7 +29,7 @@ import {
   joinCommunityGroup,
   leaveCommunityGroup,
   getSocialModuleStatus,
-} from '../lib/api/social.js';
+} from "../lib/api/social.js";
 
 export {
   getFavorites,

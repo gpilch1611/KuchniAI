@@ -15,7 +15,13 @@ import { getGam } from "../lib/gamState.js";
 
 const LEAGUES = [
   { id: "diamond", icon: "💎", name: { pl: "Diament", en: "Diamond" }, color: "#00d4ff", min: 100 },
-  { id: "platinum", icon: "🔮", name: { pl: "Platyna", en: "Platinum" }, color: "#a78bfa", min: 50 },
+  {
+    id: "platinum",
+    icon: "🔮",
+    name: { pl: "Platyna", en: "Platinum" },
+    color: "#a78bfa",
+    min: 50,
+  },
   { id: "gold", icon: "🏆", name: { pl: "Złoto", en: "Gold" }, color: "#f59e0b", min: 20 },
   { id: "silver", icon: "🥈", name: { pl: "Srebro", en: "Silver" }, color: "#C0C0C0", min: 5 },
   { id: "bronze", icon: "🥉", name: { pl: "Brąz", en: "Bronze" }, color: "#cd7f32", min: 0 },
@@ -26,7 +32,10 @@ export default function RankingsView({ C, pub, lang }) {
   const [tab, setTab] = useState("recipes");
   const [streakBoard, setStreakBoard] = useState([]);
   useEffect(() => {
-    if (tab === "streaks") getStreakLeaderboard().then((d) => setStreakBoard(d)).catch(() => {});
+    if (tab === "streaks")
+      getStreakLeaderboard()
+        .then((d) => setStreakBoard(d))
+        .catch(() => {});
   }, [tab]);
   const tabs = [
     ["recipes", pl ? "🏆 Przepisy" : "🏆 Recipes"],
@@ -67,7 +76,12 @@ export default function RankingsView({ C, pub, lang }) {
         }}
       >
         {tabs.map(([id, lb]) => (
-          <button key={id} type="button" onClick={() => setTab(id)} style={getTabButtonStyle(C, tab === id)}>
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            style={getTabButtonStyle(C, tab === id)}
+          >
             {lb}
           </button>
         ))}
@@ -78,7 +92,9 @@ export default function RankingsView({ C, pub, lang }) {
             {pl ? "Najwyżej oceniane przepisy (min. 1 ocena)" : "Top rated recipes (min. 1 rating)"}
           </div>
           {topRecipes.length === 0 ? (
-            <div style={{ color: C.mu, textAlign: "center", padding: 24 }}>{pl ? "Brak danych" : "No data"}</div>
+            <div style={{ color: C.mu, textAlign: "center", padding: 24 }}>
+              {pl ? "Brak danych" : "No data"}
+            </div>
           ) : (
             topRecipes.map((r, i) => (
               <div key={r.id} style={getRankingMedalStyle(C, i)}>
@@ -96,7 +112,8 @@ export default function RankingsView({ C, pub, lang }) {
                     {r.title}
                   </div>
                   <div style={{ fontSize: 11, color: C.mu }}>
-                    👤{r.authorName} · {Object.keys(r.ratings || {}).length} {pl ? "ocen" : "ratings"}
+                    👤{r.authorName} · {Object.keys(r.ratings || {}).length}{" "}
+                    {pl ? "ocen" : "ratings"}
                   </div>
                 </div>
                 <span
@@ -260,7 +277,9 @@ export default function RankingsView({ C, pub, lang }) {
       {tab === "leagues" && (
         <div>
           <div style={{ color: C.mu, fontSize: 11, marginBottom: 14 }}>
-            {pl ? "Ligi oparte na łącznej liczbie polubień przepisów" : "Leagues based on total recipe likes"}
+            {pl
+              ? "Ligi oparte na łącznej liczbie polubień przepisów"
+              : "Leagues based on total recipe likes"}
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 18 }}>
             {[...LEAGUES].reverse().map((l) => (
@@ -279,9 +298,7 @@ export default function RankingsView({ C, pub, lang }) {
                 <div style={{ fontWeight: 700, fontSize: 12, color: l.color, marginTop: 3 }}>
                   {l.name[lang] || l.name.pl}
                 </div>
-                <div style={{ fontSize: 10, color: C.mu }}>
-                  ≥{l.min} ❤️
-                </div>
+                <div style={{ fontSize: 10, color: C.mu }}>≥{l.min} ❤️</div>
               </div>
             ))}
           </div>
@@ -297,7 +314,9 @@ export default function RankingsView({ C, pub, lang }) {
             {pl ? "Autorzy według ligi" : "Authors by league"}
           </div>
           {leagueAuthors.length === 0 ? (
-            <div style={{ color: C.mu, textAlign: "center", padding: 24 }}>{pl ? "Brak danych" : "No data"}</div>
+            <div style={{ color: C.mu, textAlign: "center", padding: 24 }}>
+              {pl ? "Brak danych" : "No data"}
+            </div>
           ) : (
             leagueAuthors.map((a, i) => (
               <div
@@ -316,7 +335,9 @@ export default function RankingsView({ C, pub, lang }) {
                 <span style={{ fontSize: 18, minWidth: 24 }}>{a.league.icon}</span>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 600, fontSize: 13 }}>{a.name}</div>
-                  <div style={{ fontSize: 11, color: C.mu }}>{a.league.name[lang] || a.league.name.pl}</div>
+                  <div style={{ fontSize: 11, color: C.mu }}>
+                    {a.league.name[lang] || a.league.name.pl}
+                  </div>
                 </div>
                 <span
                   style={{
@@ -337,7 +358,9 @@ export default function RankingsView({ C, pub, lang }) {
       )}
       {tab === "badges" && (
         <div>
-          <div style={{ color: C.mu, fontSize: 11, marginBottom: 12 }}>{pl ? "Twoje odznaki" : "Your badges"}</div>
+          <div style={{ color: C.mu, fontSize: 11, marginBottom: 12 }}>
+            {pl ? "Twoje odznaki" : "Your badges"}
+          </div>
           {gam.badges?.length === 0 ? (
             <div style={{ color: C.mu, textAlign: "center", padding: 24 }}>
               {pl ? "Brak odznak. Gotuj, aby zdobywać!" : "No badges yet. Start cooking!"}
@@ -356,7 +379,9 @@ export default function RankingsView({ C, pub, lang }) {
                   }}
                 >
                   <div style={{ fontSize: 28 }}>{b.icon}</div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: C.am, marginTop: 3 }}>{b.name}</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: C.am, marginTop: 3 }}>
+                    {b.name}
+                  </div>
                 </div>
               ))}
             </div>

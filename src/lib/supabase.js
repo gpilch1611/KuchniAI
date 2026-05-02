@@ -1,15 +1,16 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from "@supabase/supabase-js";
 
-const url  = import.meta.env.VITE_SUPABASE_URL;
+const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 const isPlaceholder =
   !url ||
   !anonKey ||
-  String(url).includes('your-project-id') ||
-  String(anonKey).includes('your-anon-key');
+  String(url).includes("your-project-id") ||
+  String(anonKey).includes("your-anon-key");
 
-const missingCfgMsg = 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env (replace placeholder values)';
+const missingCfgMsg =
+  "Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env (replace placeholder values)";
 
 const fail = () => {
   throw new Error(missingCfgMsg);
@@ -43,7 +44,7 @@ const notConfiguredClient = {
   removeChannel: () => {},
 };
 
-export const supabase = (!isPlaceholder)
+export const supabase = !isPlaceholder
   ? createClient(url, anonKey, {
       auth: {
         persistSession: true,
@@ -57,7 +58,7 @@ export const supabase = (!isPlaceholder)
  * SIGNED_IN / TOKEN_REFRESHED but not on INITIAL_SESSION — after a full page reload the
  * socket can stay on the anon key until refresh, so RLS delivers no row events.
  */
-if (!isPlaceholder && supabase.realtime && typeof supabase.realtime.setAuth === 'function') {
+if (!isPlaceholder && supabase.realtime && typeof supabase.realtime.setAuth === "function") {
   const rt = supabase.realtime;
   /** setAuth is async; JWT must be applied before postgres_changes subscribe or RLS yields no events. */
   const pushRealtimeJwt = async (session) => {
@@ -66,7 +67,7 @@ if (!isPlaceholder && supabase.realtime && typeof supabase.realtime.setAuth === 
   };
   void supabase.auth.getSession().then(({ data }) => pushRealtimeJwt(data?.session));
   supabase.auth.onAuthStateChange((event, session) => {
-    if (event === 'INITIAL_SESSION') void pushRealtimeJwt(session);
+    if (event === "INITIAL_SESSION") void pushRealtimeJwt(session);
   });
 }
 

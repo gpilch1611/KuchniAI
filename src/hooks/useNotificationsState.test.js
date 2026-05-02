@@ -1,9 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import {
-  refreshMyCommentsCount,
-  useNotificationsState,
-} from "./useNotificationsState.js";
+import { refreshMyCommentsCount, useNotificationsState } from "./useNotificationsState.js";
 import * as api from "../lib/api.js";
 
 describe("refreshMyCommentsCount", () => {
@@ -32,14 +29,10 @@ describe("refreshMyCommentsCount", () => {
 describe("useNotificationsState", () => {
   it("clears notification count and persists seen timestamp", async () => {
     const setShowNotif = vi.fn();
-    const setNotifSeenAtSpy = vi
-      .spyOn(api, "setNotifSeenAt")
-      .mockResolvedValue(undefined);
+    const setNotifSeenAtSpy = vi.spyOn(api, "setNotifSeenAt").mockResolvedValue(undefined);
     const sess = { id: "u-1" };
 
-    const { result } = renderHook(() =>
-      useNotificationsState({ sess, setShowNotif }),
-    );
+    const { result } = renderHook(() => useNotificationsState({ sess, setShowNotif }));
 
     act(() => {
       result.current.setNc(4);

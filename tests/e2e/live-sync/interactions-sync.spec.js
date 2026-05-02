@@ -1,5 +1,5 @@
-import { test, expect } from './two-tab.fixture.js';
-import { dismissBlockingOverlays, ensureLoggedInBoth } from './helpers/auth.js';
+import { test, expect } from "./two-tab.fixture.js";
+import { dismissBlockingOverlays, ensureLoggedInBoth } from "./helpers/auth.js";
 import {
   commentInput,
   discoverRecipesTabButton,
@@ -7,11 +7,11 @@ import {
   favoriteToggleButton,
   recipeCardButton,
   sendCommentButton,
-} from './helpers/selectors.js';
-import { readFirstRecipeTitle, waitForRecipeVisible, waitForTextVisible } from './helpers/waits.js';
+} from "./helpers/selectors.js";
+import { readFirstRecipeTitle, waitForRecipeVisible, waitForTextVisible } from "./helpers/waits.js";
 
-test.describe('live-sync interactions', () => {
-  test('comment and favorite state sync between tabs', async ({ twoTabs }) => {
+test.describe("live-sync interactions", () => {
+  test("comment and favorite state sync between tabs", async ({ twoTabs }) => {
     const { pageA, pageB } = twoTabs;
     await ensureLoggedInBoth(pageA, pageB);
     await dismissBlockingOverlays(pageA);
@@ -39,7 +39,7 @@ test.describe('live-sync interactions', () => {
     const targetFavoriteLabel = (await favoriteToggleButton(pageA).innerText()).trim();
     await expect
       .poll(async () => (await favoriteToggleButton(pageB).innerText()).trim(), {
-        message: 'Waiting for favorite state to match first tab',
+        message: "Waiting for favorite state to match first tab",
         timeout: 30_000,
       })
       .toBe(targetFavoriteLabel);
@@ -49,7 +49,7 @@ test.describe('live-sync interactions', () => {
     const restoredFavoriteLabel = (await favoriteToggleButton(pageA).innerText()).trim();
     await expect
       .poll(async () => (await favoriteToggleButton(pageB).innerText()).trim(), {
-        message: 'Waiting for favorite state cleanup sync',
+        message: "Waiting for favorite state cleanup sync",
         timeout: 30_000,
       })
       .toBe(restoredFavoriteLabel || initialFavoriteLabelA);

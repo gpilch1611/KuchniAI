@@ -252,7 +252,8 @@ export const PROFILE_FRAME_STYLES = {
   },
   chef_diamond: {
     borderColor: "rgba(0,212,255,0.76)",
-    boxShadow: "0 16px 36px rgba(0,0,0,0.42), 0 0 16px rgba(0,212,255,0.2), inset 0 0 0 1px rgba(0,212,255,0.24)",
+    boxShadow:
+      "0 16px 36px rgba(0,0,0,0.42), 0 0 16px rgba(0,212,255,0.2), inset 0 0 0 1px rgba(0,212,255,0.24)",
   },
   gold: {
     borderColor: "rgba(255,215,120,0.78)",
@@ -269,7 +270,11 @@ export const PROFILE_FRAME_STYLES = {
 
 export const PROFILE_ACCENT_STYLES = {
   none: {},
-  crimson: { chipBg: "rgba(248,113,113,0.16)", chipBd: "rgba(248,113,113,0.45)", chipTx: "#fda4af" },
+  crimson: {
+    chipBg: "rgba(248,113,113,0.16)",
+    chipBd: "rgba(248,113,113,0.45)",
+    chipTx: "#fda4af",
+  },
   arcane: { chipBg: "rgba(167,139,250,0.16)", chipBd: "rgba(167,139,250,0.45)", chipTx: "#c4b5fd" },
 };
 

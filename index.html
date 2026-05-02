@@ -4,9 +4,15 @@
     <meta charset="UTF-8" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&amp;family=DM+Sans:wght@300;400;500;600&amp;display=swap" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&amp;family=DM+Sans:wght@300;400;500;600&amp;display=swap"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="KuchniAI — przepisy kulinarne generowane przez AI, planer posiłków i społeczność kulinarna." />
+    <meta
+      name="description"
+      content="KuchniAI — przepisy kulinarne generowane przez AI, planer posiłków i społeczność kulinarna."
+    />
     <meta name="theme-color" content="#f59e0b" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,7 +22,10 @@
 
     <!-- Open Graph -->
     <meta property="og:title" content="KuchniAI — Przepisy z AI" />
-    <meta property="og:description" content="Generuj przepisy przez AI, planuj posiłki i dołącz do kulinarnej społeczności." />
+    <meta
+      property="og:description"
+      content="Generuj przepisy przez AI, planuj posiłki i dołącz do kulinarnej społeczności."
+    />
     <meta property="og:type" content="website" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -26,7 +35,11 @@
 
     <style>
       /* Prevent FOUC on startup */
-      body { margin: 0; background: #0f0f0f; -webkit-tap-highlight-color: transparent; }
+      body {
+        margin: 0;
+        background: #0f0f0f;
+        -webkit-tap-highlight-color: transparent;
+      }
     </style>
   </head>
   <body>
@@ -34,10 +47,10 @@
     <script type="module" src="/main.jsx"></script>
     <script>
       // PWA service worker registration (skip on localhost/dev)
-      const isLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname);
-      if ('serviceWorker' in navigator && !isLocalhost) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js').catch(() => {});
+      const isLocalhost = ["localhost", "127.0.0.1"].includes(location.hostname);
+      if ("serviceWorker" in navigator && !isLocalhost) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("/sw.js").catch(() => {});
         });
       }
     </script>

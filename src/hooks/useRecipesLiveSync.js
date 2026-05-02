@@ -1,10 +1,10 @@
-import { useEffect, useRef } from 'react';
-import { getMyRecipes, getPublicRecipe, getPublicRecipes } from '../lib/api.js';
-import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
-import { createObservabilityLogger, safeObsError } from '../lib/observability.js';
+import { useEffect, useRef } from "react";
+import { getMyRecipes, getPublicRecipe, getPublicRecipes } from "../lib/api.js";
+import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+import { createObservabilityLogger, safeObsError } from "../lib/observability.js";
 
-const RECIPES_SYNC_KEY = 'kai_recipes_sync_ping';
-const log = createObservabilityLogger('live.recipes');
+const RECIPES_SYNC_KEY = "kai_recipes_sync_ping";
+const log = createObservabilityLogger("live.recipes");
 
 /**
  * Live refresh for recipes + interactions.
@@ -14,7 +14,7 @@ export function useRecipesLiveSync({ appReady, userId, setPriv, setPub }) {
   const timerRef = useRef(null);
   const inFlightRef = useRef(false);
   const lastSignalAtRef = useRef(0);
-  const lastChannelStatusRef = useRef('');
+  const lastChannelStatusRef = useRef("");
 
   useEffect(() => {
     if (!appReady || !isSupabaseConfigured) return undefined;
@@ -33,7 +33,7 @@ export function useRecipesLiveSync({ appReady, userId, setPriv, setPub }) {
         setPub(pub || []);
         if (userId && Array.isArray(priv)) setPriv(priv);
       } catch {
-        log.warn('refresh_failed', { hasUser: Boolean(userId) });
+        log.warn("refresh_failed", { hasUser: Boolean(userId) });
         /* keep existing UI state on transient network failures */
       } finally {
         inFlightRef.current = false;
@@ -65,7 +65,7 @@ export function useRecipesLiveSync({ appReady, userId, setPriv, setPub }) {
           return next;
         });
       } catch {
-        log.debug('patch_single_recipe_failed', { hasRecipeId: Boolean(recipeId) });
+        log.debug("patch_single_recipe_failed", { hasRecipeId: Boolean(recipeId) });
         scheduleRefresh();
       }
     };
@@ -82,46 +82,58 @@ export function useRecipesLiveSync({ appReady, userId, setPriv, setPub }) {
     };
 
     const channel = supabase
-      .channel(`recipes_live_${userId || 'guest'}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipe_likes' }, (payload) => {
-        const recipeId = payload?.new?.recipe_id || payload?.old?.recipe_id;
-        if (recipeId) void patchPublicRecipe(recipeId);
-        else scheduleRefresh();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipe_ratings' }, (payload) => {
-        const recipeId = payload?.new?.recipe_id || payload?.old?.recipe_id;
-        if (recipeId) void patchPublicRecipe(recipeId);
-        else scheduleRefresh();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipe_comments' }, (payload) => {
-        const recipeId = payload?.new?.recipe_id || payload?.old?.recipe_id;
-        if (recipeId) void patchPublicRecipe(recipeId);
-        else scheduleRefresh();
-      })
+      .channel(`recipes_live_${userId || "guest"}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "recipes" }, scheduleRefresh)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "recipe_likes" },
+        (payload) => {
+          const recipeId = payload?.new?.recipe_id || payload?.old?.recipe_id;
+          if (recipeId) void patchPublicRecipe(recipeId);
+          else scheduleRefresh();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "recipe_ratings" },
+        (payload) => {
+          const recipeId = payload?.new?.recipe_id || payload?.old?.recipe_id;
+          if (recipeId) void patchPublicRecipe(recipeId);
+          else scheduleRefresh();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "recipe_comments" },
+        (payload) => {
+          const recipeId = payload?.new?.recipe_id || payload?.old?.recipe_id;
+          if (recipeId) void patchPublicRecipe(recipeId);
+          else scheduleRefresh();
+        }
+      )
       .subscribe((status, err) => {
-        const safeStatus = String(status || 'unknown');
+        const safeStatus = String(status || "unknown");
         if (safeStatus === lastChannelStatusRef.current) return;
         lastChannelStatusRef.current = safeStatus;
-        if (safeStatus === 'CHANNEL_ERROR' || safeStatus === 'TIMED_OUT') {
-          log.warn('channel_state', {
+        if (safeStatus === "CHANNEL_ERROR" || safeStatus === "TIMED_OUT") {
+          log.warn("channel_state", {
             status: safeStatus,
-            channelType: 'recipes_live',
+            channelType: "recipes_live",
             hasUser: Boolean(userId),
             error: safeObsError(err),
           });
           return;
         }
-        if (safeStatus === 'SUBSCRIBED' || safeStatus === 'CLOSED') {
-          log.info('channel_state', {
+        if (safeStatus === "SUBSCRIBED" || safeStatus === "CLOSED") {
+          log.info("channel_state", {
             status: safeStatus,
-            channelType: 'recipes_live',
+            channelType: "recipes_live",
             hasUser: Boolean(userId),
           });
         } else {
-          log.debug('channel_state', {
+          log.debug("channel_state", {
             status: safeStatus,
-            channelType: 'recipes_live',
+            channelType: "recipes_live",
             hasUser: Boolean(userId),
           });
         }
@@ -129,8 +141,8 @@ export function useRecipesLiveSync({ appReady, userId, setPriv, setPub }) {
 
     let bc = null;
     try {
-      if (typeof BroadcastChannel !== 'undefined') {
-        bc = new BroadcastChannel('kai_recipes_sync');
+      if (typeof BroadcastChannel !== "undefined") {
+        bc = new BroadcastChannel("kai_recipes_sync");
         bc.onmessage = (ev) => onExternalSignal(ev?.data);
       }
     } catch {
@@ -145,15 +157,14 @@ export function useRecipesLiveSync({ appReady, userId, setPriv, setPub }) {
         /* ignore */
       }
     };
-    window.addEventListener('storage', onStorage);
+    window.addEventListener("storage", onStorage);
 
     return () => {
       cancelled = true;
       if (timerRef.current) clearTimeout(timerRef.current);
-      window.removeEventListener('storage', onStorage);
+      window.removeEventListener("storage", onStorage);
       if (bc) bc.close();
       supabase.removeChannel(channel);
     };
   }, [appReady, userId, setPriv, setPub]);
 }
-

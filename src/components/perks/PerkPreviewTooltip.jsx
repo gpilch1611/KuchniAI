@@ -71,7 +71,9 @@ export default function PerkPreviewTooltip({ C, perk, sess }) {
           boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
         }}
       >
-        <div style={{ fontSize: 15, fontWeight: 800, color: C.am, ...(animMap[perk.value] || {}) }}>{nick}</div>
+        <div style={{ fontSize: 15, fontWeight: 800, color: C.am, ...(animMap[perk.value] || {}) }}>
+          {nick}
+        </div>
         <div style={{ fontSize: 9, color: C.mu, marginTop: 4 }}>animacja: {perk.value}</div>
       </div>
     );
@@ -102,7 +104,11 @@ export default function PerkPreviewTooltip({ C, perk, sess }) {
         >
           {th ? th.icon : perk.icon}
         </div>
-        <div style={{ fontSize: 10, color: C.tx, textAlign: "center", marginTop: 5, fontWeight: 600 }}>{th?.name || perk.name}</div>
+        <div
+          style={{ fontSize: 10, color: C.tx, textAlign: "center", marginTop: 5, fontWeight: 600 }}
+        >
+          {th?.name || perk.name}
+        </div>
       </div>
     );
   }
@@ -176,7 +182,9 @@ export default function PerkPreviewTooltip({ C, perk, sess }) {
             </div>
           ))}
         </div>
-        <div style={{ fontSize: 10, color: C.mu, marginTop: 6, textAlign: "center" }}>{perk.name}</div>
+        <div style={{ fontSize: 10, color: C.mu, marginTop: 6, textAlign: "center" }}>
+          {perk.name}
+        </div>
       </div>
     );
   }
@@ -211,9 +219,7 @@ export default function PerkPreviewTooltip({ C, perk, sess }) {
           boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
         }}
       >
-        <div style={{ fontSize: 28, marginBottom: 2 }}>
-          Chef {perk.icon}
-        </div>
+        <div style={{ fontSize: 28, marginBottom: 2 }}>Chef {perk.icon}</div>
         <div style={{ fontSize: 10, color: C.mu }}>{perk.name}</div>
       </div>
     );

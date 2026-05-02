@@ -1,36 +1,36 @@
-import { useEffect } from 'react';
-import { getPublicProfilesByUsernames, importDirectMessages } from '../lib/api.js';
+import { useEffect } from "react";
+import { getPublicProfilesByUsernames, importDirectMessages } from "../lib/api.js";
 
-const DM_KEY = 'kai_dms';
-const DM_MIGRATED_KEY = 'kai_dms_migrated_v1';
+const DM_KEY = "kai_dms";
+const DM_MIGRATED_KEY = "kai_dms_migrated_v1";
 
 const getDMStore = () => {
   try {
-    const raw = JSON.parse(localStorage.getItem(DM_KEY) || '{}');
-    return raw && typeof raw === 'object' ? raw : {};
+    const raw = JSON.parse(localStorage.getItem(DM_KEY) || "{}");
+    return raw && typeof raw === "object" ? raw : {};
   } catch {
     return {};
   }
 };
 
-const hasMigratedDMs = userId => {
+const hasMigratedDMs = (userId) => {
   if (!userId) return false;
-  return localStorage.getItem(`${DM_MIGRATED_KEY}:${userId}`) === '1';
+  return localStorage.getItem(`${DM_MIGRATED_KEY}:${userId}`) === "1";
 };
 
-const markMigratedDMs = userId => {
+const markMigratedDMs = (userId) => {
   if (!userId) return;
-  localStorage.setItem(`${DM_MIGRATED_KEY}:${userId}`, '1');
+  localStorage.setItem(`${DM_MIGRATED_KEY}:${userId}`, "1");
 };
 
-const getLegacyDMsForUser = username => {
-  const key = String(username || '');
+const getLegacyDMsForUser = (username) => {
+  const key = String(username || "");
   if (!key) return {};
   const store = getDMStore();
-  if (store.byUser && typeof store.byUser === 'object') {
-    return store.byUser[key] && typeof store.byUser[key] === 'object' ? store.byUser[key] : {};
+  if (store.byUser && typeof store.byUser === "object") {
+    return store.byUser[key] && typeof store.byUser[key] === "object" ? store.byUser[key] : {};
   }
-  return store && typeof store === 'object' ? store : {};
+  return store && typeof store === "object" ? store : {};
 };
 
 export function useDirectMessagesMigration(sess) {
@@ -50,16 +50,18 @@ export function useDirectMessagesMigration(sess) {
 
         const users = await getPublicProfilesByUsernames(peerNames);
         if (!alive) return;
-        const byName = new Map((users || []).map(u => [String(u.username || '').toLowerCase(), u]));
+        const byName = new Map(
+          (users || []).map((u) => [String(u.username || "").toLowerCase(), u])
+        );
         const payload = [];
         for (const peerName of peerNames) {
-          const peer = byName.get(String(peerName || '').toLowerCase());
+          const peer = byName.get(String(peerName || "").toLowerCase());
           if (!peer?.id) continue;
           const thread = Array.isArray(legacy[peerName]) ? legacy[peerName] : [];
           for (const m of thread) {
-            const txt = String(m?.text || '').trim();
+            const txt = String(m?.text || "").trim();
             if (!txt) continue;
-            const isFromMe = m?.from === 'me' || m?.from === sess.username || !m?.from;
+            const isFromMe = m?.from === "me" || m?.from === sess.username || !m?.from;
             const ts = new Date(m?.createdAt || m?.ts || Date.now()).toISOString();
             payload.push({
               senderId: isFromMe ? sess.id : peer.id,
@@ -77,7 +79,9 @@ export function useDirectMessagesMigration(sess) {
           await importDirectMessages(payload);
         }
         markMigratedDMs(sess.id);
-      } catch { void 0; }
+      } catch {
+        void 0;
+      }
     })();
 
     return () => {

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
-import { getShoppingStateRemote, replaceShoppingStateRemote } from '../lib/api.js';
-import { createObservabilityLogger, safeObsError } from '../lib/observability.js';
-const STORAGE_SYNC_KEY = 'kai_shopping_sync_ping';
-const log = createObservabilityLogger('live.shopping');
+import { useCallback, useEffect, useRef } from "react";
+import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+import { getShoppingStateRemote, replaceShoppingStateRemote } from "../lib/api.js";
+import { createObservabilityLogger, safeObsError } from "../lib/observability.js";
+const STORAGE_SYNC_KEY = "kai_shopping_sync_ping";
+const log = createObservabilityLogger("live.shopping");
 
 function snapshotsEqual(a, b) {
   try {
@@ -34,26 +34,34 @@ export function useShoppingRemoteSync({
   const bcRef = useRef(null);
   const lastRemoteStampRef = useRef(0);
   const pushInitializedRef = useRef(false);
-  const lastPushedSignatureRef = useRef('');
-  const lastChannelStatusRef = useRef('');
+  const lastPushedSignatureRef = useRef("");
+  const lastChannelStatusRef = useRef("");
   const tabIdRef = useRef(
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
-      : `tab_${Date.now()}_${Math.random()}`,
+      : `tab_${Date.now()}_${Math.random()}`
   );
   const syncOk = !!appReady && !!userId && isSupabaseConfigured;
 
-  const applySharedState = useCallback((payload) => {
-    if (!payload || payload.from === tabIdRef.current) return;
-    if (payload.userId !== userId) return;
-    if (!Array.isArray(payload.recipes) || !payload.checked || typeof payload.checked !== 'object') return;
-    const stamp = Number(payload.at || 0);
-    if (!Number.isFinite(stamp) || stamp <= lastRemoteStampRef.current) return;
-    lastRemoteStampRef.current = stamp;
-    skipPushUntil.current = Date.now() + 1400;
-    setShopList((prev) => (snapshotsEqual(prev, payload.recipes) ? prev : payload.recipes));
-    setShopChecked((prev) => (snapshotsEqual(prev, payload.checked) ? prev : payload.checked));
-  }, [userId, setShopList, setShopChecked]);
+  const applySharedState = useCallback(
+    (payload) => {
+      if (!payload || payload.from === tabIdRef.current) return;
+      if (payload.userId !== userId) return;
+      if (
+        !Array.isArray(payload.recipes) ||
+        !payload.checked ||
+        typeof payload.checked !== "object"
+      )
+        return;
+      const stamp = Number(payload.at || 0);
+      if (!Number.isFinite(stamp) || stamp <= lastRemoteStampRef.current) return;
+      lastRemoteStampRef.current = stamp;
+      skipPushUntil.current = Date.now() + 1400;
+      setShopList((prev) => (snapshotsEqual(prev, payload.recipes) ? prev : payload.recipes));
+      setShopChecked((prev) => (snapshotsEqual(prev, payload.checked) ? prev : payload.checked));
+    },
+    [userId, setShopList, setShopChecked]
+  );
 
   const mergeRemoteIntoState = useCallback(async () => {
     if (Date.now() < skipPullUntil.current) return;
@@ -68,7 +76,7 @@ export function useShoppingRemoteSync({
       setShopList((prev) => (snapshotsEqual(prev, nextRecipes) ? prev : nextRecipes));
       setShopChecked((prev) => (snapshotsEqual(prev, nextChecked) ? prev : nextChecked));
     } catch (error) {
-      log.warn('pull_failed', { error: safeObsError(error) });
+      log.warn("pull_failed", { error: safeObsError(error) });
     }
   }, [setShopList, setShopChecked]);
 
@@ -87,9 +95,23 @@ export function useShoppingRemoteSync({
     pendingPush.current = true;
     localEditUntil.current = Date.now() + 8000;
     // Immediately share local state with sibling tabs; don't wait for DB roundtrip.
-    const payload = { from: tabIdRef.current, userId, at: Date.now(), recipes: shopList, checked: shopChecked };
-    try { bcRef.current?.postMessage(payload); } catch { void 0; }
-    try { localStorage.setItem(STORAGE_SYNC_KEY, JSON.stringify(payload)); } catch { void 0; }
+    const payload = {
+      from: tabIdRef.current,
+      userId,
+      at: Date.now(),
+      recipes: shopList,
+      checked: shopChecked,
+    };
+    try {
+      bcRef.current?.postMessage(payload);
+    } catch {
+      void 0;
+    }
+    try {
+      localStorage.setItem(STORAGE_SYNC_KEY, JSON.stringify(payload));
+    } catch {
+      void 0;
+    }
     if (pushTimer.current) clearTimeout(pushTimer.current);
     pushTimer.current = setTimeout(async () => {
       skipPullUntil.current = Date.now() + 2600;
@@ -97,11 +119,14 @@ export function useShoppingRemoteSync({
         await replaceShoppingStateRemote({ recipes: shopList, checked: shopChecked });
         lastPushedSignatureRef.current = signature;
         // DB write succeeded; nothing else needed here (state was already shared immediately).
-        log.debug('push_ok', { recipeCount: shopList.length, checkedKeys: Object.keys(shopChecked || {}).length });
+        log.debug("push_ok", {
+          recipeCount: shopList.length,
+          checkedKeys: Object.keys(shopChecked || {}).length,
+        });
         pendingPush.current = false;
       } catch (error) {
         pendingPush.current = false;
-        log.warn('push_failed', {
+        log.warn("push_failed", {
           recipeCount: shopList.length,
           checkedKeys: Object.keys(shopChecked || {}).length,
           error: safeObsError(error),
@@ -115,7 +140,7 @@ export function useShoppingRemoteSync({
   }, [syncOk, shopList, shopChecked, userId]);
 
   useEffect(() => {
-    if (!syncOk || typeof BroadcastChannel === 'undefined') return undefined;
+    if (!syncOk || typeof BroadcastChannel === "undefined") return undefined;
 
     const bc = new BroadcastChannel(`kai_shopping_${userId}`);
     bcRef.current = bc;
@@ -146,9 +171,9 @@ export function useShoppingRemoteSync({
         /* ignore */
       }
     };
-    window.addEventListener('storage', onStorage);
+    window.addEventListener("storage", onStorage);
     return () => {
-      window.removeEventListener('storage', onStorage);
+      window.removeEventListener("storage", onStorage);
     };
   }, [syncOk, applySharedState]);
 
@@ -158,54 +183,56 @@ export function useShoppingRemoteSync({
     let cancelled = false;
 
     void (async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (cancelled) return;
 
-      if (session?.access_token && typeof supabase.realtime?.setAuth === 'function') {
+      if (session?.access_token && typeof supabase.realtime?.setAuth === "function") {
         try {
           await supabase.realtime.setAuth(session.access_token);
-          log.debug('realtime_auth_set', { hasSession: true });
+          log.debug("realtime_auth_set", { hasSession: true });
         } catch (error) {
-          log.warn('realtime_auth_failed', { error: safeObsError(error) });
+          log.warn("realtime_auth_failed", { error: safeObsError(error) });
         }
       }
 
       const channel = supabase
         .channel(`shopping_list:${userId}`)
         .on(
-          'postgres_changes',
+          "postgres_changes",
           {
-            event: '*',
-            schema: 'public',
-            table: 'shopping_list_items',
+            event: "*",
+            schema: "public",
+            table: "shopping_list_items",
           },
           () => {
             void mergeRemoteIntoState();
-          },
+          }
         )
         .subscribe((status, err) => {
-          const safeStatus = String(status || 'unknown');
+          const safeStatus = String(status || "unknown");
           if (safeStatus === lastChannelStatusRef.current) return;
           lastChannelStatusRef.current = safeStatus;
-          if (safeStatus === 'CHANNEL_ERROR' || safeStatus === 'TIMED_OUT') {
-            log.warn('channel_state', {
+          if (safeStatus === "CHANNEL_ERROR" || safeStatus === "TIMED_OUT") {
+            log.warn("channel_state", {
               status: safeStatus,
-              channelType: 'shopping_list',
+              channelType: "shopping_list",
               hasUser: Boolean(userId),
               error: safeObsError(err),
             });
             return;
           }
-          if (safeStatus === 'SUBSCRIBED' || safeStatus === 'CLOSED') {
-            log.info('channel_state', {
+          if (safeStatus === "SUBSCRIBED" || safeStatus === "CLOSED") {
+            log.info("channel_state", {
               status: safeStatus,
-              channelType: 'shopping_list',
+              channelType: "shopping_list",
               hasUser: Boolean(userId),
             });
           } else {
-            log.debug('channel_state', {
+            log.debug("channel_state", {
               status: safeStatus,
-              channelType: 'shopping_list',
+              channelType: "shopping_list",
               hasUser: Boolean(userId),
             });
           }

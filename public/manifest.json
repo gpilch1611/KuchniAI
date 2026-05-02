@@ -22,13 +22,23 @@
       "name": "Generuj przepis AI",
       "short_name": "Generuj",
       "url": "/?action=generate",
-      "icons": [{"src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>✨</text></svg>", "sizes": "any"}]
+      "icons": [
+        {
+          "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>✨</text></svg>",
+          "sizes": "any"
+        }
+      ]
     },
     {
       "name": "Odkryj przepisy",
       "short_name": "Odkryj",
       "url": "/?view=dis",
-      "icons": [{"src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>🌍</text></svg>", "sizes": "any"}]
+      "icons": [
+        {
+          "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>🌍</text></svg>",
+          "sizes": "any"
+        }
+      ]
     }
   ]
 }

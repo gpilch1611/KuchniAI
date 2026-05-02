@@ -1,14 +1,8 @@
-import {
-  addComment,
-  deleteComment,
-  getPublicRecipe,
-  rateRecipe,
-  toggleLike,
-} from '../lib/api.js';
+import { addComment, deleteComment, getPublicRecipe, rateRecipe, toggleLike } from "../lib/api.js";
 
 export function usePublicRecipeInteractions(config) {
   const updPub = async (id, patch) => {
-    const current = (config.pub || []).find(r => r.id === id);
+    const current = (config.pub || []).find((r) => r.id === id);
     if (!current) return;
 
     let updated = null;
@@ -21,17 +15,17 @@ export function usePublicRecipeInteractions(config) {
       const prev = current.comments || [];
       const next = patch.comments || [];
       if (next.length > prev.length) {
-        const newC = next.find(c => !prev.some(pc => pc.id === c.id));
+        const newC = next.find((c) => !prev.some((pc) => pc.id === c.id));
         if (newC) updated = await addComment(id, newC.text, config.sess.username);
       } else if (next.length < prev.length) {
-        const removed = prev.find(c => !next.some(nc => nc.id === c.id));
+        const removed = prev.find((c) => !next.some((nc) => nc.id === c.id));
         if (removed) updated = await deleteComment(removed.id, id);
       }
     }
 
     if (!updated) updated = await getPublicRecipe(id);
     if (!updated) return;
-    config.setPub(ps => ps.map(r => (r.id === id ? updated : r)));
+    config.setPub((ps) => ps.map((r) => (r.id === id ? updated : r)));
   };
 
   return { updPub };

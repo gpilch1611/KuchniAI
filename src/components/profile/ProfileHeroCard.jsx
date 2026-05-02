@@ -34,7 +34,8 @@ export default function ProfileHeroCard({
   const decor = themeMeta.decor || [];
   const nickAnim = PROF_ANIM_STYLE[meta.animation || "none"] || {};
   const frameStyle = PROFILE_FRAME_STYLES[meta.frameStyle || "none"] || PROFILE_FRAME_STYLES.none;
-  const accentStyle = PROFILE_ACCENT_STYLES[meta.accentStyle || "none"] || PROFILE_ACCENT_STYLES.none;
+  const accentStyle =
+    PROFILE_ACCENT_STYLES[meta.accentStyle || "none"] || PROFILE_ACCENT_STYLES.none;
   const emblemMap = { none: null, season: "🍃" };
   const pl = lang === "pl";
   const unlockedPerkBadges = (meta.unlockedBadges || [])
@@ -44,14 +45,43 @@ export default function ProfileHeroCard({
   const safeStreak = Number.isFinite(Number(streak)) ? Math.max(0, Number(streak)) : null;
   const social = meta.socialLinks || {};
   const socialItems = [
-    social.instagram ? { id: "ig", label: "Instagram", icon: "📷", href: normalizeExtUrl(social.instagram) } : null,
-    social.tiktok ? { id: "tt", label: "TikTok", icon: "🎵", href: normalizeExtUrl(social.tiktok) } : null,
-    social.website ? { id: "web", label: pl ? "Strona" : "Website", icon: "🔗", href: normalizeExtUrl(social.website) } : null,
+    social.instagram
+      ? { id: "ig", label: "Instagram", icon: "📷", href: normalizeExtUrl(social.instagram) }
+      : null,
+    social.tiktok
+      ? { id: "tt", label: "TikTok", icon: "🎵", href: normalizeExtUrl(social.tiktok) }
+      : null,
+    social.website
+      ? {
+          id: "web",
+          label: pl ? "Strona" : "Website",
+          icon: "🔗",
+          href: normalizeExtUrl(social.website),
+        }
+      : null,
   ].filter(Boolean);
   const statusChips = [
-    isAdmin ? { key: "admin", label: "ADMIN", bg: `${C.rd}22`, color: C.rd, border: `1px solid ${C.rd}44` } : null,
-    isModerator && !isAdmin ? { key: "mod", label: "MOD", bg: `${C.am}22`, color: C.am, border: `1px solid ${C.am}44` } : null,
-    isFamily && !isAdmin ? { key: "family", label: "FAMILY", bg: "#c084fc22", color: "#c084fc", border: "1px solid #c084fc66" } : null,
+    isAdmin
+      ? {
+          key: "admin",
+          label: "ADMIN",
+          bg: `${C.rd}22`,
+          color: C.rd,
+          border: `1px solid ${C.rd}44`,
+        }
+      : null,
+    isModerator && !isAdmin
+      ? { key: "mod", label: "MOD", bg: `${C.am}22`, color: C.am, border: `1px solid ${C.am}44` }
+      : null,
+    isFamily && !isAdmin
+      ? {
+          key: "family",
+          label: "FAMILY",
+          bg: "#c084fc22",
+          color: "#c084fc",
+          border: "1px solid #c084fc66",
+        }
+      : null,
     tierLabel
       ? {
           key: "tier",
@@ -84,7 +114,9 @@ export default function ProfileHeroCard({
     const tierLabelLc = String(chip?.label || "").toLowerCase();
     const isPremiumTier =
       chip.key === "tier" &&
-      (tierLabelLc.includes("pro") || tierLabelLc.includes("premium") || tierLabelLc.includes("family"));
+      (tierLabelLc.includes("pro") ||
+        tierLabelLc.includes("premium") ||
+        tierLabelLc.includes("family"));
     return {
       background: isPremiumTier
         ? "linear-gradient(135deg, rgba(250,204,21,0.2), rgba(244,114,182,0.18))"
@@ -131,7 +163,9 @@ export default function ProfileHeroCard({
         style={{
           position: "absolute",
           inset: 0,
-          background: themeBg ? "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(0,0,0,0.25))" : "none",
+          background: themeBg
+            ? "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(0,0,0,0.25))"
+            : "none",
           pointerEvents: "none",
         }}
       />
@@ -165,7 +199,9 @@ export default function ProfileHeroCard({
         </span>
       ))}
       <div style={{ position: "relative", zIndex: 1 }}>
-        <div style={{ fontSize: compact ? 54 : 72, lineHeight: 1.1, marginBottom: compact ? 8 : 10 }}>
+        <div
+          style={{ fontSize: compact ? 54 : 72, lineHeight: 1.1, marginBottom: compact ? 8 : 10 }}
+        >
           {meta.avatar || "👨‍🍳"}
         </div>
         <div
@@ -187,14 +223,26 @@ export default function ProfileHeroCard({
           {emblemMap[meta.profileEmblem || "none"] && (
             <span
               title={pl ? "Sezonowy emblemat" : "Seasonal emblem"}
-              style={{ fontSize: compact ? 16 : 18, filter: "drop-shadow(0 0 6px rgba(255,255,255,0.4))" }}
+              style={{
+                fontSize: compact ? 16 : 18,
+                filter: "drop-shadow(0 0 6px rgba(255,255,255,0.4))",
+              }}
             >
               {emblemMap[meta.profileEmblem || "none"]}
             </span>
           )}
         </div>
         {statusChips.length > 0 && (
-          <div style={{ display: "flex", justifyContent: "center", gap: 7, rowGap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              gap: 7,
+              rowGap: 6,
+              flexWrap: "wrap",
+              marginBottom: 8,
+            }}
+          >
             {statusChips.map((chip) => (
               <span key={chip.key} style={getStatusChipStyle(chip)}>
                 {chip.label}
@@ -245,7 +293,15 @@ export default function ProfileHeroCard({
           </div>
         )}
         {socialItems.length > 0 && (
-          <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              gap: 8,
+              flexWrap: "wrap",
+              marginTop: 6,
+            }}
+          >
             {socialItems.map((link) => (
               <a
                 key={link.id}
@@ -268,7 +324,15 @@ export default function ProfileHeroCard({
           </div>
         )}
         {groupNames.length > 0 && (
-          <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              gap: 6,
+              flexWrap: "wrap",
+              marginTop: 6,
+            }}
+          >
             {groupNames.slice(0, 4).map((name) => (
               <span
                 key={name}
@@ -287,7 +351,15 @@ export default function ProfileHeroCard({
           </div>
         )}
         {(meta.pinnedBadges || []).length > 0 && (
-          <div style={{ display: "flex", justifyContent: "center", gap: 6, marginTop: 8, marginBottom: 4 }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              gap: 6,
+              marginTop: 8,
+              marginBottom: 4,
+            }}
+          >
             {(meta.pinnedBadges || []).map((id) => {
               const b = allBadges.find((x) => x.id === id);
               return b ? (
@@ -320,7 +392,9 @@ export default function ProfileHeroCard({
           ].map(([v, lb, c], idx) => (
             <div
               key={lb}
-              onClick={idx === 0 && typeof onRecipesClick === "function" ? onRecipesClick : undefined}
+              onClick={
+                idx === 0 && typeof onRecipesClick === "function" ? onRecipesClick : undefined
+              }
               style={{
                 background: accentStyle.chipBg || (themeBg ? "rgba(0,0,0,0.22)" : C.dim),
                 border: `1px solid ${accentStyle.chipBd || (themeBg ? "rgba(255,255,255,0.18)" : C.bd)}`,
@@ -330,8 +404,17 @@ export default function ProfileHeroCard({
                 cursor: idx === 0 && typeof onRecipesClick === "function" ? "pointer" : "default",
               }}
             >
-              <div style={{ fontFamily: FT, fontSize: compact ? 20 : 24, color: c, fontWeight: 700 }}>{v}</div>
-              <div style={{ color: accentStyle.chipTx || (themeBg ? "rgba(255,255,255,0.66)" : C.mu), fontSize: compact ? 10 : 11 }}>
+              <div
+                style={{ fontFamily: FT, fontSize: compact ? 20 : 24, color: c, fontWeight: 700 }}
+              >
+                {v}
+              </div>
+              <div
+                style={{
+                  color: accentStyle.chipTx || (themeBg ? "rgba(255,255,255,0.66)" : C.mu),
+                  fontSize: compact ? 10 : 11,
+                }}
+              >
                 {lb}
               </div>
             </div>

@@ -4,8 +4,8 @@ const OverlayDepthCtx = createContext(null);
 
 export function OverlayDepthProvider({ children }) {
   const [depth, setDepth] = useState(0);
-  const inc = useCallback(() => setDepth(d => d + 1), []);
-  const dec = useCallback(() => setDepth(d => Math.max(0, d - 1)), []);
+  const inc = useCallback(() => setDepth((d) => d + 1), []);
+  const dec = useCallback(() => setDepth((d) => Math.max(0, d - 1)), []);
   const api = useMemo(() => ({ depth, inc, dec }), [depth, inc, dec]);
   return <OverlayDepthCtx.Provider value={api}>{children}</OverlayDepthCtx.Provider>;
 }

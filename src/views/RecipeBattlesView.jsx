@@ -58,7 +58,9 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
     saveGam(nextGam);
     setBattleMsg({
       type: "ok",
-      text: pl ? "Dzięki za głos! Chcesz też obserwować autora?" : "Thanks for voting! Maybe follow the author too?",
+      text: pl
+        ? "Dzięki za głos! Chcesz też obserwować autora?"
+        : "Thanks for voting! Maybe follow the author too?",
     });
   };
   const submit = async (recId) => {
@@ -95,11 +97,23 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
   };
   const sorted = [...subs].sort((a, b) => (b.votes?.length || 0) - (a.votes?.length || 0));
   return (
-    <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px", color: C.tx, maxWidth: 700, margin: "0 auto", width: "100%" }}>
+    <div
+      style={{
+        flex: 1,
+        overflowY: "auto",
+        padding: "20px 24px",
+        color: C.tx,
+        maxWidth: 700,
+        margin: "0 auto",
+        width: "100%",
+      }}
+    >
       <h2 style={{ fontFamily: FT, fontSize: 22, color: C.am, marginBottom: 4 }}>
         ⚔️ {pl ? "Pojedynki przepisów" : "Recipe Battles"}
       </h2>
-      <div style={{ color: C.mu, fontSize: 12, marginBottom: 18 }}>{pl ? "Cotygodniowe wyzwania kulinarne" : "Weekly culinary challenges"}</div>
+      <div style={{ color: C.mu, fontSize: 12, marginBottom: 18 }}>
+        {pl ? "Cotygodniowe wyzwania kulinarne" : "Weekly culinary challenges"}
+      </div>
       {!battle || !battle.title ? (
         <div style={{ textAlign: "center", padding: "60px 0", color: C.mu }}>
           <div style={{ fontSize: 52, marginBottom: 12 }}>⚔️</div>
@@ -107,7 +121,9 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
             {pl ? "Brak aktywnego wyzwania" : "No active challenge"}
           </div>
           <div style={{ fontSize: 13, color: C.mu }}>
-            {pl ? "Admin ogłosi kolejne wyzwanie wkrótce!" : "The admin will announce the next challenge soon!"}
+            {pl
+              ? "Admin ogłosi kolejne wyzwanie wkrótce!"
+              : "The admin will announce the next challenge soon!"}
           </div>
         </div>
       ) : (
@@ -155,14 +171,36 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
                   setHintSeen(next);
                   localStorage.setItem(BATTLE_HINT_KEY, JSON.stringify(next));
                 }}
-                style={{ background: "none", border: "none", color: C.rd, cursor: "pointer", fontSize: 11, textDecoration: "underline" }}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: C.rd,
+                  cursor: "pointer",
+                  fontSize: 11,
+                  textDecoration: "underline",
+                }}
               >
                 {pl ? "Ukryj" : "Hide"}
               </button>
             </div>
           )}
-          <div style={{ background: `${C.am}12`, border: `1px solid ${C.am}33`, borderRadius: 14, padding: "18px 20px", marginBottom: 20 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+          <div
+            style={{
+              background: `${C.am}12`,
+              border: `1px solid ${C.am}33`,
+              borderRadius: 14,
+              padding: "18px 20px",
+              marginBottom: 20,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: 10,
+              }}
+            >
               <div>
                 <div
                   style={{
@@ -176,8 +214,12 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
                 >
                   {pl ? "Wyzwanie tygodnia" : "This week's challenge"}
                 </div>
-                <div style={{ fontFamily: FT, fontSize: 20, color: C.tx, marginBottom: 6 }}>{battle.title}</div>
-                {battle.desc && <div style={{ fontSize: 13, color: C.mu, lineHeight: 1.6 }}>{battle.desc}</div>}
+                <div style={{ fontFamily: FT, fontSize: 20, color: C.tx, marginBottom: 6 }}>
+                  {battle.title}
+                </div>
+                {battle.desc && (
+                  <div style={{ fontSize: 13, color: C.mu, lineHeight: 1.6 }}>{battle.desc}</div>
+                )}
               </div>
               {battle.endDate && (
                 <div
@@ -190,14 +232,25 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
                     padding: "8px 14px",
                   }}
                 >
-                  <div style={{ fontFamily: FT, fontSize: 22, color: daysLeft <= 1 ? C.rd : C.gr, fontWeight: 700 }}>{daysLeft}</div>
+                  <div
+                    style={{
+                      fontFamily: FT,
+                      fontSize: 22,
+                      color: daysLeft <= 1 ? C.rd : C.gr,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {daysLeft}
+                  </div>
                   <div style={{ fontSize: 10, color: C.mu }}>{pl ? "dni" : "days"}</div>
                 </div>
               )}
             </div>
             {sess && !mySub && priv.length > 0 && (
               <div style={{ marginTop: 14, borderTop: `1px solid ${C.am}22`, paddingTop: 14 }}>
-                <div style={{ fontSize: 12, color: C.mu, marginBottom: 7 }}>{pl ? "Zgłoś swój przepis:" : "Submit your recipe:"}</div>
+                <div style={{ fontSize: 12, color: C.mu, marginBottom: 7 }}>
+                  {pl ? "Zgłoś swój przepis:" : "Submit your recipe:"}
+                </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                   {priv.slice(0, 10).map((r) => (
                     <button
@@ -228,7 +281,17 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
               </div>
             )}
             {mySub && (
-              <div style={{ marginTop: 12, background: `${C.gr}12`, border: `1px solid ${C.gr}33`, borderRadius: 8, padding: "7px 12px", fontSize: 12, color: C.gr }}>
+              <div
+                style={{
+                  marginTop: 12,
+                  background: `${C.gr}12`,
+                  border: `1px solid ${C.gr}33`,
+                  borderRadius: 8,
+                  padding: "7px 12px",
+                  fontSize: 12,
+                  color: C.gr,
+                }}
+              >
                 ✓ {pl ? "Twój przepis" : "Your recipe"}: <strong>{mySub.title}</strong>
               </div>
             )}
@@ -240,7 +303,15 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
           </div>
           {sorted.length > 0 && (
             <div>
-              <div style={{ color: C.mu, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 10 }}>
+              <div
+                style={{
+                  color: C.mu,
+                  fontSize: 11,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.08em",
+                  marginBottom: 10,
+                }}
+              >
                 {pl ? "Wyniki" : "Submissions"} ({sorted.length})
               </div>
               {sorted.map((s, i) => {

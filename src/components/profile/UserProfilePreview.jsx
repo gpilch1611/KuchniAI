@@ -80,7 +80,9 @@ export default function UserProfilePreview({
   const viewerIsAdmin = !!sess?.isAdmin;
   const targetIsAdmin = !!remProf?.isAdmin;
   const [followBusy, setFollowBusy] = useState(false);
-  const isFollowing = Array.isArray(remProf?.followers) ? remProf.followers.includes(sess?.id) : false;
+  const isFollowing = Array.isArray(remProf?.followers)
+    ? remProf.followers.includes(sess?.id)
+    : false;
   const followerCount = (remProf?.followers || []).length;
   const toggleFollow = async () => {
     if (!sess?.id || !uid || sess.id === uid || followBusy) return;
@@ -93,7 +95,9 @@ export default function UserProfilePreview({
         follow: nextFollow,
       });
       saveScopedProfApp(normalizeProfileMeta(nextActorMeta), sess.id);
-      const nextFollowers = Array.isArray(nextTargetMeta?.followers) ? nextTargetMeta.followers : [];
+      const nextFollowers = Array.isArray(nextTargetMeta?.followers)
+        ? nextTargetMeta.followers
+        : [];
       setRemProf((prev) => normalizeProfileMeta({ ...prev, followers: nextFollowers }));
       setProfileMsg({
         type: "ok",
@@ -139,27 +143,42 @@ export default function UserProfilePreview({
       });
     }
     setReported(true);
-    if (!profileMsg?.text) setProfileMsg({ type: "ok", text: pl ? "Zgłoszenie wysłane." : "Report sent." });
+    if (!profileMsg?.text)
+      setProfileMsg({ type: "ok", text: pl ? "Zgłoszenie wysłane." : "Report sent." });
   };
   const doBan = async () => {
     if (!window.confirm(`Zbanować użytkownika ${username}?`)) return;
     if (!uid) return;
     try {
       await setBanStatus(uid, true);
-      setProfileMsg({ type: "ok", text: pl ? "Użytkownik został zablokowany." : "User has been banned." });
+      setProfileMsg({
+        type: "ok",
+        text: pl ? "Użytkownik został zablokowany." : "User has been banned.",
+      });
     } catch {
-      setProfileMsg({ type: "warn", text: pl ? "Nie udało się zablokować użytkownika." : "Could not ban user." });
+      setProfileMsg({
+        type: "warn",
+        text: pl ? "Nie udało się zablokować użytkownika." : "Could not ban user.",
+      });
     }
   };
   const doKick = () =>
     setProfileMsg({
       type: "ok",
-      text: pl ? `Wyrzucono ${username} z czatu (lokalnie).` : `Kicked ${username} from chat (local).`,
+      text: pl
+        ? `Wyrzucono ${username} z czatu (lokalnie).`
+        : `Kicked ${username} from chat (local).`,
     });
 
   return (
     <div
-      style={{ position: "fixed", inset: 0, zIndex: 998, background: "rgba(0,0,0,0.76)", backdropFilter: "blur(4px)" }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 998,
+        background: "rgba(0,0,0,0.76)",
+        backdropFilter: "blur(4px)",
+      }}
       onClick={onClose}
     >
       <div
@@ -183,7 +202,17 @@ export default function UserProfilePreview({
           type="button"
           onClick={onClose}
           aria-label={pl ? "Zamknij" : "Close"}
-          style={{ position: "absolute", top: 10, right: 12, background: "none", border: "none", color: C.mu, cursor: "pointer", fontSize: 18, lineHeight: 1 }}
+          style={{
+            position: "absolute",
+            top: 10,
+            right: 12,
+            background: "none",
+            border: "none",
+            color: C.mu,
+            cursor: "pointer",
+            fontSize: 18,
+            lineHeight: 1,
+          }}
         >
           ✕
         </button>
@@ -232,23 +261,73 @@ export default function UserProfilePreview({
             stats={{ recipes: userPub.length, likes: totalLikes, rating: avgRating || "—" }}
           />
         )}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, margin: "8px 0 12px" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            margin: "8px 0 12px",
+          }}
+        >
           <div style={{ fontSize: 12, color: league.color, fontWeight: 600 }}>
             {league.icon} {league.name[lang] || league.name.pl}
           </div>
           {!isMe && (
-            <span style={{ fontSize: 10, background: `${C.bl}18`, color: C.bl, borderRadius: 4, padding: "1px 6px", fontWeight: 700 }}>
+            <span
+              style={{
+                fontSize: 10,
+                background: `${C.bl}18`,
+                color: C.bl,
+                borderRadius: 4,
+                padding: "1px 6px",
+                fontWeight: 700,
+              }}
+            >
               👥 {followerCount}
             </span>
           )}
           {targetIsAdmin && (
-            <span style={{ fontSize: 10, background: `${C.rd}22`, color: C.rd, borderRadius: 4, padding: "1px 6px", fontWeight: 700 }}>ADMIN</span>
+            <span
+              style={{
+                fontSize: 10,
+                background: `${C.rd}22`,
+                color: C.rd,
+                borderRadius: 4,
+                padding: "1px 6px",
+                fontWeight: 700,
+              }}
+            >
+              ADMIN
+            </span>
           )}
           {remoteTier === "family" && !targetIsAdmin && (
-            <span style={{ fontSize: 10, background: "#c084fc22", color: "#c084fc", borderRadius: 4, padding: "1px 6px", fontWeight: 700 }}>FAMILY</span>
+            <span
+              style={{
+                fontSize: 10,
+                background: "#c084fc22",
+                color: "#c084fc",
+                borderRadius: 4,
+                padding: "1px 6px",
+                fontWeight: 700,
+              }}
+            >
+              FAMILY
+            </span>
           )}
           {remoteTier !== "family" && !targetIsAdmin && mods().includes(uid) && (
-            <span style={{ fontSize: 10, background: `${C.am}22`, color: C.am, borderRadius: 4, padding: "1px 6px", fontWeight: 700 }}>MOD</span>
+            <span
+              style={{
+                fontSize: 10,
+                background: `${C.am}22`,
+                color: C.am,
+                borderRadius: 4,
+                padding: "1px 6px",
+                fontWeight: 700,
+              }}
+            >
+              MOD
+            </span>
           )}
         </div>
         {userPub.slice(0, 3).map((r) => (
@@ -266,12 +345,25 @@ export default function UserProfilePreview({
             }}
           >
             <span style={{ fontSize: 15 }}>{ME[r.meatType] || "🍽️"}</span>
-            <span style={{ fontSize: 12, color: C.tx, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.title}</span>
+            <span
+              style={{
+                fontSize: 12,
+                color: C.tx,
+                flex: 1,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {r.title}
+            </span>
             <span style={{ fontSize: 10, color: C.mu }}>❤️{r.likes?.length || 0}</span>
           </div>
         ))}
         {!userPub.length && (
-          <div style={{ fontSize: 12, color: C.mu, textAlign: "center", padding: "8px 0 2px" }}>{pl ? "Brak publicznych przepisów." : "No public recipes yet."}</div>
+          <div style={{ fontSize: 12, color: C.mu, textAlign: "center", padding: "8px 0 2px" }}>
+            {pl ? "Brak publicznych przepisów." : "No public recipes yet."}
+          </div>
         )}
         <button
           onClick={() => onViewFull && onViewFull()}
@@ -325,7 +417,17 @@ export default function UserProfilePreview({
                 opacity: followBusy ? 0.7 : 1,
               }}
             >
-              {followBusy ? (pl ? "Zapisywanie..." : "Saving...") : isFollowing ? (pl ? "✓ Obserwujesz" : "✓ Following") : pl ? "＋ Obserwuj" : "＋ Follow"}
+              {followBusy
+                ? pl
+                  ? "Zapisywanie..."
+                  : "Saving..."
+                : isFollowing
+                  ? pl
+                    ? "✓ Obserwujesz"
+                    : "✓ Following"
+                  : pl
+                    ? "＋ Obserwuj"
+                    : "＋ Follow"}
             </button>
             <button
               onClick={() => {
@@ -370,30 +472,74 @@ export default function UserProfilePreview({
                   fontWeight: 600,
                 }}
               >
-                {reported ? (pl ? "✓ Zgłoszono" : "✓ Reported") : pl ? "🚩 Zgłoś użytkownika" : "🚩 Report user"}
+                {reported
+                  ? pl
+                    ? "✓ Zgłoszono"
+                    : "✓ Reported"
+                  : pl
+                    ? "🚩 Zgłoś użytkownika"
+                    : "🚩 Report user"}
               </button>
             )}
             {viewerIsMod && !viewerIsAdmin && (
               <>
-                <div style={{ fontSize: 10, color: C.am, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 2 }}>
+                <div
+                  style={{
+                    fontSize: 10,
+                    color: C.am,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.08em",
+                    marginBottom: 2,
+                  }}
+                >
                   🛡️ {pl ? "Opcje moderatora" : "Moderator actions"}
                 </div>
                 <div style={{ display: "flex", gap: 5 }}>
                   <button
                     onClick={doReport}
-                    style={{ flex: 1, background: `${C.rd}12`, color: C.rd, border: `1px solid ${C.rd}33`, borderRadius: 7, padding: "5px", cursor: "pointer", fontSize: 11, fontFamily: FB }}
+                    style={{
+                      flex: 1,
+                      background: `${C.rd}12`,
+                      color: C.rd,
+                      border: `1px solid ${C.rd}33`,
+                      borderRadius: 7,
+                      padding: "5px",
+                      cursor: "pointer",
+                      fontSize: 11,
+                      fontFamily: FB,
+                    }}
                   >
                     {pl ? "🚩 Zgłoś" : "🚩 Report"}
                   </button>
                   <button
                     onClick={doKick}
-                    style={{ flex: 1, background: `${C.am}12`, color: C.am, border: `1px solid ${C.am}33`, borderRadius: 7, padding: "5px", cursor: "pointer", fontSize: 11, fontFamily: FB }}
+                    style={{
+                      flex: 1,
+                      background: `${C.am}12`,
+                      color: C.am,
+                      border: `1px solid ${C.am}33`,
+                      borderRadius: 7,
+                      padding: "5px",
+                      cursor: "pointer",
+                      fontSize: 11,
+                      fontFamily: FB,
+                    }}
                   >
                     {pl ? "👢 Kick" : "👢 Kick"}
                   </button>
                   <button
                     onClick={doBan}
-                    style={{ flex: 1, background: `${C.rd}18`, color: C.rd, border: `1px solid ${C.rd}44`, borderRadius: 7, padding: "5px", cursor: "pointer", fontSize: 11, fontFamily: FB }}
+                    style={{
+                      flex: 1,
+                      background: `${C.rd}18`,
+                      color: C.rd,
+                      border: `1px solid ${C.rd}44`,
+                      borderRadius: 7,
+                      padding: "5px",
+                      cursor: "pointer",
+                      fontSize: 11,
+                      fontFamily: FB,
+                    }}
                   >
                     {pl ? "🔨 Ban" : "🔨 Ban"}
                   </button>
@@ -402,19 +548,47 @@ export default function UserProfilePreview({
             )}
             {viewerIsAdmin && (
               <>
-                <div style={{ fontSize: 10, color: C.rd, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 2 }}>
+                <div
+                  style={{
+                    fontSize: 10,
+                    color: C.rd,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.08em",
+                    marginBottom: 2,
+                  }}
+                >
                   ⚙️ {pl ? "Panel admina" : "Admin panel"}
                 </div>
                 <div style={{ display: "flex", gap: 5 }}>
                   <button
                     onClick={doKick}
-                    style={{ flex: 1, background: `${C.am}12`, color: C.am, border: `1px solid ${C.am}33`, borderRadius: 7, padding: "5px", cursor: "pointer", fontSize: 11, fontFamily: FB }}
+                    style={{
+                      flex: 1,
+                      background: `${C.am}12`,
+                      color: C.am,
+                      border: `1px solid ${C.am}33`,
+                      borderRadius: 7,
+                      padding: "5px",
+                      cursor: "pointer",
+                      fontSize: 11,
+                      fontFamily: FB,
+                    }}
                   >
                     {pl ? "👢 Kick" : "👢 Kick"}
                   </button>
                   <button
                     onClick={doBan}
-                    style={{ flex: 1, background: `${C.rd}18`, color: C.rd, border: `1px solid ${C.rd}44`, borderRadius: 7, padding: "5px", cursor: "pointer", fontSize: 11, fontFamily: FB }}
+                    style={{
+                      flex: 1,
+                      background: `${C.rd}18`,
+                      color: C.rd,
+                      border: `1px solid ${C.rd}44`,
+                      borderRadius: 7,
+                      padding: "5px",
+                      cursor: "pointer",
+                      fontSize: 11,
+                      fontFamily: FB,
+                    }}
                   >
                     {pl ? "🔨 Ban" : "🔨 Ban"}
                   </button>
@@ -454,7 +628,13 @@ export default function UserProfilePreview({
                     fontWeight: 600,
                   }}
                 >
-                  {mods().includes(uid) ? (pl ? "🛡️ Usuń moderatora" : "🛡️ Remove mod") : pl ? "🛡️ Nadaj moderatora" : "🛡️ Make mod"}
+                  {mods().includes(uid)
+                    ? pl
+                      ? "🛡️ Usuń moderatora"
+                      : "🛡️ Remove mod"
+                    : pl
+                      ? "🛡️ Nadaj moderatora"
+                      : "🛡️ Make mod"}
                 </button>
               </>
             )}

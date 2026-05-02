@@ -77,7 +77,17 @@ export default function FamilySpace({ C, t, sess, priv }) {
         ))}
       </div>
       {ld ? (
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: C.mu }}>⏳</div>
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: C.mu,
+          }}
+        >
+          ⏳
+        </div>
       ) : tab === "chat" ? (
         <>
           <div
@@ -96,7 +106,13 @@ export default function FamilySpace({ C, t, sess, priv }) {
               </div>
             )}
             {chat.map((m) => (
-              <div key={m.id} style={{ alignSelf: m.userId === sess.id ? "flex-end" : "flex-start", maxWidth: "80%" }}>
+              <div
+                key={m.id}
+                style={{
+                  alignSelf: m.userId === sess.id ? "flex-end" : "flex-start",
+                  maxWidth: "80%",
+                }}
+              >
                 {m.userId !== sess.id && (
                   <div style={{ fontSize: 11, color: C.mu, marginBottom: 2 }}>👤 {m.userName}</div>
                 )}
@@ -121,13 +137,24 @@ export default function FamilySpace({ C, t, sess, priv }) {
                     textAlign: m.userId === sess.id ? "right" : "left",
                   }}
                 >
-                  {new Date(m.createdAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                  {new Date(m.createdAt).toLocaleTimeString(undefined, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
                 </div>
               </div>
             ))}
             <div ref={famChatEndRef} />
           </div>
-          <div style={{ padding: "10px 14px", borderTop: `1px solid ${C.bd}`, display: "flex", gap: 8, flexShrink: 0 }}>
+          <div
+            style={{
+              padding: "10px 14px",
+              borderTop: `1px solid ${C.bd}`,
+              display: "flex",
+              gap: 8,
+              flexShrink: 0,
+            }}
+          >
             <input
               value={msg}
               onChange={(e) => setMsg(e.target.value)}
@@ -211,10 +238,15 @@ export default function FamilySpace({ C, t, sess, priv }) {
           <Dv C={C} />
           <Lb C={C} ch="Przepisy rodziny" />
           {fPubs.length === 0 ? (
-            <div style={{ color: C.mu, fontSize: 13, textAlign: "center", padding: 14 }}>Brak przepisów. Udostępnij swój!</div>
+            <div style={{ color: C.mu, fontSize: 13, textAlign: "center", padding: 14 }}>
+              Brak przepisów. Udostępnij swój!
+            </div>
           ) : (
             fPubs.map((r) => (
-              <div key={r.id} style={{ padding: "9px 10px", background: C.dim, borderRadius: 8, marginBottom: 6 }}>
+              <div
+                key={r.id}
+                style={{ padding: "9px 10px", background: C.dim, borderRadius: 8, marginBottom: 6 }}
+              >
                 <div style={{ fontWeight: 600, fontSize: 13, color: C.tx, marginBottom: 2 }}>
                   {ME[r.meatType]} {r.title}
                 </div>
@@ -265,7 +297,9 @@ export default function FamilySpace({ C, t, sess, priv }) {
             </button>
           </div>
           {cols.length === 0 ? (
-            <div style={{ color: C.mu, fontSize: 13, textAlign: "center", padding: 14 }}>Brak kolekcji. Utwórz pierwszą!</div>
+            <div style={{ color: C.mu, fontSize: 13, textAlign: "center", padding: 14 }}>
+              Brak kolekcji. Utwórz pierwszą!
+            </div>
           ) : (
             cols.map((col) => (
               <div
@@ -278,7 +312,9 @@ export default function FamilySpace({ C, t, sess, priv }) {
                   border: `1px solid ${C.bd}`,
                 }}
               >
-                <div style={{ fontWeight: 600, fontSize: 14, color: C.rd, marginBottom: 2 }}>📚 {col.name}</div>
+                <div style={{ fontWeight: 600, fontSize: 14, color: C.rd, marginBottom: 2 }}>
+                  📚 {col.name}
+                </div>
                 <div style={{ fontSize: 11, color: C.mu }}>
                   Autor: {col.creatorName} · {col.recipeIds.length} przepisów
                 </div>

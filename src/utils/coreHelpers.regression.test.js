@@ -40,10 +40,7 @@ describe("coreHelpers modal focus helpers", () => {
     b.focus();
 
     const preventDefault = vi.fn();
-    handleDialogTabKeyDown(
-      { key: "Tab", altKey: false, target: b, preventDefault },
-      panel,
-    );
+    handleDialogTabKeyDown({ key: "Tab", altKey: false, target: b, preventDefault }, panel);
 
     expect(preventDefault).toHaveBeenCalled();
     expect(document.activeElement).toBe(a);
@@ -59,7 +56,7 @@ describe("coreHelpers AI/social/planner regression", () => {
         title: "Tomato Soup",
         ingredients: [{ name: "Tomato" }],
         steps: ["Cook"],
-      }),
+      })
     ).toBe(true);
 
     expect(
@@ -68,7 +65,7 @@ describe("coreHelpers AI/social/planner regression", () => {
         message: "Need more details",
         ingredients: null,
         steps: null,
-      }),
+      })
     ).toBe(false);
   });
 
@@ -86,7 +83,7 @@ describe("coreHelpers AI/social/planner regression", () => {
           ingredients: [{ name: "cebula", amount: 0.5, unit: "kg" }],
         },
       ],
-      { r1: 4 },
+      { r1: 4 }
     );
 
     expect(items).toEqual([

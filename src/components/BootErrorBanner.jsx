@@ -7,7 +7,9 @@ export default function BootErrorBanner({ C, bootErr, bootStatus, lang = "pl", o
   if (!hasIssue) return null;
 
   const isEn = lang === "en";
-  const fallback = isEn ? "A startup issue was detected." : "Wykryto problem przy uruchamianiu aplikacji.";
+  const fallback = isEn
+    ? "A startup issue was detected."
+    : "Wykryto problem przy uruchamianiu aplikacji.";
   const sessionLabel = isEn ? "session" : "sesja";
   const dataLabel = isEn ? "data" : "dane";
 
@@ -27,8 +29,8 @@ export default function BootErrorBanner({ C, bootErr, bootStatus, lang = "pl", o
       <div>{bootErr || fallback}</div>
       {bootStatus && (
         <div style={{ fontSize: 11, color: C.mu, marginTop: 4 }}>
-          feed: {bootStatus.publicFeed || "?"} • {sessionLabel}: {bootStatus.session || "?"} • {dataLabel}:{" "}
-          {bootStatus.userData || "?"}
+          feed: {bootStatus.publicFeed || "?"} • {sessionLabel}: {bootStatus.session || "?"} •{" "}
+          {dataLabel}: {bootStatus.userData || "?"}
         </div>
       )}
       {typeof onRetry === "function" && (

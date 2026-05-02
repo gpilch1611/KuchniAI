@@ -38,41 +38,37 @@ export default function DesktopTopNav({ ui, state, session, helpers, actions }) 
       {items.map((item) => {
         const tabKey = item.key;
         const tabLabel =
-          tabKey === "dis"
-            ? t.disT
-            : tabKey === "my"
-              ? t.myT
-              : `${item.icon} ${item.label}`;
+          tabKey === "dis" ? t.disT : tabKey === "my" ? t.myT : `${item.icon} ${item.label}`;
         return (
-        <button
-          key={tabKey}
-          type="button"
-          aria-current={view === tabKey ? "page" : undefined}
-          aria-label={tabKey === "dis" || tabKey === "my" ? undefined : `${item.label}`}
-          onClick={() => {
-            const isViewChange = view !== tabKey;
-            setView(tabKey);
-            resetSelection();
-            setSort("new");
-            if (isViewChange) {
-              window.scrollTo(0, 0);
-            }
-          }}
-          style={{
-            padding: "0 13px",
-            background: "none",
-            border: "none",
-            borderBottom: `2px solid ${view === tabKey ? (tabKey === "prof" ? C.bl : C.am) : "transparent"}`,
-            color: view === tabKey ? (tabKey === "prof" ? C.bl : C.am) : C.mu,
-            cursor: "pointer",
-            fontSize: TYPO.sm,
-            fontWeight: 600,
-            fontFamily: FB,
-            minHeight: LAYOUT.touchTargetMin,
-          }}
-        >
-          {tabLabel}
-        </button>
+          <button
+            key={tabKey}
+            type="button"
+            aria-current={view === tabKey ? "page" : undefined}
+            aria-label={tabKey === "dis" || tabKey === "my" ? undefined : `${item.label}`}
+            onClick={() => {
+              const isViewChange = view !== tabKey;
+              setView(tabKey);
+              resetSelection();
+              setSort("new");
+              if (isViewChange) {
+                window.scrollTo(0, 0);
+              }
+            }}
+            style={{
+              padding: "0 13px",
+              background: "none",
+              border: "none",
+              borderBottom: `2px solid ${view === tabKey ? (tabKey === "prof" ? C.bl : C.am) : "transparent"}`,
+              color: view === tabKey ? (tabKey === "prof" ? C.bl : C.am) : C.mu,
+              cursor: "pointer",
+              fontSize: TYPO.sm,
+              fontWeight: 600,
+              fontFamily: FB,
+              minHeight: LAYOUT.touchTargetMin,
+            }}
+          >
+            {tabLabel}
+          </button>
         );
       })}
     </nav>

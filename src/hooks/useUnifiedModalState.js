@@ -1,6 +1,6 @@
-import { useModalStateStage1 } from './useModalStateStage1.js';
-import { useModalStateStage2 } from './useModalStateStage2.js';
-import { useModalStateStage3 } from './useModalStateStage3.js';
+import { useModalStateStage1 } from "./useModalStateStage1.js";
+import { useModalStateStage2 } from "./useModalStateStage2.js";
+import { useModalStateStage3 } from "./useModalStateStage3.js";
 
 /**
  * Composition wrapper that flattens modal state across stage1/2/3 into a single object.
@@ -12,4 +12,3 @@ export function useUnifiedModalState() {
   const s3 = useModalStateStage3();
   return { ...s1, ...s2, ...s3 };
 }
-

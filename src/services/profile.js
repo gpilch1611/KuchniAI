@@ -30,7 +30,7 @@ import {
   upsertProfileStatDaily,
   updateUserStreak,
   getStreakLeaderboard,
-} from '../lib/api/profile.js';
+} from "../lib/api/profile.js";
 
 export {
   signUp,

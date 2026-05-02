@@ -1,26 +1,18 @@
-import { useEffect } from 'react';
+import { useEffect } from "react";
 
 import {
-
   getAiHistory,
-
   getCurrentUser,
-
   getFavorites,
-
   migrateLocalPlannerShopping,
-
   getMyRecipes,
-
   getNotifSeenAt,
-
   getPublicRecipes,
+} from "../lib/api.js";
 
-} from '../lib/api.js';
+import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
 
-import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
-
-import { refreshMyCommentsCount } from './useNotificationsState.js';
+import { refreshMyCommentsCount } from "./useNotificationsState.js";
 
 const BOOT_TIMEOUT_MS = {
   publicFeed: 8000,
@@ -39,31 +31,27 @@ function withTimeout(promise, ms, label) {
 }
 
 function getBootErrorMessage(error) {
-  const msg = String(error?.message || '');
-  if (msg.includes('BOOT_TIMEOUT:publicFeed')) return 'Przekroczono czas ładowania feedu publicznego.';
-  if (msg.includes('BOOT_TIMEOUT:session')) return 'Przekroczono czas sprawdzania sesji.';
-  if (msg.includes('BOOT_TIMEOUT:profileSync')) return 'Przekroczono czas synchronizacji profilu.';
-  if (msg.includes('BOOT_TIMEOUT:migration')) return 'Przekroczono czas migracji danych lokalnych.';
-  if (msg.includes('BOOT_TIMEOUT:userData')) return 'Przekroczono czas ładowania danych użytkownika.';
-  return 'Brak konfiguracji Supabase (.env) albo błąd połączenia.';
+  const msg = String(error?.message || "");
+  if (msg.includes("BOOT_TIMEOUT:publicFeed"))
+    return "Przekroczono czas ładowania feedu publicznego.";
+  if (msg.includes("BOOT_TIMEOUT:session")) return "Przekroczono czas sprawdzania sesji.";
+  if (msg.includes("BOOT_TIMEOUT:profileSync")) return "Przekroczono czas synchronizacji profilu.";
+  if (msg.includes("BOOT_TIMEOUT:migration")) return "Przekroczono czas migracji danych lokalnych.";
+  if (msg.includes("BOOT_TIMEOUT:userData"))
+    return "Przekroczono czas ładowania danych użytkownika.";
+  return "Brak konfiguracji Supabase (.env) albo błąd połączenia.";
 }
-
-
 
 export function useAppBootstrap(config) {
   useEffect(() => {
-
     let alive = true;
 
-
-
     (async () => {
-
       try {
         config.setBootStatus?.({
-          publicFeed: 'loading',
-          session: 'loading',
-          userData: 'idle',
+          publicFeed: "loading",
+          session: "loading",
+          userData: "idle",
         });
 
         config.archiveDayNut();
@@ -71,75 +59,62 @@ export function useAppBootstrap(config) {
         const pubR = await withTimeout(
           getPublicRecipes(),
           BOOT_TIMEOUT_MS.publicFeed,
-          'publicFeed'
+          "publicFeed"
         );
 
         if (!alive) return;
 
         config.setPub(pubR);
-        config.setBootStatus?.((prev) => ({ ...(prev || {}), publicFeed: 'ok' }));
+        config.setBootStatus?.((prev) => ({ ...(prev || {}), publicFeed: "ok" }));
 
-
-
-        const sessionUser = await withTimeout(
-          getCurrentUser(),
-          BOOT_TIMEOUT_MS.session,
-          'session'
-        );
+        const sessionUser = await withTimeout(getCurrentUser(), BOOT_TIMEOUT_MS.session, "session");
 
         if (!alive) return;
 
-
-
         if (sessionUser) {
-          config.setBootStatus?.((prev) => ({ ...(prev || {}), session: 'ok', userData: 'loading' }));
+          config.setBootStatus?.((prev) => ({
+            ...(prev || {}),
+            session: "ok",
+            userData: "loading",
+          }));
 
           await withTimeout(
             config.syncProfileMetaToLocal(sessionUser.id),
             BOOT_TIMEOUT_MS.profileSync,
-            'profileSync'
+            "profileSync"
           );
 
           if (!alive) return;
 
-
-
           const localSnapshot = {
-
             planner: {
-
               plan: config.getPlanLocal(),
 
               done: config.getPlanDoneLocal(),
 
               hist: config.getPlanHistLocal(),
-
             },
 
             shopping: config.getShoppingStateLocal(),
-
           };
 
           const migration = await withTimeout(
             migrateLocalPlannerShopping(localSnapshot),
             BOOT_TIMEOUT_MS.migration,
-            'migration'
+            "migration"
           );
 
           if (!alive) return;
 
           if (migration?.planner?.available) {
-
             config.savePlanLocal(migration.planner.plan || {});
 
             config.savePlanDoneLocal(migration.planner.done || {});
 
             config.savePlanHistLocal(migration.planner.hist || []);
-
           }
 
           if (migration?.shopping?.available) {
-
             const remoteRecipes = migration.shopping.recipes || [];
 
             const remoteChecked = migration.shopping.checked || {};
@@ -149,14 +124,11 @@ export function useAppBootstrap(config) {
             config.setShopList(remoteRecipes);
 
             config.setShopChecked(remoteChecked);
-
           }
 
           config.setSess(sessionUser);
 
-          config.setView('my');
-
-
+          config.setView("my");
 
           const [myRecipes, favorites, notifSeenAt, aiHistory] = await withTimeout(
             Promise.all([
@@ -166,12 +138,10 @@ export function useAppBootstrap(config) {
               getAiHistory(sessionUser.id),
             ]),
             BOOT_TIMEOUT_MS.userData,
-            'userData'
+            "userData"
           );
 
           if (!alive) return;
-
-
 
           config.setPriv(myRecipes);
 
@@ -181,26 +151,21 @@ export function useAppBootstrap(config) {
 
           config.setAiHist(aiHistory);
 
-
-
           const notificationsCount = refreshMyCommentsCount(pubR, sessionUser, notifSeenAt);
 
           config.setNc(notificationsCount);
-          config.setBootStatus?.((prev) => ({ ...(prev || {}), userData: 'ok' }));
-
+          config.setBootStatus?.((prev) => ({ ...(prev || {}), userData: "ok" }));
         } else {
-
           config.setSess(false);
-          config.setBootStatus?.((prev) => ({ ...(prev || {}), session: 'guest', userData: 'idle' }));
-
+          config.setBootStatus?.((prev) => ({
+            ...(prev || {}),
+            session: "guest",
+            userData: "idle",
+          }));
         }
 
-
-
-        config.setBootErr('');
-
+        config.setBootErr("");
       } catch (error) {
-
         if (!alive) return;
 
         config.setPub([]);
@@ -209,33 +174,24 @@ export function useAppBootstrap(config) {
 
         config.setBootErr(getBootErrorMessage(error));
         config.setBootStatus?.({
-          publicFeed: 'error',
-          session: 'error',
-          userData: 'error',
+          publicFeed: "error",
+          session: "error",
+          userData: "error",
         });
 
-        console.error('App bootstrap failed', error);
-
+        console.error("App bootstrap failed", error);
       } finally {
-
         if (alive) {
           config.setAppReady(true);
         }
-
       }
-
     })();
 
-
-
     return () => {
-
       alive = false;
-
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: list config.* handlers; full `config` would re-bootstrap every parent render
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: list config.* handlers; full `config` would re-bootstrap every parent render
   }, [
-
     config.archiveDayNut,
 
     config.setPub,
@@ -281,19 +237,14 @@ export function useAppBootstrap(config) {
     config.setShopList,
 
     config.setShopChecked,
-
   ]);
 
   useEffect(() => {
-
     if (!isSupabaseConfigured) return;
-
-
 
     let cancelled = false;
 
     const clearSessionLikeLogout = () => {
-
       config.setSess(false);
 
       config.setPriv([]);
@@ -302,73 +253,52 @@ export function useAppBootstrap(config) {
 
       config.setAiHist([]);
 
-      config.setView('dis');
+      config.setView("dis");
 
       config.setNc(0);
 
-      if (typeof config.setSelId === 'function') config.setSelId(null);
+      if (typeof config.setSelId === "function") config.setSelId(null);
 
-      if (typeof config.setSelT === 'function') config.setSelT(null);
-
+      if (typeof config.setSelT === "function") config.setSelT(null);
     };
 
-
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (cancelled) return;
 
-      if (event === 'INITIAL_SESSION') return;
+      if (event === "INITIAL_SESSION") return;
 
-
-
-      if (event === 'SIGNED_OUT' || !session) {
-
+      if (event === "SIGNED_OUT" || !session) {
         clearSessionLikeLogout();
 
         return;
-
       }
 
-
-
-      if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-
+      if (event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
         try {
-
           const u = await getCurrentUser();
 
           if (cancelled) return;
 
           if (!u) {
-
             clearSessionLikeLogout();
-
           } else {
-
             config.setSess(u);
-
           }
-
         } catch {
           /* ignore */
         }
-
       }
-
     });
 
-
-
     return () => {
-
       cancelled = true;
 
       subscription.unsubscribe();
-
     };
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- auth onAuthStateChange: stable setter refs from App
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- auth onAuthStateChange: stable setter refs from App
   }, [
     config.setSess,
     config.setPriv,
@@ -379,6 +309,4 @@ export function useAppBootstrap(config) {
     config.setSelId,
     config.setSelT,
   ]);
-
 }
-
