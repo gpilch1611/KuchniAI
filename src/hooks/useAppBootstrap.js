@@ -219,9 +219,9 @@ export function useAppBootstrap(config) {
 
       } finally {
 
-        if (!alive) return;
-
-        config.setAppReady(true);
+        if (alive) {
+          config.setAppReady(true);
+        }
 
       }
 

@@ -35,14 +35,8 @@ test.describe('live-sync interactions', () => {
 
     const initialFavoriteLabelA = (await favoriteToggleButton(pageA).innerText()).trim();
     const initialFavoriteLabelB = (await favoriteToggleButton(pageB).innerText()).trim();
-    // #region agent log
-    fetch('http://127.0.0.1:7463/ingest/98e21332-d79c-497b-b860-b32fbdc26d08',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'670173'},body:JSON.stringify({sessionId:'670173',runId:'pre-fix-1',hypothesisId:'H2',location:'tests/e2e/live-sync/interactions-sync.spec.js:39',message:'Before favorite toggle sync',data:{initialFavoriteLabelA,initialFavoriteLabelB},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     await favoriteToggleButton(pageA).click({ force: true });
     const targetFavoriteLabel = (await favoriteToggleButton(pageA).innerText()).trim();
-    // #region agent log
-    fetch('http://127.0.0.1:7463/ingest/98e21332-d79c-497b-b860-b32fbdc26d08',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'670173'},body:JSON.stringify({sessionId:'670173',runId:'pre-fix-1',hypothesisId:'H2',location:'tests/e2e/live-sync/interactions-sync.spec.js:44',message:'After favorite toggle in tab A',data:{targetFavoriteLabel,labelBNow:(await favoriteToggleButton(pageB).innerText()).trim()},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     await expect
       .poll(async () => (await favoriteToggleButton(pageB).innerText()).trim(), {
         message: 'Waiting for favorite state to match first tab',

@@ -2416,7 +2416,7 @@ function ProfileHeroCard({C,lang,username,profile,stats,compact,tierLabel,tierCo
     isAdmin?{key:'admin',label:'ADMIN',bg:`${C.rd}22`,color:C.rd,border:`1px solid ${C.rd}44`}:null,
     isModerator&&!isAdmin?{key:'mod',label:'MOD',bg:`${C.am}22`,color:C.am,border:`1px solid ${C.am}44`}:null,
     isFamily&&!isAdmin?{key:'family',label:'FAMILY',bg:'#c084fc22',color:'#c084fc',border:'1px solid #c084fc66'}:null,
-    !!tierLabel?{key:'tier',label:tierLabel,bg:`${tierColor||C.mu}22`,color:tierColor||C.mu,border:`1px solid ${tierColor||C.mu}44`}:null,
+    tierLabel?{key:'tier',label:tierLabel,bg:`${tierColor||C.mu}22`,color:tierColor||C.mu,border:`1px solid ${tierColor||C.mu}44`}:null,
     safeStreak!==null?{key:'streak',label:`🔥 ${safeStreak} ${pl?'dni':'days'}`,bg:`${C.am}22`,color:C.am,border:`1px solid ${C.am}44`}:null,
     seasonRankLabel?{key:'season',label:`🏅 ${seasonRankLabel}`,bg:`${C.bl}1f`,color:C.bl,border:`1px solid ${C.bl}4d`}:null,
   ].filter(Boolean);
@@ -2557,15 +2557,21 @@ function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onO
     setReported(true);
     if(!profileMsg?.text)setProfileMsg({type:'ok',text:pl?'Zgłoszenie wysłane.':'Report sent.'});
   };
-  const doBan=()=>{
+  const doBan=async()=>{
     if(!window.confirm(`Zbanować użytkownika ${username}?`))return;
-    setProfileMsg({type:'ok',text:pl?'Żądanie bana wysłane do systemu.':'Ban request sent to system.'});
+    if(!uid)return;
+    try{
+      await setBanStatus(uid,true);
+      setProfileMsg({type:'ok',text:pl?'Użytkownik został zablokowany.':'User has been banned.'});
+    }catch{
+      setProfileMsg({type:'warn',text:pl?'Nie udało się zablokować użytkownika.':'Could not ban user.'});
+    }
   };
   const doKick=()=>setProfileMsg({type:'ok',text:pl?`Wyrzucono ${username} z czatu (lokalnie).`:`Kicked ${username} from chat (local).`});
   return(
     <div style={{position:'fixed',inset:0,zIndex:998,background:'rgba(0,0,0,0.76)',backdropFilter:'blur(4px)'}} onClick={onClose}>
       <div onClick={e=>e.stopPropagation()} style={{position:'absolute',top:'50%',left:'50%',transform:'translate(-50%,-50%)',background:C.card,border:`1px solid ${C.bd}`,borderRadius:16,padding:'16px',width:420,maxWidth:'92vw',boxShadow:'0 20px 60px rgba(0,0,0,0.6)',zIndex:999}}>
-        <button onClick={onClose} style={{position:'absolute',top:10,right:12,background:'none',border:'none',color:C.mu,cursor:'pointer',fontSize:18,lineHeight:1}}>✕</button>
+        <button type="button" onClick={onClose} aria-label={pl?'Zamknij':'Close'} style={{position:'absolute',top:10,right:12,background:'none',border:'none',color:C.mu,cursor:'pointer',fontSize:18,lineHeight:1}}>✕</button>
         {remLoading&&<div style={{background:`${C.bl}12`,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'8px 10px',fontSize:12,color:C.bl,marginBottom:10}}>⏳ {pl?'Ładowanie profilu...':'Loading profile...'}</div>}
         {!!remErr&&<div style={{background:`${C.rd}12`,border:`1px solid ${C.rd}33`,borderRadius:8,padding:'8px 10px',fontSize:12,color:C.rd,marginBottom:10}}>{remErr}</div>}
         {!remLoading&&<ProfileHeroCard C={C} lang={lang} username={username||'User'} profile={remProf} compact tierLabel={displayTierLabel} tierColor={remoteTierMeta.color} isAdmin={targetIsAdmin} isModerator={mods().includes(uid)} isFamily={remoteTier==='family'} stats={{recipes:userPub.length,likes:totalLikes,rating:avgRating||'—'}}/>}

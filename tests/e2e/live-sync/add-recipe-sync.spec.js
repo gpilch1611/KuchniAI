@@ -24,9 +24,6 @@ test.describe('live-sync add recipe', () => {
     await myTabButton(pageB).click({ force: true });
 
     const title = `Live Sync ${Date.now()}`;
-    // #region agent log
-    fetch('http://127.0.0.1:7463/ingest/98e21332-d79c-497b-b860-b32fbdc26d08',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'670173'},body:JSON.stringify({sessionId:'670173',runId:'pre-fix-1',hypothesisId:'H1',location:'tests/e2e/live-sync/add-recipe-sync.spec.js:27',message:'Before add recipe click',data:{urlA:pageA.url(),urlB:pageB.url(),addBtnCountA:await pageA.locator('button:has-text("Dodaj"), button:has-text("Add"), button:has-text("+"), [role="button"]:has-text("+"), [aria-label*="Dodaj" i], [aria-label*="Add" i]').count()},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     await addRecipeButton(pageA).click();
     await addManualButton(pageA).click();
 
