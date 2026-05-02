@@ -4,8 +4,12 @@ import {
   MC,
   PERKS as PERKS_CFG,
   PERK_PACKAGES as PERK_PACKAGES_CFG,
+  TIERS,
+  THEME_META,
+  DK,
+  LT,
+  THEME_PALETTES,
 } from "./src/constants.js";
-import { TIERS, THEME_META, DK, LT, THEME_PALETTES } from "./src/app/themeConfig.js";
 
 import {
   signUp,
@@ -104,7 +108,7 @@ import { useRecipeDnDOrder } from "./src/hooks/useRecipeDnDOrder.js";
 import { useAppSessionActions } from "./src/hooks/useAppSessionActions.js";
 import { useRecipeActions } from "./src/hooks/useRecipeActions.js";
 import { usePublicRecipeInteractions } from "./src/hooks/usePublicRecipeInteractions.js";
-import { useHomeFilters } from "./src/hooks/useHomeFilters.ts";
+import { useHomeFilters } from "./src/hooks/useHomeFilters.js";
 import { useResponsiveLayout } from "./src/hooks/useResponsiveLayout.js";
 import { useSelectionState } from "./src/hooks/useSelectionState.js";
 import { useNotificationsState, refreshMyCommentsCount } from "./src/hooks/useNotificationsState.js";
