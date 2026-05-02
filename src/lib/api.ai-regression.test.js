@@ -1,22 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invokeMock } = vi.hoisted(() => ({
+const { fromMock, invokeMock, rpcMock } = vi.hoisted(() => ({
+  fromMock: vi.fn(),
   invokeMock: vi.fn(),
+  rpcMock: vi.fn(),
 }));
 
 vi.mock("./supabase.js", () => ({
   supabase: {
+    from: fromMock,
     functions: {
       invoke: invokeMock,
     },
+    rpc: rpcMock,
   },
 }));
 
-import { generateRecipeViaEdge } from "./api.js";
+import { generateRecipeViaEdge, getAllUsers, getPublicProfilesByUsernames } from "./api.js";
 
 describe("generateRecipeViaEdge regression", () => {
   beforeEach(() => {
+    fromMock.mockReset();
     invokeMock.mockReset();
+    rpcMock.mockReset();
   });
 
   it("returns recipe payload and injects correlationId", async () => {
@@ -77,5 +83,29 @@ describe("generateRecipeViaEdge regression", () => {
       code: "edge_not_deployed",
       edgeMessage: "Edge function transport failure",
     });
+  });
+});
+
+describe("profile lookup security regressions", () => {
+  beforeEach(() => {
+    fromMock.mockReset();
+    invokeMock.mockReset();
+    rpcMock.mockReset();
+  });
+
+  it("does not fall back to direct profile scans when admin RPC is missing", async () => {
+    const missingRpc = { code: "PGRST202", message: "Could not find the function admin_list_profiles" };
+    rpcMock.mockResolvedValueOnce({ data: null, error: missingRpc });
+
+    await expect(getAllUsers()).rejects.toBe(missingRpc);
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back to direct profile scans when public lookup RPC is missing", async () => {
+    const missingRpc = { code: "PGRST202", message: "Could not find the function get_public_profiles_by_usernames" };
+    rpcMock.mockResolvedValueOnce({ data: null, error: missingRpc });
+
+    await expect(getPublicProfilesByUsernames(["alice"])).rejects.toBe(missingRpc);
+    expect(fromMock).not.toHaveBeenCalled();
   });
 });

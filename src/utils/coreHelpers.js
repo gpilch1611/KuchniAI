@@ -61,6 +61,34 @@ export const getBadgeSlots=tier=>({free:1,newsletter:1,basic:2,premium:2,pro:3}[
 
 export const getTier=sess=>sess?.tier||'free';
 export const tierOf=(tier,tiers)=>tiers[tier]||tiers.free;
+const TIER_RANK={free:0,newsletter:1,basic:2,premium:3,pro:4,family:5};
+
+const PROFILE_FRAME_CATALOG=[
+  {id:'none',label:{pl:'brak',en:'none'},free:true},
+  {id:'classic',label:{pl:'classic',en:'classic'},free:true},
+  {id:'soft_glow',label:{pl:'soft glow',en:'soft glow'},tier:'basic'},
+  {id:'chef_bronze',label:{pl:'chef bronze',en:'chef bronze'},tier:'premium'},
+  {id:'gold',label:{pl:'gold',en:'gold'},perkId:'frame_gold'},
+  {id:'ember',label:{pl:'ember',en:'ember'},perkId:'frame_ember'},
+];
+
+export const getProfileFrameCatalog=()=>PROFILE_FRAME_CATALOG.map(frame=>({...frame,label:{...frame.label}}));
+
+export const getProfileFrameAvailability=(frameId,{tier='free',hasPerk=()=>false}={})=>{
+  const frame=PROFILE_FRAME_CATALOG.find(f=>f.id===frameId)||PROFILE_FRAME_CATALOG[0];
+  if(frame.free)return {available:true,reason:'free'};
+  if(frame.tier){
+    return (TIER_RANK[tier]||0)>=(TIER_RANK[frame.tier]||0)
+      ? {available:true,reason:'subscription'}
+      : {available:false,reason:'subscription_locked'};
+  }
+  if(frame.perkId){
+    return hasPerk(frame.perkId)
+      ? {available:true,reason:'shop'}
+      : {available:false,reason:'shop_locked'};
+  }
+  return {available:false,reason:'locked'};
+};
 
 export const unitLabel=(u,lang)=>{
   if(lang!=='en')return u;

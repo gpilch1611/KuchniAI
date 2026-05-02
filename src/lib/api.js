@@ -707,21 +707,7 @@ export async function getPublicProfilesByUsernames(usernames = []) {
       createdAt: u.created_at,
     }));
   }
-  if (!isMissingRpcError(rpcError)) throw rpcError;
-
-  // Backward compatibility for environments before the RPC migration.
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, username, tier, created_at')
-    .order('created_at', { ascending: true });
-  if (error) throw error;
-  const wanted = new Set(normalized.map((name) => name.toLowerCase()));
-  return (data || []).map((u) => ({
-    id: u.id,
-    username: u.username,
-    tier: u.tier || 'free',
-    createdAt: u.created_at,
-  })).filter((u) => wanted.has(String(u.username || '').toLowerCase()));
+  throw rpcError;
 }
 
 export async function getAllUsers() {
@@ -738,25 +724,7 @@ export async function getAllUsers() {
       // email not exposed for privacy — fetch per user if needed
     }));
   }
-  if (!isMissingRpcError(rpcError)) throw rpcError;
-
-  // Backward compatibility for environments before admin_list_profiles RPC exists.
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, username, is_admin, is_banned, tier, newsletter, created_at')
-    .order('created_at', { ascending: true });
-  if (error) throw error;
-
-  return (data || []).map(u => ({
-    id:        u.id,
-    username:  u.username,
-    isAdmin:   u.is_admin,
-    isBanned:  u.is_banned,
-    tier:      u.tier || 'free',
-    newsletter: u.newsletter,
-    createdAt: u.created_at,
-    // email not exposed for privacy — fetch per user if needed
-  }));
+  throw rpcError;
 }
 
 export async function setUserTier(userId, tier) {
