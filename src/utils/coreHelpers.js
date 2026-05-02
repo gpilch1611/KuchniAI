@@ -452,6 +452,22 @@ export const getFocusableDialogNodes=container=>{
   });
 };
 
+export const getProfileFrameCatalog = () => [
+  { id: 'none', label: { pl: 'Brak', en: 'None' }, tier: 'free' },
+  { id: 'gold', label: { pl: 'Złota', en: 'Gold' }, tier: 'premium' },
+  { id: 'ember', label: { pl: 'Ember', en: 'Ember' }, tier: 'pro' },
+];
+
+export const getProfileFrameAvailability = (frameId, { tier, hasPerk } = {}) => {
+  const cat = getProfileFrameCatalog();
+  const f = cat.find(x => x.id === frameId) || cat[0];
+  if (f.id === 'none') return { available: true, reason: 'free' };
+  if (hasPerk && hasPerk(`frame_${f.id}`)) return { available: true, reason: 'shop' };
+  const tierOrder = ['free', 'newsletter', 'basic', 'premium', 'pro'];
+  if (tierOrder.indexOf(tier) >= tierOrder.indexOf(f.tier)) return { available: true, reason: 'subscription' };
+  return { available: false, reason: 'subscription_locked' };
+};
+
 /** Minimal Tab cycle within one dialog; nested dialogs ignore events when focus is inside inner `[role="dialog"]`. */
 export const handleDialogTabKeyDown=(e,panelEl)=>{
   if(e.key!=='Tab'||e.altKey||!panelEl)return;
