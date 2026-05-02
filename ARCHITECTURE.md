@@ -1,11 +1,13 @@
 # ARCHITECTURE
 
 ## Goal
+
 KuchniAI is a React + Vite app with Supabase as backend. The frontend composes UI/state, while API access is centralized in `src/lib/api.js` and grouped via `src/services/*`.
 
 ## Layers
 
 ### 1) App Composition
+
 - Main entry: `KuchniAI.jsx`.
 - Responsibilities:
   - global view and modal orchestration,
@@ -22,6 +24,7 @@ KuchniAI is a React + Vite app with Supabase as backend. The frontend composes U
 - Parent-to-child wiring follows grouped-props pattern (instead of long flat prop lists), e.g. `ui`, `session`, `state`, `data`, `actions`, `helpers`, `setters`, `callbacks`, `components`, `filters`, `selection`, `modals`, `dnd`, `ctx`.
 
 ### 2) Domain Hooks (`src/hooks`)
+
 - `useAppBootstrap`: app startup, public recipes, current session, user data hydration.
 - `useAppSessionActions`: login/logout and subscription upgrade handling.
 - `useRecipeActions`: private recipe CRUD and publish/unpublish flows.
@@ -36,38 +39,45 @@ KuchniAI is a React + Vite app with Supabase as backend. The frontend composes U
 - `useModalStateStage1|2|3`: staged modal state organization.
 
 ### 3) Service Grouping (`src/services`)
+
 - `profile.js`: auth/session/profile/admin-related exports.
 - `recipes.js`: recipe/AI/battle-related exports.
 - `social.js`: favorites/chat/community/reporting-related exports.
 
 ### 4) Data Access (`src/lib`)
+
 - `supabase.js`: Supabase client with graceful fallback when env config is missing.
 - `api.js`: canonical async data layer used by hooks/services.
 
 ## Key Flows
 
 ### Boot
+
 1. `useAppBootstrap` archives nutrition day and fetches public recipes.
 2. Loads current user session.
 3. If logged in, hydrates private recipes/favorites/history/notifications.
 4. Marks app as ready.
 
 ### Recipe
+
 - Private recipe operations via `useRecipeActions`.
 - Public interactions via `usePublicRecipeInteractions`.
 - List browsing via `useHomeFilters`.
 
 ### Social
+
 - Global chat, DMs, community groups via `social` service + API.
 - Legacy DM migration handled in `useDirectMessagesMigration`.
 
 ## Reliability and Safety
+
 - Most async boot/migration effects use unmount guards.
 - Supabase config fallback keeps UI from crashing when env is missing.
 - AI client-side secret fallback removed; AI path is server-side via Edge functions.
 - Boot failures are surfaced non-fatally through `BootErrorBanner` while app shell stays mounted.
 
 ## Observability
+
 - Live sync and realtime hooks emit structured `[obs]` events through `src/lib/observability.js`.
 - Edge function runtime emits structured `[obs]` events through `supabase/functions/_shared/observability.ts`.
 - Logs are privacy-safe by default: sensitive keys are redacted and arrays are summarized by size.
@@ -81,6 +91,7 @@ KuchniAI is a React + Vite app with Supabase as backend. The frontend composes U
 - Profile access is privacy-hardened in phases: direct `profiles` reads are scoped to self/admin, while cross-user lookups use narrow RPC projections.
 
 ## Testing Strategy
+
 - `npm run build` for production sanity.
 - `npm run smoke` for build + preview + basic HTML checks.
 - Manual smoke checklist should cover auth, CRUD, public interactions, notifications, DM/chat, and modal stack behavior.

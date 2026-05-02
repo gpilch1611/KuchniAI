@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react';
-import { getPlannerState, getShoppingStateRemote } from '../lib/api.js';
-import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
-import { createObservabilityLogger, safeObsError } from '../lib/observability.js';
+import { useEffect, useRef } from "react";
+import { getPlannerState, getShoppingStateRemote } from "../lib/api.js";
+import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+import { createObservabilityLogger, safeObsError } from "../lib/observability.js";
 
-const log = createObservabilityLogger('live.planner_pantry');
+const log = createObservabilityLogger("live.planner_pantry");
 
 /**
  * Live sync for planner/shopping/pantry domain.
@@ -20,7 +20,7 @@ export function usePlannerPantryLiveSync({
   setShopChecked,
 }) {
   const timerRef = useRef(null);
-  const lastChannelStatusRef = useRef('');
+  const lastChannelStatusRef = useRef("");
 
   useEffect(() => {
     if (!appReady || !userId || !isSupabaseConfigured) return undefined;
@@ -46,7 +46,7 @@ export function usePlannerPantryLiveSync({
           setShopChecked(checked);
         }
       } catch {
-        log.warn('refresh_failed', { hasUser: Boolean(userId) });
+        log.warn("refresh_failed", { hasUser: Boolean(userId) });
         /* keep current view; next event will retry */
       }
     };
@@ -58,35 +58,59 @@ export function usePlannerPantryLiveSync({
 
     const channel = supabase
       .channel(`planner_pantry_live_${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plans' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plan_entries' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plan_history' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_lists' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_list_items' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pantry_items' }, scheduleRefresh)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "meal_plans" },
+        scheduleRefresh
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "meal_plan_entries" },
+        scheduleRefresh
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "meal_plan_history" },
+        scheduleRefresh
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "shopping_lists" },
+        scheduleRefresh
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "shopping_list_items" },
+        scheduleRefresh
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "pantry_items" },
+        scheduleRefresh
+      )
       .subscribe((status, err) => {
-        const safeStatus = String(status || 'unknown');
+        const safeStatus = String(status || "unknown");
         if (safeStatus === lastChannelStatusRef.current) return;
         lastChannelStatusRef.current = safeStatus;
-        if (safeStatus === 'CHANNEL_ERROR' || safeStatus === 'TIMED_OUT') {
-          log.warn('channel_state', {
+        if (safeStatus === "CHANNEL_ERROR" || safeStatus === "TIMED_OUT") {
+          log.warn("channel_state", {
             status: safeStatus,
-            channelType: 'planner_pantry_live',
+            channelType: "planner_pantry_live",
             hasUser: Boolean(userId),
             error: safeObsError(err),
           });
           return;
         }
-        if (safeStatus === 'SUBSCRIBED' || safeStatus === 'CLOSED') {
-          log.info('channel_state', {
+        if (safeStatus === "SUBSCRIBED" || safeStatus === "CLOSED") {
+          log.info("channel_state", {
             status: safeStatus,
-            channelType: 'planner_pantry_live',
+            channelType: "planner_pantry_live",
             hasUser: Boolean(userId),
           });
         } else {
-          log.debug('channel_state', {
+          log.debug("channel_state", {
             status: safeStatus,
-            channelType: 'planner_pantry_live',
+            channelType: "planner_pantry_live",
             hasUser: Boolean(userId),
           });
         }
@@ -108,4 +132,3 @@ export function usePlannerPantryLiveSync({
     setShopChecked,
   ]);
 }
-

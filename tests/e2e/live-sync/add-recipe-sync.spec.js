@@ -1,5 +1,5 @@
-import { test } from './two-tab.fixture.js';
-import { dismissBlockingOverlays, ensureLoggedInBoth } from './helpers/auth.js';
+import { test } from "./two-tab.fixture.js";
+import { dismissBlockingOverlays, ensureLoggedInBoth } from "./helpers/auth.js";
 import {
   addManualButton,
   addRecipeButton,
@@ -10,11 +10,11 @@ import {
   myTabButton,
   recipeCardButton,
   saveRecipeButton,
-} from './helpers/selectors.js';
-import { waitForRecipeVisible } from './helpers/waits.js';
+} from "./helpers/selectors.js";
+import { waitForRecipeVisible } from "./helpers/waits.js";
 
-test.describe('live-sync add recipe', () => {
-  test('new manual recipe appears in the second tab', async ({ twoTabs }) => {
+test.describe("live-sync add recipe", () => {
+  test("new manual recipe appears in the second tab", async ({ twoTabs }) => {
     const { pageA, pageB } = twoTabs;
     await ensureLoggedInBoth(pageA, pageB);
     await dismissBlockingOverlays(pageA);
@@ -28,9 +28,9 @@ test.describe('live-sync add recipe', () => {
     await addManualButton(pageA).click();
 
     await manualTitleInput(pageA).fill(title);
-    await manualIngredientNameInput(pageA).first().fill('Test ingredient');
-    await manualIngredientAmountInput(pageA).first().fill('120');
-    await manualFirstStepInput(pageA).fill('Mix and cook for e2e sync test.');
+    await manualIngredientNameInput(pageA).first().fill("Test ingredient");
+    await manualIngredientAmountInput(pageA).first().fill("120");
+    await manualFirstStepInput(pageA).fill("Mix and cook for e2e sync test.");
     await saveRecipeButton(pageA).click();
 
     await waitForRecipeVisible(pageA, title);
@@ -38,7 +38,10 @@ test.describe('live-sync add recipe', () => {
 
     // Cleanup: remove created recipe to keep reruns stable.
     await recipeCardButton(pageA, title).click();
-    pageA.once('dialog', (dialog) => dialog.accept());
-    await pageA.getByRole('button', { name: /Usuń|Delete/i }).first().click();
+    pageA.once("dialog", (dialog) => dialog.accept());
+    await pageA
+      .getByRole("button", { name: /Usuń|Delete/i })
+      .first()
+      .click();
   });
 });

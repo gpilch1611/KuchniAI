@@ -6,14 +6,14 @@ Data opracowania: 2026-05-01. Zakres: kod w repozytorium (React/Vite, Supabase, 
 
 ## Executive summary
 
-| Obszar | Największe ryzyko | Krótka ocena |
-|--------|-------------------|--------------|
-| Architektura | Monolit `KuchniAI.jsx` (~4858 linii) koncentruje routing widoków, profile, społeczność, część modalnej logiki i setki symboli tłumaczeń | Utrzymanie i regresje są kosztowne; refaktoryzacja warstwowa jest długoterminowym priorytetem |
-| Bezpieczeństwo | Polityka `profiles_read_all` (SELECT dla wszystkich) + potencjalnie wrażliwe meta w profilach | Wymaga przeglądu modelu prywatności i ewentualnego podziału kolumn / widoków |
-| Produkty | Duplikacja niektórych modali profilu vs `ModalHost` | Użytkownik może widzieć ten sam typ okna z dwóch ścieżek |
-| Płatności | Webhook Stripe bez trwałej deduplikacji po `event.id` | Aktualizacje są częściowo idempotentne po polach `tier`, ale warto rozważyć log zdarzeń |
-| Jakość | Playwright obejmuje tylko „shell + tytuł” | Brak automatycznego pokrycia auth, checkout, social, AI |
-| UX/a11y | Działa `inert` na shell przy overlayach; Escape stack jest bogaty; desktop nav bez `aria-current` | Spójność a11y między mobile a desktop |
+| Obszar         | Największe ryzyko                                                                                                                       | Krótka ocena                                                                                  |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Architektura   | Monolit `KuchniAI.jsx` (~4858 linii) koncentruje routing widoków, profile, społeczność, część modalnej logiki i setki symboli tłumaczeń | Utrzymanie i regresje są kosztowne; refaktoryzacja warstwowa jest długoterminowym priorytetem |
+| Bezpieczeństwo | Polityka `profiles_read_all` (SELECT dla wszystkich) + potencjalnie wrażliwe meta w profilach                                           | Wymaga przeglądu modelu prywatności i ewentualnego podziału kolumn / widoków                  |
+| Produkty       | Duplikacja niektórych modali profilu vs `ModalHost`                                                                                     | Użytkownik może widzieć ten sam typ okna z dwóch ścieżek                                      |
+| Płatności      | Webhook Stripe bez trwałej deduplikacji po `event.id`                                                                                   | Aktualizacje są częściowo idempotentne po polach `tier`, ale warto rozważyć log zdarzeń       |
+| Jakość         | Playwright obejmuje tylko „shell + tytuł”                                                                                               | Brak automatycznego pokrycia auth, checkout, social, AI                                       |
+| UX/a11y        | Działa `inert` na shell przy overlayach; Escape stack jest bogaty; desktop nav bez `aria-current`                                       | Spójność a11y między mobile a desktop                                                         |
 
 **Rekomendacja kolejki (wysoki → niski wpływ):** (1) ~~przegląd RLS profili~~ — migracje `027` / `028` + RPC publiczne w repo (wdrożyć na Supabase), (2) ~~rozszerzenie smoke E2E gość~~ — `tests/e2e/app-smoke.spec.js` (2026-05-02), (3) redukcja monolitu przez wyekstrahowanie widoków/modali, (4) ~~CORS na Edge~~ — `CORS_ALLOWED_ORIGIN` już w `generate-recipe` / `create-checkout` (ustaw secret w Supabase).
 
@@ -25,14 +25,14 @@ Data opracowania: 2026-05-01. Zakres: kod w repozytorium (React/Vite, Supabase, 
 
 Źródło: [`src/components/AppViewport.jsx`](src/components/AppViewport.jsx), [`src/navigation/navModel.js`](src/navigation/navModel.js).
 
-| Klucz | Etykieta (nav) | Zawartość | Wymaga sesji |
-|-------|----------------|-----------|--------------|
-| `dis` | Discover / Odkryj | `MainRecipePanel` — widok publiczny (`isPublicView`) | Nie |
-| `rank` | Rankings / Rankingi | `RankingsView` | Nie |
-| `my` | My / Moje | `MainRecipePanel` — przepisy prywatne | Tak (tab ukryty dla gościa) |
-| `soc` | Community / Społeczność | `CommunityView` | Tak |
-| `prof` | Profile / Profil | `ProfileView` (wbudowany w `KuchniAI.jsx`) | Tak |
-| `_login` | Login (tylko mobile nav) | Wywołuje `openAuth('login')`, nie zmienia `view` | Nie |
+| Klucz    | Etykieta (nav)           | Zawartość                                            | Wymaga sesji                |
+| -------- | ------------------------ | ---------------------------------------------------- | --------------------------- |
+| `dis`    | Discover / Odkryj        | `MainRecipePanel` — widok publiczny (`isPublicView`) | Nie                         |
+| `rank`   | Rankings / Rankingi      | `RankingsView`                                       | Nie                         |
+| `my`     | My / Moje                | `MainRecipePanel` — przepisy prywatne                | Tak (tab ukryty dla gościa) |
+| `soc`    | Community / Społeczność  | `CommunityView`                                      | Tak                         |
+| `prof`   | Profile / Profil         | `ProfileView` (wbudowany w `KuchniAI.jsx`)           | Tak                         |
+| `_login` | Login (tylko mobile nav) | Wywołuje `openAuth('login')`, nie zmienia `view`     | Nie                         |
 
 Gość widzi w nawigacji: `dis`, `rank`, `_login`. Użytkownik zalogowany: `dis`, `rank`, `my`, `soc`, `prof`.
 
@@ -44,29 +44,29 @@ Gość widzi w nawigacji: `dis`, `rank`, `_login`. Użytkownik zalogowany: `dis`
 
 Źródło: [`src/components/ModalHost.jsx`](src/components/ModalHost.jsx).
 
-| Stan | Komponent | Uwagi |
-|------|-----------|--------|
-| `showAdd` | `AddChoiceMdl` | Wymaga `sess` |
-| `showAI` | `GenMdl` | AI + upgrade |
-| `showMan` | `ManMdl` | |
-| `showAuth` | `AuthMdl` | Tryb string (`login`/`register`/…) |
-| `cookRecipe` | `CookingMode` | Pełnoekranowy |
-| `showShop` | `ShoppingListMdl` | |
-| `showSub` | `SubMdl` | Stripe / subskrypcja |
-| `showNotif` | `NotifMdl` | |
-| `showHist` | `HistMdl` | Historia AI |
-| `showUpgrade` | `UpgradeMdl` | Powód (np. favs) |
-| `showNut` | `NutritionGoalsMdl` | Wymaga `sess` w `ModalHost` |
-| `showCols` | `CollectionsMdl` | |
-| `showPlan` | `MealPlannerMdl` | |
-| `showDiet` | `DietPrefsMdl` | |
-| `showGam` | `GamMdl` | |
-| `viewingUser` / `viewingUserFull` | `UserProfilePreview` / `UserProfileFullView` | |
-| `showPerkShop` | `PerkShopMdl` | |
-| `showUnifiedShop` | `UnifiedShopMdl` | |
-| `showChatFloat` | `ChatFloatMdl` | Przycisk 💬 gdy float zamknięty |
-| `showOnboard` | `OnboardingMdl` | Warunek `getOnboarded()` |
-| `showReport` | `ReportMdl` | Obiekt `{ type, targetId, targetName }` |
+| Stan                              | Komponent                                    | Uwagi                                   |
+| --------------------------------- | -------------------------------------------- | --------------------------------------- |
+| `showAdd`                         | `AddChoiceMdl`                               | Wymaga `sess`                           |
+| `showAI`                          | `GenMdl`                                     | AI + upgrade                            |
+| `showMan`                         | `ManMdl`                                     |                                         |
+| `showAuth`                        | `AuthMdl`                                    | Tryb string (`login`/`register`/…)      |
+| `cookRecipe`                      | `CookingMode`                                | Pełnoekranowy                           |
+| `showShop`                        | `ShoppingListMdl`                            |                                         |
+| `showSub`                         | `SubMdl`                                     | Stripe / subskrypcja                    |
+| `showNotif`                       | `NotifMdl`                                   |                                         |
+| `showHist`                        | `HistMdl`                                    | Historia AI                             |
+| `showUpgrade`                     | `UpgradeMdl`                                 | Powód (np. favs)                        |
+| `showNut`                         | `NutritionGoalsMdl`                          | Wymaga `sess` w `ModalHost`             |
+| `showCols`                        | `CollectionsMdl`                             |                                         |
+| `showPlan`                        | `MealPlannerMdl`                             |                                         |
+| `showDiet`                        | `DietPrefsMdl`                               |                                         |
+| `showGam`                         | `GamMdl`                                     |                                         |
+| `viewingUser` / `viewingUserFull` | `UserProfilePreview` / `UserProfileFullView` |                                         |
+| `showPerkShop`                    | `PerkShopMdl`                                |                                         |
+| `showUnifiedShop`                 | `UnifiedShopMdl`                             |                                         |
+| `showChatFloat`                   | `ChatFloatMdl`                               | Przycisk 💬 gdy float zamknięty         |
+| `showOnboard`                     | `OnboardingMdl`                              | Warunek `getOnboarded()`                |
+| `showReport`                      | `ReportMdl`                                  | Obiekt `{ type, targetId, targetName }` |
 
 ### 1.4 Modale profilu (poza `ModalHost`)
 
@@ -109,31 +109,31 @@ Legenda testów: **V** = Vitest (unit/regresja), **P** = Playwright, **M** = tyl
 
 ### 2.2 Macierz skrócona
 
-| Funkcja | Gość | User | Mod/Admin | Offline / błąd API | Testy automatyczne |
-|---------|------|------|-----------|-------------------|---------------------|
-| Publiczny feed przepisów | Tak | Tak | Tak | `BootErrorBanner` + pusty feed po błędzie bootstrap | **M** (bootstrap w `useAppBootstrap`) |
-| Rankingi | Tak | Tak | Tak | Jak wyżej | **M** |
-| Moje przepisy | Nie | Tak | Tak | Wymaga sesji | **M** |
-| Społeczność | Nie | Tak | Tak | Częściowo degrade | **M** |
-| Profil + personalizacja | Nie | Tak | Tak + panel admin | Lokalny stan + sync | **M** |
-| AI generate | Nie | Tak (limity tier) | Tak | Edge timeout / limity | **V** [`src/lib/api.ai-regression.test.js`](src/lib/api.ai-regression.test.js) — warstwa klienta, nie pełny E2E |
-| Ulubione | Nie | Tak (limit → Upgrade) | Tak | **M** | |
-| Czat DM / global / grupy | Zależnie od modułu | Tak | Tak | **M** | |
-| Stripe checkout | Nie | Tak | Tak | Redirect URL | **M** |
-| Newsletter bar | Nie | Tak (tier z ads) | Tak | **M** | |
-| Lista zakupów / planer | Gość: local | Tak + sync | Tak | Migracja w bootstrap | **V** [`storage.regression.test.js`](src/storage.regression.test.js) |
+| Funkcja                  | Gość               | User                  | Mod/Admin         | Offline / błąd API                                  | Testy automatyczne                                                                                              |
+| ------------------------ | ------------------ | --------------------- | ----------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Publiczny feed przepisów | Tak                | Tak                   | Tak               | `BootErrorBanner` + pusty feed po błędzie bootstrap | **M** (bootstrap w `useAppBootstrap`)                                                                           |
+| Rankingi                 | Tak                | Tak                   | Tak               | Jak wyżej                                           | **M**                                                                                                           |
+| Moje przepisy            | Nie                | Tak                   | Tak               | Wymaga sesji                                        | **M**                                                                                                           |
+| Społeczność              | Nie                | Tak                   | Tak               | Częściowo degrade                                   | **M**                                                                                                           |
+| Profil + personalizacja  | Nie                | Tak                   | Tak + panel admin | Lokalny stan + sync                                 | **M**                                                                                                           |
+| AI generate              | Nie                | Tak (limity tier)     | Tak               | Edge timeout / limity                               | **V** [`src/lib/api.ai-regression.test.js`](src/lib/api.ai-regression.test.js) — warstwa klienta, nie pełny E2E |
+| Ulubione                 | Nie                | Tak (limit → Upgrade) | Tak               | **M**                                               |                                                                                                                 |
+| Czat DM / global / grupy | Zależnie od modułu | Tak                   | Tak               | **M**                                               |                                                                                                                 |
+| Stripe checkout          | Nie                | Tak                   | Tak               | Redirect URL                                        | **M**                                                                                                           |
+| Newsletter bar           | Nie                | Tak (tier z ads)      | Tak               | **M**                                               |                                                                                                                 |
+| Lista zakupów / planer   | Gość: local        | Tak + sync            | Tak               | Migracja w bootstrap                                | **V** [`storage.regression.test.js`](src/storage.regression.test.js)                                            |
 
 ### 2.3 Istniejące testy i luki
 
-| Plik | Co faktycznie weryfikuje |
-|------|-------------------------|
-| [`tests/e2e/app-smoke.spec.js`](tests/e2e/app-smoke.spec.js) | Shell marki, landmark desktop nav, parametry `?upgrade=` |
-| [`src/i18n.integrity.test.js`](src/i18n.integrity.test.js) | Spójność kluczy i18n |
-| [`src/storage.regression.test.js`](src/storage.regression.test.js) | Magazyn lokalny |
-| [`src/utils/coreHelpers.regression.test.js`](src/utils/coreHelpers.regression.test.js) | Helpers |
-| [`src/hooks/useResponsiveLayout.test.js`](src/hooks/useResponsiveLayout.test.js) | Breakpoint |
-| [`src/hooks/useNotificationsState.test.js`](src/hooks/useNotificationsState.test.js) | Powiadomienia |
-| [`src/hooks/useSelectionState.test.js`](src/hooks/useSelectionState.test.js) | Wybór przepisu |
+| Plik                                                                                   | Co faktycznie weryfikuje                                 |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| [`tests/e2e/app-smoke.spec.js`](tests/e2e/app-smoke.spec.js)                           | Shell marki, landmark desktop nav, parametry `?upgrade=` |
+| [`src/i18n.integrity.test.js`](src/i18n.integrity.test.js)                             | Spójność kluczy i18n                                     |
+| [`src/storage.regression.test.js`](src/storage.regression.test.js)                     | Magazyn lokalny                                          |
+| [`src/utils/coreHelpers.regression.test.js`](src/utils/coreHelpers.regression.test.js) | Helpers                                                  |
+| [`src/hooks/useResponsiveLayout.test.js`](src/hooks/useResponsiveLayout.test.js)       | Breakpoint                                               |
+| [`src/hooks/useNotificationsState.test.js`](src/hooks/useNotificationsState.test.js)   | Powiadomienia                                            |
+| [`src/hooks/useSelectionState.test.js`](src/hooks/useSelectionState.test.js)           | Wybór przepisu                                           |
 
 **Luki krytyczne:** brak E2E dla logowania OTP, checkout success/cancel query params, `ModalHost` (AI/auth), Regresji wizualnych społeczności.
 
@@ -172,16 +172,16 @@ Legenda testów: **V** = Vitest (unit/regresja), **P** = Playwright, **M** = tyl
 
 ## 4. UX, wizualne i a11y — checklist wyników audytu kodu
 
-| Kryterium | Stan | Dowód / komentarz |
-|-----------|------|-------------------|
-| Responsywność | Dobry fundament | [`useResponsiveLayout.js`](src/hooks/useResponsiveLayout.js), `safe-area` w [`MobileBottomNav.jsx`](src/components/MobileBottomNav.jsx), inset dla FAB w [`ModalHost.jsx`](src/components/ModalHost.jsx) |
-| Blokada interakcji pod modalami | Tak | `shellBlocked` + `inert` na głównym shellu w [`KuchniAI.jsx`](KuchniAI.jsx) |
-| Escape z overlayów | Bogaty | [`useEscapeCloseStack.js`](src/hooks/useEscapeCloseStack.js) — kolejność priorytetów zdefiniowana |
-| Focus trap w modalach | Częściowo | Nie każdy modal używa tego samego wzorca co `handleDialogTabKeyDown` wewnątrz `KuchniAI.jsx`; `ModalHost` nie importuje wspólnego trap |
-| `aria-current` na zakładkach | Ujednocone | [`MobileBottomNav.jsx`](src/components/MobileBottomNav.jsx) i [`DesktopTopNav.jsx`](src/components/DesktopTopNav.jsx) ustawiają `aria-current` / `aria-label` na `<nav>` |
-| Live region dla błędów boot | Tak | [`BootErrorBanner.jsx`](src/components/BootErrorBanner.jsx) — `role="alert"`, `aria-live="assertive"` |
-| Kontrast / motywy | Wymaga próbek manualnych | Palety w [`src/app/themeConfig.js`](src/app/themeConfig.js) — automatyczny audyt kontrastu nie był uruchamiany w tej iteracji |
-| i18n banner błędu | Prop `lang` | [`BootErrorBanner.jsx`](src/components/BootErrorBanner.jsx) respektuje `lang` aplikacji |
+| Kryterium                       | Stan                     | Dowód / komentarz                                                                                                                                                                                        |
+| ------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Responsywność                   | Dobry fundament          | [`useResponsiveLayout.js`](src/hooks/useResponsiveLayout.js), `safe-area` w [`MobileBottomNav.jsx`](src/components/MobileBottomNav.jsx), inset dla FAB w [`ModalHost.jsx`](src/components/ModalHost.jsx) |
+| Blokada interakcji pod modalami | Tak                      | `shellBlocked` + `inert` na głównym shellu w [`KuchniAI.jsx`](KuchniAI.jsx)                                                                                                                              |
+| Escape z overlayów              | Bogaty                   | [`useEscapeCloseStack.js`](src/hooks/useEscapeCloseStack.js) — kolejność priorytetów zdefiniowana                                                                                                        |
+| Focus trap w modalach           | Częściowo                | Nie każdy modal używa tego samego wzorca co `handleDialogTabKeyDown` wewnątrz `KuchniAI.jsx`; `ModalHost` nie importuje wspólnego trap                                                                   |
+| `aria-current` na zakładkach    | Ujednocone               | [`MobileBottomNav.jsx`](src/components/MobileBottomNav.jsx) i [`DesktopTopNav.jsx`](src/components/DesktopTopNav.jsx) ustawiają `aria-current` / `aria-label` na `<nav>`                                 |
+| Live region dla błędów boot     | Tak                      | [`BootErrorBanner.jsx`](src/components/BootErrorBanner.jsx) — `role="alert"`, `aria-live="assertive"`                                                                                                    |
+| Kontrast / motywy               | Wymaga próbek manualnych | Palety w [`src/app/themeConfig.js`](src/app/themeConfig.js) — automatyczny audyt kontrastu nie był uruchamiany w tej iteracji                                                                            |
+| i18n banner błędu               | Prop `lang`              | [`BootErrorBanner.jsx`](src/components/BootErrorBanner.jsx) respektuje `lang` aplikacji                                                                                                                  |
 
 ---
 
@@ -196,33 +196,33 @@ Legenda testów: **V** = Vitest (unit/regresja), **P** = Playwright, **M** = tyl
 
 ## 6. Dług techniczny i rzeczy „bez sensu”
 
-| Issue | Severity | Dowód | Rekomendacja |
-|-------|----------|-------|--------------|
-| Monolit ~4858 LOC | P2 | [`KuchniAI.jsx`](KuchniAI.jsx) | Wyekstrahować `ProfileView`, battle/community shells, stałe `T[lang]` |
-| Podwójne renderowanie niektórych modali (profil vs ModalHost) | P3 | Ten sam typ modala w dwóch miejscach | Jedna fabryka modaleni |
-| `window.__KUCHNIAI_CONFIG__` | P3 | [`main.jsx`](main.jsx) | Nie nadpisywać sekretami w HTML/snippetach |
-| Telemetry domyślnie w DEV | P4 | [`devTelemetry.js`](src/lib/devTelemetry.js) — włączone gdy `VITE_DEBUG_TELEMETRY` nie wyłącza | Upewnić się, że prod nie ma `VITE_DEBUG_TELEMETRY_URL` |
-| Edge CORS | P3 | [`generate-recipe`](supabase/functions/generate-recipe), [`create-checkout`](supabase/functions/create-checkout) | Ustawić secret `CORS_ALLOWED_ORIGIN` (lista po przecinku lub `*`) |
+| Issue                                                         | Severity | Dowód                                                                                                            | Rekomendacja                                                          |
+| ------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Monolit ~4858 LOC                                             | P2       | [`KuchniAI.jsx`](KuchniAI.jsx)                                                                                   | Wyekstrahować `ProfileView`, battle/community shells, stałe `T[lang]` |
+| Podwójne renderowanie niektórych modali (profil vs ModalHost) | P3       | Ten sam typ modala w dwóch miejscach                                                                             | Jedna fabryka modaleni                                                |
+| `window.__KUCHNIAI_CONFIG__`                                  | P3       | [`main.jsx`](main.jsx)                                                                                           | Nie nadpisywać sekretami w HTML/snippetach                            |
+| Telemetry domyślnie w DEV                                     | P4       | [`devTelemetry.js`](src/lib/devTelemetry.js) — włączone gdy `VITE_DEBUG_TELEMETRY` nie wyłącza                   | Upewnić się, że prod nie ma `VITE_DEBUG_TELEMETRY_URL`                |
+| Edge CORS                                                     | P3       | [`generate-recipe`](supabase/functions/generate-recipe), [`create-checkout`](supabase/functions/create-checkout) | Ustawić secret `CORS_ALLOWED_ORIGIN` (lista po przecinku lub `*`)     |
 
 ---
 
 ## 7. Backlog zgłoszeń (P0–P3)
 
-| ID | Priorytet | Typ | Opis |
-|----|-----------|-----|------|
-| B-01 | — | — | *(usunięte: eksperymentalny Profil V2)* |
-| B-02 | P1 | Prywatność | **W toku w repo:** `027_profiles_privacy_phase1` + `028_fix_profiles_rls_…` — trzeba `db push` / SQL na produkcję. |
-| B-03 | P2 | Test | **Częściowo:** smoke gość desktop/mobile w `app-smoke.spec.js`. Bootstrap error path nadal **M**. |
-| B-04 | P2 | Płatności | **W toku w repo:** `stripe_webhook_events` + migracja `029` (kolumna `event_type`); insert w `stripe-webhook` uzupełniony. Wdróż migrację przed deployem funkcji. |
-| B-05 | — | — | *(zrobione: desktop nav `aria-current` / `aria-label`)* |
-| B-06 | — | — | *(zrobione: `BootErrorBanner` + `lang`)* |
-| B-07 | — | — | *(zrobione: jeden plik `useHomeFilters.ts`)* |
+| ID   | Priorytet | Typ        | Opis                                                                                                                                                              |
+| ---- | --------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B-01 | —         | —          | _(usunięte: eksperymentalny Profil V2)_                                                                                                                           |
+| B-02 | P1        | Prywatność | **W toku w repo:** `027_profiles_privacy_phase1` + `028_fix_profiles_rls_…` — trzeba `db push` / SQL na produkcję.                                                |
+| B-03 | P2        | Test       | **Częściowo:** smoke gość desktop/mobile w `app-smoke.spec.js`. Bootstrap error path nadal **M**.                                                                 |
+| B-04 | P2        | Płatności  | **W toku w repo:** `stripe_webhook_events` + migracja `029` (kolumna `event_type`); insert w `stripe-webhook` uzupełniony. Wdróż migrację przed deployem funkcji. |
+| B-05 | —         | —          | _(zrobione: desktop nav `aria-current` / `aria-label`)_                                                                                                           |
+| B-06 | —         | —          | _(zrobione: `BootErrorBanner` + `lang`)_                                                                                                                          |
+| B-07 | —         | —          | _(zrobione: jeden plik `useHomeFilters.ts`)_                                                                                                                      |
 
 ---
 
 ## 8. Mapa monolitu `KuchniAI.jsx` (wysoki poziom)
 
-*Aktualizacja 2026-05-02: `HomeFeed` → [`HomeFeed.jsx`](../src/components/HomeFeed.jsx); `getRecipeTitleForLang` → [`getRecipeTitleForLang.js`](../src/lib/getRecipeTitleForLang.js); ramka modali `Mdl` → [`Mdl.jsx`](../src/components/Mdl.jsx); szkielet boot → [`BootSkeletonGrid.jsx`](../src/components/BootSkeletonGrid.jsx). Osobno istnieje uproszczony `Mdl` w [`ui.jsx`](../src/components/ui.jsx) (CostMdl) — ewentualna późniejsza unifikacja z `ModalFrame.jsx`.*
+_Aktualizacja 2026-05-02: `HomeFeed` → [`HomeFeed.jsx`](../src/components/HomeFeed.jsx); `getRecipeTitleForLang` → [`getRecipeTitleForLang.js`](../src/lib/getRecipeTitleForLang.js); ramka modali `Mdl` → [`Mdl.jsx`](../src/components/Mdl.jsx); szkielet boot → [`BootSkeletonGrid.jsx`](../src/components/BootSkeletonGrid.jsx). Osobno istnieje uproszczony `Mdl` w [`ui.jsx`](../src/components/ui.jsx) (CostMdl) — ewentualna późniejsza unifikacja z `ModalFrame.jsx`._
 
 ```
 ~L1–400    importy, stałe MC/PERKS, helpery UI, dialog Tab trap
@@ -240,4 +240,4 @@ Legenda testów: **V** = Vitest (unit/regresja), **P** = Playwright, **M** = tyl
 
 ---
 
-*Koniec raportu audytu wykonanego wg planu „Pełny audyt KuchniAI”.*
+_Koniec raportu audytu wykonanego wg planu „Pełny audyt KuchniAI”._

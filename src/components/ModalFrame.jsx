@@ -3,7 +3,15 @@ import { FT } from "../constants.js";
 import { handleDialogTabKeyDown } from "../utils/coreHelpers.js";
 
 /** Modal shell (dialog + focus trap) — extracted from KuchniAI Mdl */
-export default function ModalFrame({ C, o, ti, children, mW = 460, closeAria = "Close", closeOnBackdrop = false }) {
+export default function ModalFrame({
+  C,
+  o,
+  ti,
+  children,
+  mW = 460,
+  closeAria = "Close",
+  closeOnBackdrop = false,
+}) {
   const titleId = useId();
   const panelRef = useRef(null);
   const prevFocusRef = useRef(null);
@@ -13,7 +21,7 @@ export default function ModalFrame({ C, o, ti, children, mW = 460, closeAria = "
       const el = panelRef.current;
       if (!el) return;
       const first = el.querySelector(
-        "button, [href], input:not([type=\"hidden\"]), select, textarea, [tabindex]:not([tabindex=\"-1\"])"
+        'button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])'
       );
       (first || el).focus?.();
     }, 0);
@@ -81,7 +89,16 @@ export default function ModalFrame({ C, o, ti, children, mW = 460, closeAria = "
             type="button"
             onClick={o}
             aria-label={closeAria}
-            style={{ background: "none", border: "none", color: C.mu, cursor: "pointer", fontSize: 20, lineHeight: 1, minWidth: 40, minHeight: 40 }}
+            style={{
+              background: "none",
+              border: "none",
+              color: C.mu,
+              cursor: "pointer",
+              fontSize: 20,
+              lineHeight: 1,
+              minWidth: 40,
+              minHeight: 40,
+            }}
           >
             ✕
           </button>

@@ -17,7 +17,7 @@ import {
   submitToBattle,
   voteBattleSubmission,
   clearBattleSubmissions,
-} from '../lib/api/recipes.js';
+} from "../lib/api/recipes.js";
 
 export {
   generateRecipeViaEdge,

@@ -79,7 +79,13 @@ export default function CookingMode({ C, t, r, onClose, lang = "pl" }) {
         </button>
       </div>
       <div
-        style={{ display: "flex", gap: 5, marginBottom: 24, flexWrap: "wrap", justifyContent: "center" }}
+        style={{
+          display: "flex",
+          gap: 5,
+          marginBottom: 24,
+          flexWrap: "wrap",
+          justifyContent: "center",
+        }}
         role="tablist"
         aria-label={lang === "pl" ? "Kroki przepisu" : "Recipe steps"}
       >
@@ -107,7 +113,15 @@ export default function CookingMode({ C, t, r, onClose, lang = "pl" }) {
           />
         ))}
       </div>
-      <div style={{ maxWidth: 640, width: "100%", textAlign: "center", padding: "0 12px", marginBottom: 32 }}>
+      <div
+        style={{
+          maxWidth: 640,
+          width: "100%",
+          textAlign: "center",
+          padding: "0 12px",
+          marginBottom: 32,
+        }}
+      >
         <div
           style={{
             color: C.am,
@@ -120,7 +134,9 @@ export default function CookingMode({ C, t, r, onClose, lang = "pl" }) {
         >
           {t.cookStep} {step + 1} {t.cookOf} {steps.length}
         </div>
-        <div style={{ color: "#fff", fontSize: 22, lineHeight: 1.7, fontFamily: FT }}>{steps[step] || "—"}</div>
+        <div style={{ color: "#fff", fontSize: 22, lineHeight: 1.7, fontFamily: FT }}>
+          {steps[step] || "—"}
+        </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 36 }}>
         <button
@@ -139,7 +155,15 @@ export default function CookingMode({ C, t, r, onClose, lang = "pl" }) {
         >
           {run ? t.cookPause : t.cookTimer}
         </button>
-        <span style={{ color: "#fff", fontSize: 22, fontFamily: "monospace", minWidth: 60, textAlign: "center" }}>
+        <span
+          style={{
+            color: "#fff",
+            fontSize: 22,
+            fontFamily: "monospace",
+            minWidth: 60,
+            textAlign: "center",
+          }}
+        >
           {formatSecondsToClock(sec)}
         </span>
         <button

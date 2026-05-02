@@ -19,7 +19,10 @@ describe("storage planner/shopping regression", () => {
   });
 
   it("migrates shopping list from legacy keys with checked map", () => {
-    localStorage.setItem("kai_shop_list", JSON.stringify([{ id: "r-legacy", title: "Old recipe" }]));
+    localStorage.setItem(
+      "kai_shop_list",
+      JSON.stringify([{ id: "r-legacy", title: "Old recipe" }])
+    );
     localStorage.setItem("kai_shop_checked", JSON.stringify({ "r-legacy": true }));
 
     const migrated = getShoppingState();

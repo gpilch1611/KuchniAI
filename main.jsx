@@ -49,7 +49,7 @@ const mkStore = (prefix) => ({
     } catch {
       void 0;
     }
-  }
+  },
 });
 
 if (!window.storage) {
@@ -64,7 +64,7 @@ if (!window.storage) {
     },
     delete(key, useSecure = false) {
       return (useSecure ? secure : shared).delete(key);
-    }
+    },
   };
 }
 
@@ -84,15 +84,22 @@ class RootErrorBoundary extends React.Component {
     return { error };
   }
   componentDidCatch(error, info) {
-    if (!isDev && typeof console !== 'undefined' && console.error) {
+    if (!isDev && typeof console !== "undefined" && console.error) {
       console.error(error, info?.componentStack);
     }
   }
   render() {
     if (this.state.error) {
-      const msg = this.state.error?.message || 'unknown error';
+      const msg = this.state.error?.message || "unknown error";
       return (
-        <div style={{padding:16,fontFamily:'system-ui,sans-serif',color:'#f66',whiteSpace:'pre-wrap'}}>
+        <div
+          style={{
+            padding: 16,
+            fontFamily: "system-ui,sans-serif",
+            color: "#f66",
+            whiteSpace: "pre-wrap",
+          }}
+        >
           {isDev ? `DEBUG_REACT_ERROR: ${msg}` : `Something went wrong: ${msg}`}
         </div>
       );
@@ -114,10 +121,11 @@ import("./KuchniaAI.jsx")
     );
   })
   .catch((err) => {
-    console.error('APP_IMPORT_ERROR', err);
+    console.error("APP_IMPORT_ERROR", err);
     try {
-      const root = document.getElementById('root');
-      if (root) root.innerHTML = `<pre style="white-space:pre-wrap;color:#f66;padding:16px;font-family:system-ui,sans-serif">${isDev ? 'DEBUG_IMPORT_ERROR' : 'Could not load app'}: ${String(err?.message||'unknown')}</pre>`;
+      const root = document.getElementById("root");
+      if (root)
+        root.innerHTML = `<pre style="white-space:pre-wrap;color:#f66;padding:16px;font-family:system-ui,sans-serif">${isDev ? "DEBUG_IMPORT_ERROR" : "Could not load app"}: ${String(err?.message || "unknown")}</pre>`;
     } catch {
       void 0;
     }

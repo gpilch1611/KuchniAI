@@ -1,22 +1,22 @@
-import { test, expect } from './two-tab.fixture.js';
-import { dismissBlockingOverlays, ensureLoggedInBoth } from './helpers/auth.js';
+import { test, expect } from "./two-tab.fixture.js";
+import { dismissBlockingOverlays, ensureLoggedInBoth } from "./helpers/auth.js";
 import {
   cartButton,
   discoverRecipesTabButton,
   discoverTabButton,
   recipeCardButton,
   shoppingToggleButton,
-} from './helpers/selectors.js';
+} from "./helpers/selectors.js";
 import {
   readFirstRecipeTitle,
   readShopState,
   waitForRecipeVisible,
   waitForShopState,
   waitForTextVisible,
-} from './helpers/waits.js';
+} from "./helpers/waits.js";
 
-test.describe('live-sync shopping', () => {
-  test('syncs shopping-list membership across two tabs', async ({ twoTabs }) => {
+test.describe("live-sync shopping", () => {
+  test("syncs shopping-list membership across two tabs", async ({ twoTabs }) => {
     const { pageA, pageB } = twoTabs;
     await ensureLoggedInBoth(pageA, pageB);
     await dismissBlockingOverlays(pageA);
@@ -39,10 +39,15 @@ test.describe('live-sync shopping', () => {
     await waitForShopState(pageB, expectedInList);
 
     await cartButton(pageB).click();
-    await waitForTextVisible(pageB, new RegExp(recipeTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+    await waitForTextVisible(
+      pageB,
+      new RegExp(recipeTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")
+    );
     await expect(pageB.getByText(/Przepisy w liście:|Recipes in list:/i)).toBeVisible();
 
     // Cleanup (best effort) to reduce cross-test coupling when reusing one account.
-    await shoppingToggleButton(pageA).click({ force: true }).catch(() => {});
+    await shoppingToggleButton(pageA)
+      .click({ force: true })
+      .catch(() => {});
   });
 });

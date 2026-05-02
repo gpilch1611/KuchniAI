@@ -8,12 +8,7 @@ import { buildNavItems } from "../navigation/navModel.js";
  * @param {{sess:Object|null,profileAvatar?:string}} props.session Session-aware nav context.
  * @param {{setView:Function,resetSelection:Function,setSort:Function,openAuth:Function}} props.actions Mobile navigation handlers.
  */
-export default function MobileBottomNav({
-  ui,
-  state,
-  session,
-  actions,
-}) {
+export default function MobileBottomNav({ ui, state, session, actions }) {
   const { C, FB, lang } = ui;
   const { view } = state;
   const { sess, profileAvatar } = session;

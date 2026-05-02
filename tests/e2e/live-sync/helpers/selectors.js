@@ -23,7 +23,7 @@ const RX = {
 };
 
 function esc(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 export function getRegex() {
@@ -31,47 +31,57 @@ export function getRegex() {
 }
 
 export function loginButton(page) {
-  return page.getByRole('button', { name: RX.loginTrigger }).first();
+  return page.getByRole("button", { name: RX.loginTrigger }).first();
 }
 
 export function logoutButton(page) {
-  return page.getByRole('button', { name: RX.logout }).first();
+  return page.getByRole("button", { name: RX.logout }).first();
 }
 
 export function usernameInput(page) {
-  return page.locator(
-    'input[placeholder*="Nazwa użytkownika" i], input[placeholder*="Username" i], input[placeholder*="Email" i], input[aria-label*="Nazwa użytkownika" i], input[aria-label*="Username" i], input[aria-label*="Email" i]',
-  ).first();
+  return page
+    .locator(
+      'input[placeholder*="Nazwa użytkownika" i], input[placeholder*="Username" i], input[placeholder*="Email" i], input[aria-label*="Nazwa użytkownika" i], input[aria-label*="Username" i], input[aria-label*="Email" i]'
+    )
+    .first();
 }
 
 export function passwordInput(page) {
-  return page.locator(
-    'input[type="password"], input[placeholder*="Hasło" i], input[placeholder*="Password" i], input[aria-label*="Hasło" i], input[aria-label*="Password" i]',
-  ).first();
+  return page
+    .locator(
+      'input[type="password"], input[placeholder*="Hasło" i], input[placeholder*="Password" i], input[aria-label*="Hasło" i], input[aria-label*="Password" i]'
+    )
+    .first();
 }
 
 export function loginSubmitButton(page) {
-  return page.getByRole('button', { name: RX.loginSubmit }).first();
+  return page.getByRole("button", { name: RX.loginSubmit }).first();
 }
 
 export function myTabButton(page) {
-  return page.locator('nav button').filter({ hasText: /Moje|My/i }).first();
+  return page
+    .locator("nav button")
+    .filter({ hasText: /Moje|My/i })
+    .first();
 }
 
 export function discoverTabButton(page) {
-  return page.locator('nav button').filter({ hasText: /Odkryj|Discover/i }).first();
+  return page
+    .locator("nav button")
+    .filter({ hasText: /Odkryj|Discover/i })
+    .first();
 }
 
 export function addRecipeButton(page) {
   return page
     .locator(
-      'button:has-text("Dodaj"), button:has-text("Add"), button:has-text("+"), [role="button"]:has-text("+"), [aria-label*="Dodaj" i], [aria-label*="Add" i]',
+      'button:has-text("Dodaj"), button:has-text("Add"), button:has-text("+"), [role="button"]:has-text("+"), [aria-label*="Dodaj" i], [aria-label*="Add" i]'
     )
     .first();
 }
 
 export function addManualButton(page) {
-  return page.getByRole('button', { name: RX.addManualChoice }).first();
+  return page.getByRole("button", { name: RX.addManualChoice }).first();
 }
 
 export function manualTitleInput(page) {
@@ -91,29 +101,29 @@ export function manualFirstStepInput(page) {
 }
 
 export function saveRecipeButton(page) {
-  return page.getByRole('button', { name: RX.saveRecipe }).first();
+  return page.getByRole("button", { name: RX.saveRecipe }).first();
 }
 
 export function recipeCardButton(page, recipeTitle) {
   return page
-    .getByRole('button', { name: new RegExp(`Open recipe\\s+${esc(recipeTitle)}`, 'i') })
+    .getByRole("button", { name: new RegExp(`Open recipe\\s+${esc(recipeTitle)}`, "i") })
     .first();
 }
 
 export function anyRecipeCardButtons(page) {
-  return page.getByRole('button', { name: RX.openRecipePrefix });
+  return page.getByRole("button", { name: RX.openRecipePrefix });
 }
 
 export function shoppingToggleButton(page) {
   return page
     .locator(
-      'button:visible:has-text("Dodaj do listy"), button:visible:has-text("Add to list"), button:visible:has-text("W liście"), button:visible:has-text("In list"), button:visible[aria-label*="Dodaj do listy" i], button:visible[aria-label*="Add to list" i]',
+      'button:visible:has-text("Dodaj do listy"), button:visible:has-text("Add to list"), button:visible:has-text("W liście"), button:visible:has-text("In list"), button:visible[aria-label*="Dodaj do listy" i], button:visible[aria-label*="Add to list" i]'
     )
     .first();
 }
 
 export function cartButton(page) {
-  return page.getByRole('button', { name: RX.cartButton }).first();
+  return page.getByRole("button", { name: RX.cartButton }).first();
 }
 
 export function commentInput(page) {
@@ -121,17 +131,20 @@ export function commentInput(page) {
 }
 
 export function sendCommentButton(page) {
-  return page.getByRole('button', { name: RX.sendComment }).first();
+  return page.getByRole("button", { name: RX.sendComment }).first();
 }
 
 export function favoriteToggleButton(page) {
   return page
     .locator(
-      'button:visible:has-text("☆ Zapisz"), button:visible:has-text("★ Zapisane"), button:visible:has-text("☆ Save"), button:visible:has-text("★ Saved"), button:visible[aria-label*="Zapisz" i], button:visible[aria-label*="Saved" i], button:visible[aria-label*="Save" i]',
+      'button:visible:has-text("☆ Zapisz"), button:visible:has-text("★ Zapisane"), button:visible:has-text("☆ Save"), button:visible:has-text("★ Saved"), button:visible[aria-label*="Zapisz" i], button:visible[aria-label*="Saved" i], button:visible[aria-label*="Save" i]'
     )
     .first();
 }
 
 export function discoverRecipesTabButton(page) {
-  return page.locator('button').filter({ hasText: /Przepisy|Recipes/i }).first();
+  return page
+    .locator("button")
+    .filter({ hasText: /Przepisy|Recipes/i })
+    .first();
 }

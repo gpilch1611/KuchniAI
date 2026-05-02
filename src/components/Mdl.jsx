@@ -6,7 +6,15 @@ import { handleDialogTabKeyDown } from "../utils/coreHelpers.js";
  * Generyczna ramka modala (backdrop + dialog + fokus).
  * Wyciągnięte z KuchniAI.jsx (redukcja monolitu, audyt 2026-05).
  */
-export default function Mdl({ C, o, ti, children, mW = 460, closeAria = "Close", closeOnBackdrop = false }) {
+export default function Mdl({
+  C,
+  o,
+  ti,
+  children,
+  mW = 460,
+  closeAria = "Close",
+  closeOnBackdrop = false,
+}) {
   const titleId = useId();
   const panelRef = useRef(null);
   const prevFocusRef = useRef(null);
@@ -16,7 +24,7 @@ export default function Mdl({ C, o, ti, children, mW = 460, closeAria = "Close",
       const el = panelRef.current;
       if (!el) return;
       const first = el.querySelector(
-        'button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])',
+        'button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])'
       );
       (first || el).focus?.();
     }, 0);
@@ -84,7 +92,16 @@ export default function Mdl({ C, o, ti, children, mW = 460, closeAria = "Close",
             type="button"
             onClick={o}
             aria-label={closeAria}
-            style={{ background: "none", border: "none", color: C.mu, cursor: "pointer", fontSize: 20, lineHeight: 1, minWidth: 40, minHeight: 40 }}
+            style={{
+              background: "none",
+              border: "none",
+              color: C.mu,
+              cursor: "pointer",
+              fontSize: 20,
+              lineHeight: 1,
+              minWidth: 40,
+              minHeight: 40,
+            }}
           >
             ✕
           </button>

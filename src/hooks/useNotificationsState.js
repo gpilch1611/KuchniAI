@@ -1,12 +1,10 @@
-import { useCallback, useState } from 'react';
-import { setNotifSeenAt } from '../lib/api.js';
+import { useCallback, useState } from "react";
+import { setNotifSeenAt } from "../lib/api.js";
 
 export function refreshMyCommentsCount(pub, sess, nsv) {
-  const myPublished = (pub || []).filter(r => r.authorId === sess?.id);
-  return myPublished.flatMap(r =>
-    (r.comments || []).filter(
-      c => c.userId !== sess?.id && new Date(c.createdAt).getTime() > nsv,
-    ),
+  const myPublished = (pub || []).filter((r) => r.authorId === sess?.id);
+  return myPublished.flatMap((r) =>
+    (r.comments || []).filter((c) => c.userId !== sess?.id && new Date(c.createdAt).getTime() > nsv)
   ).length;
 }
 

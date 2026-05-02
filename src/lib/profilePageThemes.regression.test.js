@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  getProfileThemeMeta,
-  normalizeExtUrl,
-  PROF_PAGE_THEMES,
-} from "./profilePageThemes.js";
+import { getProfileThemeMeta, normalizeExtUrl, PROF_PAGE_THEMES } from "./profilePageThemes.js";
 
 describe("profilePageThemes", () => {
   it("getProfileThemeMeta falls back to none", () => {

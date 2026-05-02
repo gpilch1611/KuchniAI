@@ -1,15 +1,20 @@
-import { test, expect } from './two-tab.fixture.js';
-import { dismissBlockingOverlays, ensureLoggedInBoth } from './helpers/auth.js';
+import { test, expect } from "./two-tab.fixture.js";
+import { dismissBlockingOverlays, ensureLoggedInBoth } from "./helpers/auth.js";
 import {
   discoverRecipesTabButton,
   discoverTabButton,
   recipeCardButton,
   shoppingToggleButton,
-} from './helpers/selectors.js';
-import { readFirstRecipeTitle, readShopState, waitForRecipeVisible, waitForShopState } from './helpers/waits.js';
+} from "./helpers/selectors.js";
+import {
+  readFirstRecipeTitle,
+  readShopState,
+  waitForRecipeVisible,
+  waitForShopState,
+} from "./helpers/waits.js";
 
-test.describe('live-sync rapid switching', () => {
-  test('rapid shopping toggles do not revert final state', async ({ twoTabs }) => {
+test.describe("live-sync rapid switching", () => {
+  test("rapid shopping toggles do not revert final state", async ({ twoTabs }) => {
     const { pageA, pageB } = twoTabs;
     await ensureLoggedInBoth(pageA, pageB);
     await dismissBlockingOverlays(pageA);
@@ -38,6 +43,8 @@ test.describe('live-sync rapid switching', () => {
     await expect(await readShopState(pageB)).toBe(expectedFinalState);
 
     // Cleanup (best effort) to keep test retries/reruns isolated.
-    await shoppingToggleButton(pageA).click({ force: true }).catch(() => {});
+    await shoppingToggleButton(pageA)
+      .click({ force: true })
+      .catch(() => {});
   });
 });

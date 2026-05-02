@@ -44,9 +44,7 @@ export default function NewsletterBar({ ui, session, actions }) {
         flexShrink: 0,
       }}
     >
-      <span style={{ color: C.mu, fontSize: 11 }}>
-        📧 {sess.newsletter ? t.nlSubbed : t.nlSub}
-      </span>
+      <span style={{ color: C.mu, fontSize: 11 }}>📧 {sess.newsletter ? t.nlSubbed : t.nlSub}</span>
       {!sess.newsletter && (
         <Btn
           C={C}
@@ -66,11 +64,7 @@ export default function NewsletterBar({ ui, session, actions }) {
         />
       )}
       {feedback && (
-        <span
-          role="status"
-          aria-live="polite"
-          style={{ color: C.mu, fontSize: 11 }}
-        >
+        <span role="status" aria-live="polite" style={{ color: C.mu, fontSize: 11 }}>
           {feedback}
         </span>
       )}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState } from "react";
 
 export function useModalStateStage1() {
   const [showAI, setShowAI] = useState(false);
@@ -7,7 +7,7 @@ export function useModalStateStage1() {
   const [aiCategory, setAiCategory] = useState(null);
   const [manCategory, setManCategory] = useState(null);
 
-  const openAI = category => {
+  const openAI = (category) => {
     setAiCategory(category ?? null);
     setShowAI(true);
   };
@@ -17,7 +17,7 @@ export function useModalStateStage1() {
     setAiCategory(null);
   };
 
-  const openManual = category => {
+  const openManual = (category) => {
     setManCategory(category ?? null);
     setShowMan(true);
   };
@@ -27,7 +27,7 @@ export function useModalStateStage1() {
     setManCategory(null);
   };
 
-  const openAuth = mode => {
+  const openAuth = (mode) => {
     setShowAuth(mode ?? null);
   };
 
