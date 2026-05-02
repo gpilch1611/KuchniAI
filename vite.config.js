@@ -5,7 +5,9 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
-    // Playwright używa *.spec.js — bez wykluczenia Vitest je „widzi” i wywołuje test.describe() poza runnerem Playwright.
+    // Jawny include (jak domyślny Vitest), żeby CI nie raportował „No test files found”.
+    // Playwright: tests/e2e/*.spec.js — wyłączone poniżej (Vitest nie może ich uruchamiać).
+    include: ["**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"],
     exclude: [
       "**/node_modules/**",
       "**/dist/**",

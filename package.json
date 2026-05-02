@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "smoke": "node scripts/smoke.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest --exclude tests/e2e/** --exclude .claude/**",
+    "test": "vitest",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
