@@ -24,9 +24,7 @@ import {
   subscribeNewsletter,
   unsubscribeNewsletter,
   getAllUsers,
-  setBanStatus,
   getModerators,
-  setModerator,
   getUserPerks,
   grantUserPerk,
   generateInviteCode,
@@ -34,7 +32,6 @@ import {
   updateUsername,
   updateProfileMeta,
   getProfileMeta,
-  updateFollowRelation,
   updateUserStreak,
   getStreakLeaderboard,
 } from "./src/services/profile.js";
@@ -63,6 +60,7 @@ import {
 import { getPublicProfilesByUsernames, uploadRecipePhoto } from "./src/lib/api.js";
 import { getRecipeTitleForLang } from "./src/lib/getRecipeTitleForLang.js";
 import { PROF_PAGE_THEMES, normalizeExtUrl } from "./src/lib/profilePageThemes.js";
+import { saveScopedProfApp as saveProfApp } from "./src/lib/profileAppScopedStorage.js";
 
 import {
   getFavorites,
@@ -237,7 +235,6 @@ const COUNTRY_FLAGS=[
   {c:'🇹🇷',n:'Turcja'},{c:'🇷🇺',n:'Rosja'},{c:'🇲🇽',n:'Meksyk'},{c:'🇦🇷',n:'Argentyna'},
   {c:'🇮🇳',n:'Indie'},{c:'🇹🇭',n:'Tajlandia'},{c:'🇻🇳',n:'Wietnam'},{c:'🌍',n:'Inna'},
 ];
-const saveProfApp=(p,userId)=>localStorage.setItem(scopedKey(PROF_KEY,userId),JSON.stringify(p));
 const syncProfileMetaToLocal=async userId=>{
   if(!userId)return normalizeProfileMeta(getProfApp());
   let remote={};
@@ -1874,294 +1871,6 @@ function UpgradeMdl({C,t,reason,onCl,onSub,sess}){
     <Btn C={C} ch="Zobacz plany →" o={()=>{onCl();onSub();}} s={{width:'100%',marginBottom:8}}/>
     {tierOf(getTier(sess||{tier:'free'}),TIERS).ads&&<div style={{color:C.mu,fontSize:11}}>{t.watchAd}</div>}
   </div></Mdl>);
-}
-
-/* ── USER PROFILE PREVIEW (light popup on nick/avatar click) ── */
-function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onOpenDMUser,onShellToast}){
-  const userPub=pub.filter(r=>r.authorId===uid);
-  const totalLikes=userPub.reduce((s,r)=>s+(r.likes?.length||0),0);
-  const avgRatingVals=userPub.flatMap(r=>Object.values(r.ratings||{}));
-  const avgRating=avgRatingVals.length?(avgRatingVals.reduce((a,b)=>a+b,0)/avgRatingVals.length).toFixed(1):null;
-  const remoteTier=userPub.find(r=>r.authorTier)?.authorTier||'free';
-  const remoteTierMeta=TIERS[remoteTier]||TIERS.free;
-  const displayTierLabel=remoteTier==='family'?'':remoteTierMeta.label;
-  const pl=lang==='pl';
-  const [remProf,setRemProf]=useState(()=>normalizeProfileMeta({}));
-  const [remLoading,setRemLoading]=useState(false);
-  const [remErr,setRemErr]=useState('');
-  const [reported,setReported]=useState(false);
-  const [profileMsg,setProfileMsg]=useState(null);
-  useEffect(()=>{
-    if(!profileMsg?.text)return;
-    const to=setTimeout(()=>setProfileMsg(null),3000);
-    return()=>clearTimeout(to);
-  },[profileMsg]);
-  useEffect(()=>{
-    let mounted=true;
-    if(!uid){
-      setRemErr(pl?'Brak identyfikatora użytkownika.':'Missing user id.');
-      return;
-    }
-    setRemLoading(true);
-    setRemErr('');
-    getProfileMeta(uid)
-      .then(d=>{if(mounted)setRemProf(normalizeProfileMeta(d||{}));})
-      .catch(()=>{if(mounted)setRemErr(pl?'Nie udało się załadować profilu.':'Could not load profile.');})
-      .finally(()=>{if(mounted)setRemLoading(false);});
-    return()=>{mounted=false;};
-  },[uid,pl]);
-  const league=getLeagueForLikes(totalLikes, LEAGUES);
-  const isMe=sess?.id===uid;
-  const mods=()=>{try{return JSON.parse(localStorage.getItem('kai_moderators')||'[]');}catch{return[];}};
-  const viewerIsMod=sess&&(mods().includes(sess.id)||sess.isAdmin);
-  const viewerIsAdmin=!!sess?.isAdmin;
-  const targetIsAdmin=!!remProf?.isAdmin;
-  const [followBusy,setFollowBusy]=useState(false);
-  const isFollowing=Array.isArray(remProf?.followers)?remProf.followers.includes(sess?.id):false;
-  const followerCount=(remProf?.followers||[]).length;
-  const toggleFollow=async()=>{
-    if(!sess?.id||!uid||sess.id===uid||followBusy)return;
-    setFollowBusy(true);
-    const nextFollow=!isFollowing;
-    try{
-      const { nextActorMeta, nextTargetMeta }=await updateFollowRelation({actorUserId:sess.id,targetUserId:uid,follow:nextFollow});
-      saveProfApp(normalizeProfileMeta(nextActorMeta),sess.id);
-      const nextFollowers=Array.isArray(nextTargetMeta?.followers)?nextTargetMeta.followers:[];
-      setRemProf(prev=>normalizeProfileMeta({...prev,followers:nextFollowers}));
-      setProfileMsg({type:'ok',text:nextFollow?(pl?'Obserwujesz tego użytkownika.':'Now following this user.'):(pl?'Przestałeś obserwować.':'Unfollowed.')});
-    }catch{
-      setProfileMsg({type:'warn',text:pl?'Nie udało się zapisać obserwowania.':'Could not save follow state.'});
-    }finally{
-      setFollowBusy(false);
-    }
-  };
-  const doReport=async()=>{
-    if(reported)return;
-    const payload={type:'user',targetId:uid,targetName:username,reason:'User report',reporterId:sess?.id,reporterName:sess?.username};
-    try{
-      const ok=await createReport(payload);
-      if(!ok){
-        const rep={id:gId(),...payload,date:new Date().toISOString(),status:'pending'};
-        saveReportsLocal([rep,...getReportsLocal()]);
-      }
-    }catch{
-      const rep={id:gId(),...payload,date:new Date().toISOString(),status:'pending'};
-      saveReportsLocal([rep,...getReportsLocal()]);
-      setProfileMsg({type:'warn',text:pl?'Zgłoszenie zapisane lokalnie (offline).':'Report saved locally (offline).'});
-    }
-    setReported(true);
-    if(!profileMsg?.text)setProfileMsg({type:'ok',text:pl?'Zgłoszenie wysłane.':'Report sent.'});
-  };
-  const doBan=async()=>{
-    if(!window.confirm(`Zbanować użytkownika ${username}?`))return;
-    if(!uid)return;
-    try{
-      await setBanStatus(uid,true);
-      setProfileMsg({type:'ok',text:pl?'Użytkownik został zablokowany.':'User has been banned.'});
-    }catch{
-      setProfileMsg({type:'warn',text:pl?'Nie udało się zablokować użytkownika.':'Could not ban user.'});
-    }
-  };
-  const doKick=()=>setProfileMsg({type:'ok',text:pl?`Wyrzucono ${username} z czatu (lokalnie).`:`Kicked ${username} from chat (local).`});
-  return(
-    <div style={{position:'fixed',inset:0,zIndex:998,background:'rgba(0,0,0,0.76)',backdropFilter:'blur(4px)'}} onClick={onClose}>
-      <div onClick={e=>e.stopPropagation()} style={{position:'absolute',top:'50%',left:'50%',transform:'translate(-50%,-50%)',background:C.card,border:`1px solid ${C.bd}`,borderRadius:16,padding:'16px',width:420,maxWidth:'92vw',boxShadow:'0 20px 60px rgba(0,0,0,0.6)',zIndex:999}}>
-        <button type="button" onClick={onClose} aria-label={pl?'Zamknij':'Close'} style={{position:'absolute',top:10,right:12,background:'none',border:'none',color:C.mu,cursor:'pointer',fontSize:18,lineHeight:1}}>✕</button>
-        {remLoading&&<div style={{background:`${C.bl}12`,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'8px 10px',fontSize:12,color:C.bl,marginBottom:10}}>⏳ {pl?'Ładowanie profilu...':'Loading profile...'}</div>}
-        {!!remErr&&<div style={{background:`${C.rd}12`,border:`1px solid ${C.rd}33`,borderRadius:8,padding:'8px 10px',fontSize:12,color:C.rd,marginBottom:10}}>{remErr}</div>}
-        {!remLoading&&<ProfileHeroCard C={C} lang={lang} username={username||'User'} profile={remProf} compact tierLabel={displayTierLabel} tierColor={remoteTierMeta.color} isAdmin={targetIsAdmin} isModerator={mods().includes(uid)} isFamily={remoteTier==='family'} stats={{recipes:userPub.length,likes:totalLikes,rating:avgRating||'—'}}/>}
-        <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8,margin:'8px 0 12px'}}>
-          <div style={{fontSize:12,color:league.color,fontWeight:600}}>{league.icon} {league.name[lang]||league.name.pl}</div>
-          {!isMe&&<span style={{fontSize:10,background:`${C.bl}18`,color:C.bl,borderRadius:4,padding:'1px 6px',fontWeight:700}}>👥 {followerCount}</span>}
-          {targetIsAdmin&&<span style={{fontSize:10,background:`${C.rd}22`,color:C.rd,borderRadius:4,padding:'1px 6px',fontWeight:700}}>ADMIN</span>}
-          {remoteTier==='family'&&!targetIsAdmin&&<span style={{fontSize:10,background:'#c084fc22',color:'#c084fc',borderRadius:4,padding:'1px 6px',fontWeight:700}}>FAMILY</span>}
-          {remoteTier!=='family'&&!targetIsAdmin&&mods().includes(uid)&&<span style={{fontSize:10,background:`${C.am}22`,color:C.am,borderRadius:4,padding:'1px 6px',fontWeight:700}}>MOD</span>}
-        </div>
-        {userPub.slice(0,3).map(r=><div key={r.id} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 8px',background:C.dim,borderRadius:7,marginBottom:4,border:`1px solid ${C.bd}`}}>
-          <span style={{fontSize:15}}>{ME[r.meatType]||'🍽️'}</span>
-          <span style={{fontSize:12,color:C.tx,flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.title}</span>
-          <span style={{fontSize:10,color:C.mu}}>❤️{r.likes?.length||0}</span>
-        </div>)}
-        {!userPub.length&&<div style={{fontSize:12,color:C.mu,textAlign:'center',padding:'8px 0 2px'}}>{pl?'Brak publicznych przepisów.':'No public recipes yet.'}</div>}
-        <button onClick={()=>onViewFull&&onViewFull()} disabled={!uid} style={{width:'100%',marginTop:10,background:uid?`${C.am}18`:C.dim,color:uid?C.am:C.mu,border:`1px solid ${uid?C.am+'44':C.bd}`,borderRadius:9,padding:'8px',cursor:uid?'pointer':'not-allowed',fontWeight:700,fontSize:13,fontFamily:FB}}>
-          {pl?'Pełny profil →':'Full profile →'}
-        </button>
-        {/* Akcje kontekstowe — NIE dla własnego profilu */}
-        {sess&&!isMe&&(<div style={{marginTop:8,display:'flex',flexDirection:'column',gap:5}}>
-          {!!profileMsg?.text&&<div style={{fontSize:11,borderRadius:7,padding:'6px 8px',background:profileMsg.type==='ok'?`${C.gr}14`:`${C.mu}18`,color:profileMsg.type==='ok'?C.gr:C.mu,border:`1px solid ${profileMsg.type==='ok'?C.gr:C.mu}33`}}>{profileMsg.text}</div>}
-          <button onClick={toggleFollow} disabled={followBusy} style={{width:'100%',background:isFollowing?`${C.gr}14`:`${C.am}16`,color:isFollowing?C.gr:C.am,border:`1px solid ${isFollowing?C.gr+'44':C.am+'44'}`,borderRadius:8,padding:'6px',cursor:followBusy?'not-allowed':'pointer',fontSize:12,fontFamily:FB,fontWeight:700,opacity:followBusy?0.7:1}}>
-            {followBusy?(pl?'Zapisywanie...':'Saving...'):(isFollowing?(pl?'✓ Obserwujesz':'✓ Following'):(pl?'＋ Obserwuj':'＋ Follow'))}
-          </button>
-          {/* Zwykły użytkownik */}
-          <button onClick={()=>{onOpenDMUser&&onOpenDMUser({id:uid,username,starterText:pl?'Hej! Wpadłem na Twój profil i chętnie pogadam o przepisach 👋':'Hey! I found your profile and would love to chat about recipes 👋'});setProfileMsg({type:'ok',text:pl?'Otwieram rozmowę PW.':'Opening DM.'});}} style={{width:'100%',background:`${C.bl}14`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'6px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>
-            {pl?'✉️ Napisz PW':'✉️ Send DM'}
-          </button>
-          {!viewerIsMod&&<button onClick={doReport} style={{width:'100%',background:reported?`${C.gr}18`:`${C.rd}12`,color:reported?C.gr:C.rd,border:`1px solid ${reported?C.gr+'44':C.rd+'33'}`,borderRadius:8,padding:'6px',cursor:reported?'default':'pointer',fontSize:12,fontFamily:FB,fontWeight:600}}>
-            {reported?(pl?'✓ Zgłoszono':'✓ Reported'):(pl?'🚩 Zgłoś użytkownika':'🚩 Report user')}
-          </button>}
-          {/* Moderator */}
-          {viewerIsMod&&!viewerIsAdmin&&(<>
-            <div style={{fontSize:10,color:C.am,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:2}}>🛡️ {pl?'Opcje moderatora':'Moderator actions'}</div>
-            <div style={{display:'flex',gap:5}}>
-              <button onClick={doReport} style={{flex:1,background:`${C.rd}12`,color:C.rd,border:`1px solid ${C.rd}33`,borderRadius:7,padding:'5px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{pl?'🚩 Zgłoś':'🚩 Report'}</button>
-              <button onClick={doKick} style={{flex:1,background:`${C.am}12`,color:C.am,border:`1px solid ${C.am}33`,borderRadius:7,padding:'5px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{pl?'👢 Kick':'👢 Kick'}</button>
-              <button onClick={doBan} style={{flex:1,background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}44`,borderRadius:7,padding:'5px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{pl?'🔨 Ban':'🔨 Ban'}</button>
-            </div>
-          </>)}
-          {/* Admin */}
-          {viewerIsAdmin&&(<>
-            <div style={{fontSize:10,color:C.rd,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:2}}>⚙️ {pl?'Panel admina':'Admin panel'}</div>
-            <div style={{display:'flex',gap:5}}>
-              <button onClick={doKick} style={{flex:1,background:`${C.am}12`,color:C.am,border:`1px solid ${C.am}33`,borderRadius:7,padding:'5px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{pl?'👢 Kick':'👢 Kick'}</button>
-              <button onClick={doBan} style={{flex:1,background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}44`,borderRadius:7,padding:'5px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{pl?'🔨 Ban':'🔨 Ban'}</button>
-            </div>
-            <button onClick={async()=>{const enabled=!mods().includes(uid);try{await setModerator(uid,enabled);}catch{}const m=mods();const next=enabled?[...m,uid]:m.filter(x=>x!==uid);localStorage.setItem('kai_moderators',JSON.stringify(next));onShellToast?.({type:'ok',text:next.includes(uid)?(pl?`${username} jest teraz moderatorem.`:`${username} is now a moderator.`):(pl?`${username} nie jest już moderatorem.`:`${username} is no longer a moderator.`)})}} style={{width:'100%',background:`${C.pu}12`,color:C.pu,border:`1px solid ${C.pu}33`,borderRadius:7,padding:'5px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:600}}>
-              {mods().includes(uid)?(pl?'🛡️ Usuń moderatora':'🛡️ Remove mod'):(pl?'🛡️ Nadaj moderatora':'🛡️ Make mod')}
-            </button>
-          </>)}
-        </div>)}
-      </div>
-    </div>
-  );
-}
-
-/* ── USER PROFILE FULL PAGE ─────────────────────────────────── */
-function UserProfileFullView({C,lang,uid,username,pub,onClose,profData,sess,onOpenDMUser}){
-  const userPub=pub.filter(r=>r.authorId===uid);
-  const totalLikes=userPub.reduce((s,r)=>s+(r.likes?.length||0),0);
-  const avgRatingVals=userPub.flatMap(r=>Object.values(r.ratings||{}));
-  const avgRating=avgRatingVals.length?(avgRatingVals.reduce((a,b)=>a+b,0)/avgRatingVals.length).toFixed(1):null;
-  const remoteTier=userPub.find(r=>r.authorTier)?.authorTier||'free';
-  const remoteTierMeta=TIERS[remoteTier]||TIERS.free;
-  const pl=lang==='pl';
-  const [remoteProf,setRemoteProf]=useState(()=>normalizeProfileMeta(profData||{}));
-  const [loading,setLoading]=useState(false);
-  const [loadErr,setLoadErr]=useState('');
-  useEffect(()=>{
-    let mounted=true;
-    if(profData){
-      setRemoteProf(normalizeProfileMeta(profData));
-      setLoadErr('');
-      return()=>{mounted=false;};
-    }
-    if(!uid){
-      setLoadErr(pl?'Nie można otworzyć profilu bez identyfikatora użytkownika.':'Cannot open profile without user id.');
-      return()=>{mounted=false;};
-    }
-    setLoading(true);
-    setLoadErr('');
-    getProfileMeta(uid)
-      .then(d=>{if(mounted)setRemoteProf(normalizeProfileMeta(d||{}));})
-      .catch(()=>{if(mounted)setLoadErr(pl?'Nie udało się pobrać danych profilu.':'Could not fetch profile data.');})
-      .finally(()=>{if(mounted)setLoading(false);});
-    return()=>{mounted=false;};
-  },[profData,uid,pl]);
-  const normalizedProf=normalizeProfileMeta(remoteProf||{});
-  const displayTierLabel=remoteTier==='family'?'':remoteTierMeta.label;
-  const targetIsAdmin=!!normalizedProf?.isAdmin;
-  const mods=()=>{try{return JSON.parse(localStorage.getItem('kai_moderators')||'[]');}catch{return[];}};
-  const socialLinks=normalizedProf.socialLinks||{};
-  const socialItems=[
-    socialLinks.instagram?{id:'ig',label:'Instagram',icon:'📷',href:normalizeExtUrl(socialLinks.instagram)}:null,
-    socialLinks.tiktok?{id:'tt',label:'TikTok',icon:'🎵',href:normalizeExtUrl(socialLinks.tiktok)}:null,
-    socialLinks.website?{id:'web',label:pl?'Strona':'Website',icon:'🔗',href:normalizeExtUrl(socialLinks.website)}:null,
-  ].filter(Boolean);
-  const publicCollections=Array.isArray(normalizedProf.publicCollections)?normalizedProf.publicCollections:[];
-  const [followBusy,setFollowBusy]=useState(false);
-  const isMe=sess?.id===uid;
-  const isFollowing=Array.isArray(normalizedProf?.followers)?normalizedProf.followers.includes(sess?.id):false;
-  const followerCount=(normalizedProf?.followers||[]).length;
-  const toggleFollow=async()=>{
-    if(!sess?.id||!uid||isMe||followBusy)return;
-    setFollowBusy(true);
-    const nextFollow=!isFollowing;
-    try{
-      const { nextActorMeta, nextTargetMeta }=await updateFollowRelation({actorUserId:sess.id,targetUserId:uid,follow:nextFollow});
-      saveProfApp(normalizeProfileMeta(nextActorMeta),sess.id);
-      const nextFollowers=Array.isArray(nextTargetMeta?.followers)?nextTargetMeta.followers:[];
-      setRemoteProf(prev=>normalizeProfileMeta({...prev,followers:nextFollowers}));
-    }finally{
-      setFollowBusy(false);
-    }
-  };
-  return(
-    <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.92)',zIndex:1000,display:'flex',flexDirection:'column'}}>
-      <div style={{background:C.card,borderBottom:`1px solid ${C.bd}`,padding:'12px 20px',display:'flex',alignItems:'center',gap:12,flexShrink:0}}>
-        <button onClick={onClose} style={{background:`${C.am}18`,color:C.am,border:`1px solid ${C.am}44`,borderRadius:8,padding:'6px 14px',cursor:'pointer',fontWeight:700,fontSize:13,fontFamily:FB}}>← {pl?'Wróć':'Back'}</button>
-        <span style={{fontFamily:FT,fontSize:16,color:C.tx}}>{pl?'Profil użytkownika':'User Profile'}</span>
-        {!isMe&&<div style={{marginLeft:'auto',display:'flex',gap:8}}>
-          <button onClick={toggleFollow} disabled={followBusy} style={{background:isFollowing?`${C.gr}18`:`${C.am}18`,color:isFollowing?C.gr:C.am,border:`1px solid ${isFollowing?C.gr+'44':C.am+'44'}`,borderRadius:8,padding:'6px 10px',cursor:followBusy?'not-allowed':'pointer',fontWeight:700,fontSize:12,fontFamily:FB}}>
-            {followBusy?(pl?'...':'...'):(isFollowing?(pl?'✓ Obserwujesz':'✓ Following'):(pl?'＋ Obserwuj':'＋ Follow'))}
-          </button>
-          <button onClick={()=>onOpenDMUser&&onOpenDMUser({id:uid,username,starterText:pl?'Cześć! Świetny profil — chętnie wymienię się pomysłami na przepisy 👨‍🍳':'Hi! Great profile — happy to exchange recipe ideas 👨‍🍳'})} style={{background:`${C.bl}14`,color:C.bl,border:`1px solid ${C.bl}33`,borderRadius:8,padding:'6px 10px',cursor:'pointer',fontWeight:700,fontSize:12,fontFamily:FB}}>
-            {pl?'✉️ PW':'✉️ DM'}
-          </button>
-        </div>}
-      </div>
-      <div style={{flex:1,overflowY:'auto',padding:'16px',maxWidth:820,margin:'0 auto',width:'100%'}}>
-        {loading&&<div style={{background:`${C.bl}14`,border:`1px solid ${C.bl}33`,borderRadius:9,padding:'9px 12px',color:C.bl,fontSize:13,marginBottom:12}}>⏳ {pl?'Ładowanie profilu...':'Loading profile...'}</div>}
-        {!!loadErr&&<div style={{background:`${C.rd}14`,border:`1px solid ${C.rd}33`,borderRadius:9,padding:'9px 12px',color:C.rd,fontSize:13,marginBottom:12}}>{loadErr}</div>}
-        <div style={{marginBottom:18}}>
-          <ProfileHeroCard C={C} lang={lang} username={username||'User'} profile={normalizedProf} tierLabel={displayTierLabel} tierColor={remoteTierMeta.color} isAdmin={targetIsAdmin} isModerator={mods().includes(uid)} isFamily={remoteTier==='family'} stats={{recipes:userPub.length,likes:totalLikes,rating:avgRating||'—'}}/>
-          <div style={{display:'flex',justifyContent:'center',marginTop:8}}>
-            <span style={{fontSize:11,color:C.mu,background:C.dim,border:`1px solid ${C.bd}`,borderRadius:999,padding:'4px 10px'}}>👥 {followerCount} {pl?'obserwujących':'followers'}</span>
-          </div>
-          {socialItems.length>0&&<div style={{display:'flex',flexWrap:'wrap',gap:7,justifyContent:'center',marginTop:9}}>
-            {socialItems.map(s=><a key={s.id} href={s.href} target="_blank" rel="noreferrer" style={{fontSize:11,color:C.bl,background:`${C.bl}12`,border:`1px solid ${C.bl}33`,borderRadius:999,padding:'4px 10px',textDecoration:'none'}}>
-              {s.icon} {s.label}
-            </a>)}
-          </div>}
-        </div>
-        {(normalizedProf.featuredRecipeIds||[]).length>0&&(
-          <div style={{marginBottom:14}}>
-            <div style={{fontFamily:FT,fontSize:14,color:C.tx,marginBottom:8}}>{pl?'⭐ Wyróżnione przepisy':'⭐ Featured recipes'}</div>
-            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(180px,1fr))',gap:10}}>
-              {(normalizedProf.featuredRecipeIds||[])
-                .map(id=>userPub.find(r=>r.id===id))
-                .filter(Boolean)
-                .slice(0,3+Math.max(0,Number(normalizedProf.showcaseSlotsBonus||0)))
-                .map(r=><div key={r.id} style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:'8px 10px'}}>
-                  <div style={{fontWeight:700,fontSize:12,color:C.tx,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{getRecipeTitleForLang(r,lang)}</div>
-                  <div style={{fontSize:10,color:C.mu,marginTop:4}}>⏱ {r.timeMinutes}m · ❤️ {r.likes?.length||0} · ★ {avgR(r.ratings)||'—'}</div>
-                </div>)}
-            </div>
-          </div>
-        )}
-        {publicCollections.length>0&&(
-          <div style={{marginBottom:14}}>
-            <div style={{fontFamily:FT,fontSize:14,color:C.tx,marginBottom:8}}>{pl?'📚 Publiczne kolekcje':'📚 Public collections'}</div>
-            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(210px,1fr))',gap:10}}>
-              {publicCollections.map(col=>{
-                const recs=(col.recipeIds||[]).map(id=>userPub.find(r=>r.id===id)).filter(Boolean);
-                return(
-                  <div key={col.id||col.name} style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:'8px 10px'}}>
-                    <div style={{fontWeight:700,fontSize:12,color:C.tx,marginBottom:4,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{col.name||'Collection'}</div>
-                    {recs.length===0
-                      ?<div style={{fontSize:10,color:C.mu}}>{pl?'Brak publicznych przepisów w kolekcji.':'No public recipes in this collection.'}</div>
-                      :<div style={{display:'flex',flexDirection:'column',gap:4}}>
-                        {recs.slice(0,3).map(r=><div key={r.id} style={{fontSize:11,color:C.tx,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>• {getRecipeTitleForLang(r,lang)}</div>)}
-                      </div>}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-        {userPub.length===0
-          ?<div style={{textAlign:'center',color:C.mu,padding:40,fontSize:14}}>{pl?'Brak publicznych przepisów.':'No public recipes yet.'}</div>
-          :<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(200px,1fr))',gap:12}}>
-            {userPub.map(r=><div key={r.id} style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:12,overflow:'hidden'}}>
-              {r.photo?<img src={r.photo} alt="" style={{width:'100%',height:110,objectFit:'cover'}}/>:<div style={{height:60,background:C.dim,display:'flex',alignItems:'center',justifyContent:'center',fontSize:32}}>{ME[r.meatType]||'🍽️'}</div>}
-              <div style={{padding:'10px 12px'}}>
-                <div style={{fontWeight:600,fontSize:13,color:C.tx,marginBottom:4,lineHeight:1.3}}>{r.title}</div>
-                <div style={{fontSize:11,color:C.mu}}>⏱{r.timeMinutes}m · ❤️{r.likes?.length||0} · ★{avgR(r.ratings)||'—'}</div>
-              </div>
-            </div>)}
-          </div>
-        }
-      </div>
-    </div>
-  );
 }
 
 /* ── PERK SHOP MODAL ────────────────────────────────────────── */
