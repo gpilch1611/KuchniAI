@@ -5,10 +5,11 @@ export const MC = 300;
 
 export const TIERS = {
   free:       { label: 'Free',       aiDay: 1,   favLim: 5,    ads: true,  hourly: false, family: false, planner: false, color: '#5a5248',  groupMax: 0 },
-  newsletter: { label: 'Newsletter', aiDay: 2,   favLim: 5,    ads: true,  hourly: false, family: false, planner: false, color: '#60a5fa',  groupMax: 10 },
-  basic:      { label: 'Basic',      aiDay: 5,   favLim: 15,   ads: false, hourly: true,  family: false, planner: true,  color: '#4ade80',  groupMax: 50 },
-  premium:    { label: 'Premium',    aiDay: 10,  favLim: 9999, ads: false, hourly: false, family: false, planner: true,  color: '#f59e0b',  groupMax: 500 },
-  pro:        { label: 'PRO ⭐',     aiDay: 25,  favLim: 9999, ads: false, hourly: false, family: true,  planner: true,  color: '#a78bfa',  groupMax: 9999 },
+  newsletter: { label: 'Newsletter', aiDay: 2,   favLim: 10,   ads: true,  hourly: false, family: false, planner: true,  color: '#60a5fa',  groupMax: 10 },
+  basic:      { label: 'Basic',      aiDay: 5,   favLim: 25,   ads: false, hourly: true,  family: false, planner: true,  color: '#4ade80',  groupMax: 50 },
+  premium:    { label: 'Premium',    aiDay: 12,  favLim: 9999, ads: false, hourly: false, family: false, planner: true,  color: '#f59e0b',  groupMax: 500 },
+  pro:        { label: 'PRO ⭐',      aiDay: 25,  favLim: 9999, ads: false, hourly: false, family: false, planner: true,  color: '#a78bfa',  groupMax: 9999 },
+  family:     { label: 'Family',     aiDay: 25,  favLim: 9999, ads: false, hourly: false, family: true,  planner: true,  color: '#c084fc',  groupMax: 9999 },
 };
 
 export const THEME_PALETTES = {

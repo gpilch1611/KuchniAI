@@ -22,6 +22,12 @@ export const PROF_DEFAULT={
   frameStyle:'none',
   accentStyle:'none',
   profileEmblem:'none',
+  profileTitle:'',
+  profileStatus:'',
+  presenceStatus:'online',
+  profileTag:'',
+  lookingFor:'',
+  profileMilestone:'',
   showcaseSlotsBonus:0,
   proIntro:'',
   socialLinks:{instagram:'',tiktok:'',website:''},
@@ -45,6 +51,8 @@ export const normalizeProfileMeta=raw=>{
     tiktok:String(safeSocialRaw.tiktok||'').trim().slice(0,64),
     website:String(safeSocialRaw.website||'').trim().slice(0,140),
   };
+  const safePresenceRaw=String(r.presenceStatus||'online').trim().toLowerCase();
+  const safePresence=['online','looking_for_team','busy','offline'].includes(safePresenceRaw)?safePresenceRaw:'online';
   return{
     ...PROF_DEFAULT,
     ...r,
@@ -52,12 +60,43 @@ export const normalizeProfileMeta=raw=>{
     featuredRecipeIds:safeFeatured,
     publicCollections:safePublicCollections,
     socialLinks:safeSocial,
+    presenceStatus:safePresence,
+    profileTag:String(r.profileTag||'').trim().slice(0,28),
+    lookingFor:String(r.lookingFor||'').trim().slice(0,72),
+    profileMilestone:String(r.profileMilestone||'').trim().slice(0,72),
     // Backward compatibility: legacy nickColor key.
     color:r.color||r.nickColor||PROF_DEFAULT.color,
   };
 };
 
-export const getBadgeSlots=tier=>({free:1,newsletter:1,basic:2,premium:2,pro:3}[tier]||1);
+export const getProfileFrameCatalog=()=>[
+  {id:'none',label:{pl:'Brak',en:'None'},source:'free'},
+  {id:'classic',label:{pl:'Classic',en:'Classic'},source:'free'},
+  {id:'soft_glow',label:{pl:'Soft Glow',en:'Soft Glow'},source:'free'},
+  {id:'chef_bronze',label:{pl:'Chef Bronze',en:'Chef Bronze'},source:'subscription',tier:'basic'},
+  {id:'chef_silver',label:{pl:'Chef Silver',en:'Chef Silver'},source:'subscription',tier:'premium'},
+  {id:'chef_diamond',label:{pl:'Chef Diamond',en:'Chef Diamond'},source:'subscription',tier:'pro'},
+  {id:'gold',label:{pl:'Gold',en:'Gold'},source:'shop',perkId:'frame_gold'},
+  {id:'ember',label:{pl:'Ember',en:'Ember'},source:'shop',perkId:'frame_ember'},
+];
+
+export const getProfileFrameAvailability=(frameId,{tier='free',hasPerk=()=>false}={})=>{
+  const tr={free:0,newsletter:1,basic:2,premium:3,pro:4,family:5};
+  const item=getProfileFrameCatalog().find(f=>f.id===frameId);
+  if(!item)return {available:false,reason:'unknown'};
+  if(item.source==='free')return {available:true,reason:'free'};
+  if(item.source==='subscription'){
+    const ok=(tr[tier]||0)>=(tr[item.tier]||0);
+    return {available:ok,reason:ok?'subscription':'subscription_locked'};
+  }
+  if(item.source==='shop'){
+    const ok=hasPerk(item.perkId);
+    return {available:ok,reason:ok?'shop':'shop_locked'};
+  }
+  return {available:false,reason:'unknown'};
+};
+
+export const getBadgeSlots=tier=>({free:1,newsletter:1,basic:2,premium:2,pro:3,family:3}[tier]||1);
 
 export const getTier=sess=>sess?.tier||'free';
 export const tierOf=(tier,tiers)=>tiers[tier]||tiers.free;

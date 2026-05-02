@@ -5,7 +5,10 @@ import { sendDevTelemetry } from '../lib/devTelemetry.js';
 export default function FABBtn({C,t,onClick}){
   const sz=54,mg=20;
   /* pozycja startowa: prawy dolny róg */
-  const [pos,setPos]=useState(()=>({x:window.innerWidth-sz-mg,y:window.innerHeight-sz-mg}));
+  const [pos,setPos]=useState(()=>({
+    x:typeof window==='undefined'?mg:window.innerWidth-sz-mg,
+    y:typeof window==='undefined'?mg:window.innerHeight-sz-mg,
+  }));
   const [dragging,setDragging]=useState(false);
   const start=useRef(null);
   const moved=useRef(false);
@@ -31,6 +34,14 @@ export default function FABBtn({C,t,onClick}){
   };
 
   useEffect(()=>()=>{ if(rafId.current)cancelAnimationFrame(rafId.current); },[]);
+  useEffect(()=>{
+    if(typeof window==='undefined') return undefined;
+    const onResize=()=>{
+      setPos((current)=>clampPos(current.x,current.y));
+    };
+    window.addEventListener('resize',onResize);
+    return ()=>window.removeEventListener('resize',onResize);
+  },[]);
 
   const flushPosition=()=>{
     rafId.current=0;

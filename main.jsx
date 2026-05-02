@@ -1,8 +1,29 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { OverlayDepthProvider } from "./src/contexts/OverlayDepthContext.jsx";
+import { sendDevTelemetry } from "./src/lib/devTelemetry.js";
 
 const isDev = import.meta.env.DEV;
+
+if (typeof window !== "undefined" && typeof PerformanceObserver !== "undefined") {
+  try {
+    const perfObserver = new PerformanceObserver((entryList) => {
+      for (const entry of entryList.getEntries()) {
+        sendDevTelemetry({
+          type: "web-vitals-probe",
+          name: entry.name,
+          value: Math.round(entry.duration || entry.value || 0),
+          timestamp: Date.now(),
+        });
+      }
+    });
+    perfObserver.observe({ type: "largest-contentful-paint", buffered: true });
+    perfObserver.observe({ type: "layout-shift", buffered: true });
+    perfObserver.observe({ type: "first-input", buffered: true });
+  } catch {
+    // Keep startup resilient when observer types are unsupported.
+  }
+}
 
 // Temporary compatibility adapter:
 // legacy UI still uses window.storage (key/value API).
@@ -43,11 +64,11 @@ if (!window.storage) {
   };
 }
 
+/** Legacy injection surface — do not put production secrets here (AI keys belong in Edge Functions). */
 window.__KUCHNIAI_CONFIG__ = window.__KUCHNIAI_CONFIG__ || {
   emailServiceId: "",
   emailTemplateId: "",
   emailPublicKey: "",
-  anthropicApiKey: ""
 };
 
 class RootErrorBoundary extends React.Component {

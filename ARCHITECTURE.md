@@ -26,7 +26,7 @@ KuchniAI is a React + Vite app with Supabase as backend. The frontend composes U
 - `useAppSessionActions`: login/logout and subscription upgrade handling.
 - `useRecipeActions`: private recipe CRUD and publish/unpublish flows.
 - `usePublicRecipeInteractions`: likes/ratings/comments for public recipes.
-- `useHomeFilters`: discover/favorites/my list filtering, sorting, search suggestions.
+- `useHomeFilters` (`useHomeFilters.ts`): discover/favorites/my list filtering, sorting, search suggestions.
 - `useNotificationsState`: notif timestamps/count and clear action.
 - `useRecipeDnDOrder`: private list drag-and-drop order with localStorage persistence.
 - `useDirectMessagesMigration`: one-time legacy DM migration.
@@ -66,6 +66,19 @@ KuchniAI is a React + Vite app with Supabase as backend. The frontend composes U
 - Supabase config fallback keeps UI from crashing when env is missing.
 - AI client-side secret fallback removed; AI path is server-side via Edge functions.
 - Boot failures are surfaced non-fatally through `BootErrorBanner` while app shell stays mounted.
+
+## Observability
+- Live sync and realtime hooks emit structured `[obs]` events through `src/lib/observability.js`.
+- Edge function runtime emits structured `[obs]` events through `supabase/functions/_shared/observability.ts`.
+- Logs are privacy-safe by default: sensitive keys are redacted and arrays are summarized by size.
+- Browser verbosity env vars:
+  - `VITE_OBS_LOG_LEVEL` = `debug|info|warn|error|off` (default: `debug` in dev, `error` in prod).
+  - `VITE_OBS_VERBOSE` = `true|false` (default: `true` in dev, `false` in prod; when false, only `error` level is emitted).
+- Edge verbosity env vars:
+  - `OBS_LOG_LEVEL` = `debug|info|warn|error|off` (default: `debug` in local edge runtime, `error` otherwise).
+  - `OBS_VERBOSE` = `true|false` (default: `true` in local edge runtime, `false` otherwise).
+- Inspect browser logs in DevTools Console by filtering for `[obs]`; inspect edge logs with `supabase functions logs --name generate-recipe` and filter `[obs]`.
+- Profile access is privacy-hardened in phases: direct `profiles` reads are scoped to self/admin, while cross-user lookups use narrow RPC projections.
 
 ## Testing Strategy
 - `npm run build` for production sanity.

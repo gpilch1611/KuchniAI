@@ -9,6 +9,7 @@ import {
   getNotifSeenAt,
   setUserTier,
   subscribeNewsletter,
+  unsubscribeNewsletter,
   getAllUsers,
   setBanStatus,
   getModerators,
@@ -21,9 +22,15 @@ import {
   updateProfileMeta,
   getProfileMeta,
   updateFollowRelation,
+  getFollowers,
+  getFollowing,
+  getProfileActivityEvents,
+  getProfilePrivacyRules,
+  upsertProfilePrivacyRules,
+  upsertProfileStatDaily,
   updateUserStreak,
   getStreakLeaderboard,
-} from '../lib/api.js';
+} from '../lib/api/profile.js';
 
 export {
   signUp,
@@ -36,6 +43,7 @@ export {
   getNotifSeenAt,
   setUserTier,
   subscribeNewsletter,
+  unsubscribeNewsletter,
   getAllUsers,
   setBanStatus,
   getModerators,
@@ -48,6 +56,12 @@ export {
   updateProfileMeta,
   getProfileMeta,
   updateFollowRelation,
+  getFollowers,
+  getFollowing,
+  getProfileActivityEvents,
+  getProfilePrivacyRules,
+  upsertProfilePrivacyRules,
+  upsertProfileStatDaily,
   updateUserStreak,
   getStreakLeaderboard,
 };

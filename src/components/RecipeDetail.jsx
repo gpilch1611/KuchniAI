@@ -6,7 +6,7 @@ import { MacCard, SvcSlider } from './RecipeCards.jsx';
 import { FT, FB, ME, UN, UN_EN, LAYOUT, BUTTON_PRESETS } from '../constants.js';
 import { cvt, printRecipe, myMemoryTranslate, gId, unitLabel } from '../utils.js';
 import { getCooked, toggleCooked, updateGamification, logToDaily } from '../storage.js';
-import { updateUserStreak } from '../lib/api.js';
+import { updateUserStreak, uploadRecipePhoto } from '../lib/api.js';
 
 /* ── szczegóły prywatnego przepisu ── */
 export function PrivD({C,t,r,lang,onUpd,onDel,onShr,onUns,onCook,inShop,onShop,sessId}){
@@ -46,7 +46,17 @@ export function PrivD({C,t,r,lang,onUpd,onDel,onShr,onUns,onCook,inShop,onShop,s
             </div>}
           <input ref={fRef} type="file" accept="image/*" style={{display:'none'}} onChange={async e=>{
             const f=e.target.files[0];
-            if(f){
+            if(!f)return;
+            if(sessId&&r?.id){
+              try{
+                const url=await uploadRecipePhoto(sessId,r.id,f);
+                if(url)onUpd({photo:url});
+                else throw new Error('no_url');
+              }catch{
+                const {cmp}=await import('../utils.js');
+                onUpd({photo:await cmp(f)});
+              }
+            }else{
               const {cmp}=await import('../utils.js');
               onUpd({photo:await cmp(f)});
             }
@@ -279,7 +289,6 @@ export function PubD({C,t,r,lang,sess,favs,showAds,onUpd,onFav,onAdmDel,onProf,o
               </li>
             ))}
           </ol>
-          {showAds&&<div style={{background:C.dim,border:`1px dashed ${C.bd}`,borderRadius:8,padding:'14px',textAlign:'center',marginBottom:12}}><span style={{color:C.mu,fontSize:11}}>[ Reklama pod składnikami ]</span></div>}
         </>)
         :<div style={{background:`${C.am}10`,border:`1px solid ${C.am}33`,borderRadius:9,padding:'13px',textAlign:'center',marginBottom:12,color:C.am,fontSize:13,fontWeight:600}}>{t.lSee}</div>}
         <Dv C={C}/>

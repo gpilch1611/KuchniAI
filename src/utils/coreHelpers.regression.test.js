@@ -117,10 +117,11 @@ describe("coreHelpers AI/social/planner regression", () => {
 
   it("normalizes DM bootstrap/open payload variants", () => {
     expect(normalizeInitialDMUser("Anna")).toEqual({ peerId: null, peerName: "Anna" });
-    expect(normalizeOpenDMUser("Bob")).toEqual({ id: null, username: "Bob" });
+    expect(normalizeOpenDMUser("Bob")).toEqual({ id: null, username: "Bob", starterText: "" });
     expect(normalizeInitialDMUser({ id: "u-1", username: "Eva" })).toEqual({
       peerId: "u-1",
       peerName: "Eva",
+      starterText: "",
     });
   });
 

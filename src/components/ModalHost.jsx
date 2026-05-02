@@ -86,7 +86,7 @@ export default function ModalHost({
       {showNotif && sess && <NotifMdl C={C} t={t} sess={sess} pub={pub} ns={ns} onCl={() => setShowNotif(false)} onClr={clrNotif} />}
       {showHist && sess && <HistMdl C={C} t={t} hist={aiHist} onCl={() => setShowHist(false)} onSel={id => { openSelection(id, 'pr'); setView('my'); setShowHist(false); }} />}
       {showUpgrade && <UpgradeMdl C={C} t={t} reason={showUpgrade} onCl={() => setShowUpgrade(null)} onSub={() => setShowSub(true)} />}
-      {showNut && <NutritionGoalsMdl C={C} t={t} onClose={() => setShowNut(false)} />}
+      {showNut && sess && <NutritionGoalsMdl C={C} t={t} onClose={() => setShowNut(false)} />}
       {showCols && <CollectionsMdl C={C} t={t} lang={lang} recipes={selectableRecipes} onClose={() => setShowCols(false)} onSelect={recipe => { setShowCols(false); openRecipeAndSetView(recipe); }} />}
       {showPlan && sess && <MealPlannerMdl C={C} t={t} recipes={selectableRecipes} onClose={() => setShowPlan(false)} onSelectRecipe={recipe => { setShowPlan(false); openRecipeAndSetView(recipe); }} />}
       {showDiet && sess && <DietPrefsMdl C={C} t={t} lang={lang} onClose={() => setShowDiet(false)} onSave={p => setDietPrefs(p)} />}

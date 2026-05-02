@@ -1,4 +1,7 @@
 import { supabase } from './supabase.js';
+import { createObservabilityLogger, safeObsError } from './observability.js';
+
+const log = createObservabilityLogger('edge.client');
 
 export const EDGE_RECIPE_ERROR_CODES = [
   'not_food',
@@ -65,6 +68,7 @@ export async function generateRecipeViaEdge(prompt) {
   // AI requests must stay server-side (Edge Function) to avoid exposing API secrets in the browser.
   const AI_CLIENT_INVOCATION_MS = 120_000;
   try {
+    log.debug('invoke_started', { promptLength: String(prompt || '').length });
     const ctrl = new AbortController();
     const tid = setTimeout(() => ctrl.abort(), AI_CLIENT_INVOCATION_MS);
     let data;
@@ -98,6 +102,10 @@ export async function generateRecipeViaEdge(prompt) {
     if (data && typeof data === 'object') {
       data.correlationId = data.correlationId || correlationId;
     }
+    log.info('invoke_succeeded', {
+      correlationId: data?.correlationId || correlationId,
+      mode: data?.mode || 'unknown',
+    });
     return data;
   } catch (edgeErr) {
     const msg = String(edgeErr?.message || edgeErr || '');
@@ -105,19 +113,26 @@ export async function generateRecipeViaEdge(prompt) {
     const code = String(edgeErr?.code || '');
     const errCorrelationId = String(edgeErr?.correlationId || correlationId);
     if (nm === 'AbortError' || /\babort(ed)?\b/i.test(msg)) {
+      log.error('invoke_failed', { reason: 'timeout', correlationId: errCorrelationId, error: safeObsError(edgeErr) });
       throw withEdgeMeta('ai_timeout', 'Client invocation timed out', { correlationId: errCorrelationId });
     }
     // App-level codes from Edge Function JSON — pass through to UI.
     if (EDGE_RECIPE_ERROR_CODES.includes(code) || EDGE_RECIPE_ERROR_CODES.some(k => msg.includes(k))) {
+      log.warn('invoke_failed', { reason: 'edge_error', code: code || null, correlationId: errCorrelationId });
       if (EDGE_RECIPE_ERROR_CODES.includes(code)) throw edgeErr;
       throw withEdgeMeta(EDGE_RECIPE_ERROR_CODES.find(k => msg.includes(k)) || 'internal', '', { correlationId: errCorrelationId });
     }
     // True transport / missing function URL.
     if (nm === 'FunctionsFetchError' || msg.includes('Failed to send a request to the Edge Function')) {
+      log.error('invoke_failed', { reason: 'transport', correlationId: errCorrelationId, error: safeObsError(edgeErr) });
       throw withEdgeMeta('edge_not_deployed', 'Edge function transport failure', { correlationId: errCorrelationId });
     }
     // Non-2xx without readable JSON body.
-    if (nm === 'FunctionsHttpError') throw withEdgeMeta('edge_http_error', 'Non-2xx HTTP from edge function', { correlationId: errCorrelationId });
+    if (nm === 'FunctionsHttpError') {
+      log.error('invoke_failed', { reason: 'http_error', correlationId: errCorrelationId, error: safeObsError(edgeErr) });
+      throw withEdgeMeta('edge_http_error', 'Non-2xx HTTP from edge function', { correlationId: errCorrelationId });
+    }
+    log.error('invoke_failed', { reason: 'unknown', correlationId: errCorrelationId, error: safeObsError(edgeErr) });
     throw withEdgeMeta('edge_not_deployed', 'Unknown edge invocation failure', { correlationId: errCorrelationId });
   }
 }

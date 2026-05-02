@@ -45,6 +45,7 @@ export default function AppViewport({
     openDMWithUser,
     getRecipeTitleForLang,
     onThemeChange,
+    onSessionChange,
   } = actions;
   const {
     ProfileView,
@@ -61,8 +62,24 @@ export default function AppViewport({
     FABBtn,
   } = components;
 
+  const profileAdmin = {
+    isAdmin: !!sess?.isAdmin,
+    onOpenAdminPanel: () => setShowProfileAdmin((s) => !s),
+    embeddedAdminView: showProfileAdmin ? (
+      <AdminView C={C} t={t} sess={sess} pub={pub} setPub={setPub} onRef={refPub} onOpenDMUser={openDMWithUser} />
+    ) : null,
+  };
+  const sectionAd = sess && tl.ads ? (
+    <div style={{ margin: "10px 12px 0", borderRadius: 10, border: `1px dashed ${C.bd}`, background: C.dim, padding: "8px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+      <span style={{ fontSize: 11, color: C.mu }}>{lang === "pl" ? "Miejsce sponsorowane - odblokuj Basic, aby wylaczyc reklamy." : "Sponsored spot - upgrade to Basic to hide ads."}</span>
+      <button type="button" onClick={() => setShowSub(true)} style={{ background: `${C.am}18`, color: C.am, border: `1px solid ${C.am}44`, borderRadius: 6, fontSize: 11, fontWeight: 700, padding: "4px 8px", cursor: "pointer" }}>
+        {lang === "pl" ? "Bez reklam" : "No ads"}
+      </button>
+    </div>
+  ) : null;
+
   return (
-    <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, height: "100%", overflow: "hidden" }}>
       {view === "prof" && sess ? (
         <ProfileView
           key={bootKey}
@@ -76,19 +93,20 @@ export default function AppViewport({
             onThemeChange,
             onShowPerkShop: () => setShowPerkShop(true),
             onAddPlannedToShopping: actions.onAddPlannedToShopping,
+            onSessionChange,
           }}
-          admin={{
-            isAdmin: !!sess?.isAdmin,
-            onOpenAdminPanel: () => setShowProfileAdmin((s) => !s),
-            embeddedAdminView: showProfileAdmin ? (
-              <AdminView C={C} t={t} sess={sess} pub={pub} setPub={setPub} onRef={refPub} onOpenDMUser={openDMWithUser} />
-            ) : null,
-          }}
+          admin={profileAdmin}
         />
       ) : view === "rank" ? (
-        <RankingsView C={C} t={t} pub={pub} lang={lang} />
+        <>
+          {sectionAd}
+          <RankingsView C={C} t={t} pub={pub} lang={lang} />
+        </>
       ) : view === "soc" && sess ? (
-        <CommunityView C={C} t={t} lang={lang} sess={sess} pub={pub} priv={priv} />
+        <>
+          {sectionAd}
+          <CommunityView C={C} t={t} lang={lang} sess={sess} pub={pub} priv={priv} />
+        </>
       ) : (
         <MainRecipePanel
           ui={{ C, t, FT: ui.FT, FB: ui.FB, lang, isMobile, dark, ss2 }}

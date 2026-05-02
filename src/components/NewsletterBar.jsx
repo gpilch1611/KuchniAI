@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { Btn } from "./ui.jsx";
+
 /**
  * Lightweight prop contract.
  * @param {Object} props
@@ -9,15 +12,28 @@ export default function NewsletterBar({ ui, session, actions }) {
   const { C, FB, t } = ui;
   const { sess, setSess } = session;
   const { subscribeNewsletter, getCurrentUser } = actions;
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState("");
 
   const onSubscribe = async () => {
-    await subscribeNewsletter(sess.id);
-    const nextSession = await getCurrentUser();
-    if (nextSession) setSess(nextSession);
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setFeedback("");
+    try {
+      await subscribeNewsletter(sess.id);
+      const nextSession = await getCurrentUser();
+      if (nextSession) setSess(nextSession);
+      setFeedback(t.nlSubbed || "Newsletter enabled.");
+    } catch {
+      setFeedback(t.genericErr || "Could not subscribe. Try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div
+      aria-busy={isSubmitting}
       style={{
         background: C.card,
         borderTop: `1px solid ${C.bd}`,
@@ -32,21 +48,31 @@ export default function NewsletterBar({ ui, session, actions }) {
         📧 {sess.newsletter ? t.nlSubbed : t.nlSub}
       </span>
       {!sess.newsletter && (
-        <button
-          onClick={onSubscribe}
-          style={{
-            background: `${C.bl}18`,
-            color: C.bl,
+        <Btn
+          C={C}
+          o={onSubscribe}
+          d={isSubmitting}
+          bg={`${C.bl}18`}
+          fg={C.bl}
+          ch={isSubmitting ? "Zapisywanie..." : "Zapisz się → +1 AI/dzień"}
+          s={{
             border: `1px solid ${C.bl}33`,
             borderRadius: 5,
             padding: "3px 10px",
             fontSize: 11,
-            cursor: "pointer",
+            minHeight: 0,
             fontFamily: FB,
           }}
+        />
+      )}
+      {feedback && (
+        <span
+          role="status"
+          aria-live="polite"
+          style={{ color: C.mu, fontSize: 11 }}
         >
-          Zapisz się → +1 AI/dzień
-        </button>
+          {feedback}
+        </span>
       )}
     </div>
   );

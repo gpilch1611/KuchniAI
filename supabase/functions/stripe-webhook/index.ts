@@ -28,6 +28,48 @@ const PRICE_TO_TIER: Record<string, string> = {
   [Deno.env.get('STRIPE_PRICE_PRO_YEARLY')     ?? '']: 'pro',
 };
 
+const ACTIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing']);
+
+async function updateTierIfChangedByUserId(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  nextTier: string,
+  stripeCustomerId?: string | null,
+) {
+  const { data: existing } = await supabase
+    .from('profiles')
+    .select('tier, stripe_customer_id')
+    .eq('id', userId)
+    .maybeSingle();
+  if (!existing) return;
+  const currentTier = String(existing.tier || '');
+  const currentCustomer = String(existing.stripe_customer_id || '');
+  const nextCustomer = String(stripeCustomerId || '');
+  if (currentTier === nextTier && (!nextCustomer || nextCustomer === currentCustomer)) return;
+  await supabase
+    .from('profiles')
+    .update({
+      tier: nextTier,
+      ...(nextCustomer ? { stripe_customer_id: nextCustomer } : {}),
+    })
+    .eq('id', userId);
+}
+
+async function updateTierIfChangedByCustomerId(
+  supabase: ReturnType<typeof createClient>,
+  customerId: string,
+  nextTier: string,
+) {
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, tier')
+    .eq('stripe_customer_id', customerId)
+    .maybeSingle();
+  if (!profile) return;
+  if (String(profile.tier || '') === nextTier) return;
+  await supabase.from('profiles').update({ tier: nextTier }).eq('id', profile.id);
+}
+
 serve(async (req) => {
   const body      = await req.text();
   const signature = req.headers.get('stripe-signature') ?? '';
@@ -46,68 +88,83 @@ serve(async (req) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
 
-  switch (event.type) {
-    case 'checkout.session.completed': {
-      const session = event.data.object as Stripe.Checkout.Session;
-      const userId  = session.metadata?.supabase_user_id;
-      const priceId = session.metadata?.price_id;
-      if (!userId || !priceId) break;
-
-      const tier = PRICE_TO_TIER[priceId];
-      if (!tier) break;
-
-      // Store Stripe customer ID for future lookups
-      await supabase.from('profiles').update({
-        tier,
-        stripe_customer_id: session.customer as string,
-      }).eq('id', userId);
-
-      console.log(`✅ User ${userId} upgraded to ${tier}`);
-      break;
+  const { error: dedupeErr } = await supabase.from('stripe_webhook_events').insert({ id: event.id });
+  if (dedupeErr) {
+    const code = String((dedupeErr as { code?: string }).code ?? '');
+    if (code === '23505') {
+      return new Response(JSON.stringify({ received: true, duplicate: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
-
-    case 'customer.subscription.updated': {
-      const sub     = event.data.object as Stripe.Subscription;
-      const priceId = sub.items.data[0]?.price.id;
-      const tier    = PRICE_TO_TIER[priceId ?? ''];
-
-      // Look up user by Stripe customer ID
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('stripe_customer_id', sub.customer as string)
-        .maybeSingle();
-
-      if (profile && tier) {
-        await supabase.from('profiles').update({ tier }).eq('id', profile.id);
-        console.log(`🔄 User ${profile.id} tier updated to ${tier}`);
-      }
-      break;
-    }
-
-    case 'customer.subscription.deleted': {
-      const sub = event.data.object as Stripe.Subscription;
-
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('id, newsletter')
-        .eq('stripe_customer_id', sub.customer as string)
-        .maybeSingle();
-
-      if (profile) {
-        // Downgrade: if subscribed to newsletter keep that tier, otherwise free
-        const fallback = profile.newsletter ? 'newsletter' : 'free';
-        await supabase.from('profiles').update({ tier: fallback }).eq('id', profile.id);
-        console.log(`⬇️ User ${profile.id} downgraded to ${fallback}`);
-      }
-      break;
-    }
-
-    default:
-      console.log(`Unhandled event: ${event.type}`);
+    console.error('stripe_webhook_events insert failed:', dedupeErr);
+    return new Response(JSON.stringify({ error: 'dedupe_log_failed' }), { status: 500 });
   }
 
-  return new Response(JSON.stringify({ received: true }), {
-    headers: { 'Content-Type': 'application/json' },
-  });
+  try {
+    switch (event.type) {
+      case 'checkout.session.completed': {
+        const session = event.data.object as Stripe.Checkout.Session;
+        const userId  = session.metadata?.supabase_user_id;
+        const priceId = session.metadata?.price_id;
+        if (!userId || !priceId) break;
+
+        const tier = PRICE_TO_TIER[priceId];
+        if (!tier) break;
+
+        await updateTierIfChangedByUserId(supabase, userId, tier, String(session.customer || ''));
+
+        console.log(`✅ User ${userId} upgraded to ${tier}`);
+        break;
+      }
+
+      case 'customer.subscription.updated': {
+        const sub     = event.data.object as Stripe.Subscription;
+        if (!ACTIVE_SUBSCRIPTION_STATUSES.has(String(sub.status || ''))) {
+          console.log(`ℹ️ Ignored status ${sub.status} for ${sub.id}`);
+          break;
+        }
+        const priceId = sub.items.data[0]?.price.id;
+        const tier    = PRICE_TO_TIER[priceId ?? ''];
+
+        if (sub.customer && tier) {
+          await updateTierIfChangedByCustomerId(supabase, String(sub.customer), tier);
+          console.log(`🔄 Subscription ${sub.id} tier checked -> ${tier}`);
+        }
+        break;
+      }
+
+      case 'customer.subscription.deleted': {
+        const sub = event.data.object as Stripe.Subscription;
+
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('id, newsletter')
+          .eq('stripe_customer_id', sub.customer as string)
+          .maybeSingle();
+
+        if (profile) {
+          // Downgrade: if subscribed to newsletter keep that tier, otherwise free
+          const fallback = profile.newsletter ? 'newsletter' : 'free';
+          await supabase.from('profiles').update({ tier: fallback }).eq('id', profile.id);
+          console.log(`⬇️ User ${profile.id} downgraded to ${fallback}`);
+        }
+        break;
+      }
+
+      default:
+        console.log(`Unhandled event: ${event.type}`);
+    }
+
+    return new Response(JSON.stringify({ received: true }), {
+      headers: { 'Content-Type': 'application/json' },
+    });
+  } catch (err) {
+    console.error('stripe webhook handler failed:', err);
+    await supabase.from('stripe_webhook_events').delete().eq('id', event.id);
+    return new Response(JSON.stringify({ error: 'handler_failed' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 });

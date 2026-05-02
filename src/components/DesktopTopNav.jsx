@@ -24,6 +24,7 @@ export default function DesktopTopNav({ ui, state, session, helpers, actions }) 
 
   return (
     <nav
+      aria-label={lang === "pl" ? "Główna nawigacja" : "Main navigation"}
       style={{
         background: C.card,
         borderBottom: `1px solid ${C.bd}`,
@@ -45,6 +46,9 @@ export default function DesktopTopNav({ ui, state, session, helpers, actions }) 
         return (
         <button
           key={tabKey}
+          type="button"
+          aria-current={view === tabKey ? "page" : undefined}
+          aria-label={tabKey === "dis" || tabKey === "my" ? undefined : `${item.label}`}
           onClick={() => {
             const isViewChange = view !== tabKey;
             setView(tabKey);

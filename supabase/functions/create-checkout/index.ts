@@ -12,10 +12,20 @@ const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!, {
   httpClient: Stripe.createFetchHttpClient(),
 });
 
-const CORS = {
-  'Access-Control-Allow-Origin':  '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+function corsHeadersFor(req: Request): Record<string, string> {
+  const allowHeaders = 'authorization, x-client-info, apikey, content-type';
+  const cfg = (Deno.env.get('CORS_ALLOWED_ORIGIN') || '*').trim();
+  if (!cfg || cfg === '*') {
+    return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': allowHeaders };
+  }
+  const allowed = cfg.split(',').map((s) => s.trim()).filter(Boolean);
+  const origin = req.headers.get('Origin') || '';
+  const val = (origin && allowed.includes(origin) ? origin : allowed[0]) || '*';
+  return { 'Access-Control-Allow-Origin': val, 'Access-Control-Allow-Headers': allowHeaders };
+}
+
+const ALLOWED_TIERS = new Set(['basic', 'premium', 'pro']);
+const ALLOWED_INTERVALS = new Set(['monthly', 'yearly']);
 
 // Map tier+interval → Stripe Price ID (set in .env)
 function getPriceId(tier: string, interval: 'monthly' | 'yearly'): string {
@@ -24,7 +34,14 @@ function getPriceId(tier: string, interval: 'monthly' | 'yearly'): string {
 }
 
 serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const cors = corsHeadersFor(req);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...cors, 'Content-Type': 'application/json' },
+    });
+
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
   try {
     const authHeader = req.headers.get('Authorization');
@@ -40,7 +57,11 @@ serve(async (req) => {
     if (authErr || !user) return json({ error: 'unauthorized' }, 401);
 
     const { tier, interval = 'monthly' } = await req.json();
-    const priceId = getPriceId(tier, interval);
+    const normalizedTier = String(tier || '').trim().toLowerCase();
+    const normalizedInterval = String(interval || 'monthly').trim().toLowerCase();
+    if (!ALLOWED_TIERS.has(normalizedTier)) return json({ error: 'invalid_tier' }, 400);
+    if (!ALLOWED_INTERVALS.has(normalizedInterval)) return json({ error: 'invalid_interval' }, 400);
+    const priceId = getPriceId(normalizedTier, normalizedInterval as 'monthly' | 'yearly');
     if (!priceId) return json({ error: 'invalid_plan' }, 400);
 
     // Get or create Stripe customer
@@ -71,6 +92,8 @@ serve(async (req) => {
       metadata: {
         supabase_user_id: user.id,
         price_id:         priceId,
+        tier:             normalizedTier,
+        interval:         normalizedInterval,
       },
     });
 
@@ -80,10 +103,3 @@ serve(async (req) => {
     return json({ error: 'internal' }, 500);
   }
 });
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS, 'Content-Type': 'application/json' },
-  });
-}

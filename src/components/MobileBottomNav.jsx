@@ -41,6 +41,7 @@ export default function MobileBottomNav({
       {items.map(({ key: itemKey, icon: itemIcon, label: itemLabel }) => (
         <button
           key={itemKey}
+          aria-current={view === itemKey ? "page" : undefined}
           onClick={() => {
             if (itemKey === "_login") {
               openAuth("login");

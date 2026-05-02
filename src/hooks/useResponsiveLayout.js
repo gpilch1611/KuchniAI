@@ -2,20 +2,26 @@ import { useEffect, useState } from 'react';
 import { BREAKPOINTS } from '../constants.js';
 
 export function useResponsiveLayout(breakpoint = BREAKPOINTS.md) {
-  const getIsMobile = () => {
-    if (typeof window === 'undefined') return false;
-    return window.innerWidth < breakpoint;
-  };
+  const query = `(max-width: ${Math.max(0, breakpoint - 1)}px)`;
+  const getIsMobile = () => (typeof window === 'undefined'
+    ? false
+    : window.matchMedia(query).matches);
 
   const [isMobile, setIsMobile] = useState(getIsMobile);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const onResize = () => setIsMobile(window.innerWidth < breakpoint);
-    onResize();
+    const mediaQuery = window.matchMedia(query);
+    const onChange = (event) => setIsMobile(event.matches);
+    const onResize = () => setIsMobile(window.matchMedia(query).matches);
+    setIsMobile(mediaQuery.matches);
+    mediaQuery.addEventListener('change', onChange);
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [breakpoint]);
+    return () => {
+      mediaQuery.removeEventListener('change', onChange);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [query]);
 
   return isMobile;
 }

@@ -5,10 +5,26 @@
  */
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createObservabilityLogger, safeObsError } from '../_shared/observability.ts';
 
-const CORS = {
-  'Access-Control-Allow-Origin':  '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-correlation-id',
+const DEFAULT_CORS_HEADERS =
+  'authorization, x-client-info, apikey, content-type, x-correlation-id';
+
+function corsHeadersFor(req: Request): Record<string, string> {
+  const cfg = (Deno.env.get('CORS_ALLOWED_ORIGIN') || '*').trim();
+  if (!cfg || cfg === '*') {
+    return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': DEFAULT_CORS_HEADERS };
+  }
+  const allowed = cfg.split(',').map((s) => s.trim()).filter(Boolean);
+  const origin = req.headers.get('Origin') || '';
+  const val = (origin && allowed.includes(origin) ? origin : allowed[0]) || '*';
+  return { 'Access-Control-Allow-Origin': val, 'Access-Control-Allow-Headers': DEFAULT_CORS_HEADERS };
+}
+
+/** Set per request (CORS_ALLOWED_ORIGIN may list comma-separated allowed origins). */
+let ACTIVE_CORS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': DEFAULT_CORS_HEADERS,
 };
 const PROMPT_VERSION = '2026-04-b1-v1';
 // Changelog (B1): prompt versioning + safer AI output normalization.
@@ -52,7 +68,7 @@ const TIERS: Record<string, { aiDay: number; hourly: boolean }> = {
   free:       { aiDay: 1,    hourly: false },
   newsletter: { aiDay: 2,    hourly: false },
   basic:      { aiDay: 5,    hourly: true  },
-  premium:    { aiDay: 10,   hourly: false },
+  premium:    { aiDay: 12,   hourly: false },
   pro:        { aiDay: 25,   hourly: false },
   // Backward compatibility for legacy rows.
   family:     { aiDay: 25,   hourly: false },
@@ -63,6 +79,7 @@ const looksEnglish = (text: string) => /\b(the|and|with|for|recipe|cook|cooking|
 const AI_MAX_RETRIES = 3;
 const AI_TIMEOUT_MS = 11_000;
 const TRANSIENT_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+const log = createObservabilityLogger('edge.generate_recipe');
 
 type ErrorCode =
   | 'unauthorized'
@@ -247,7 +264,7 @@ function responseJson(body: unknown, status = 200, correlationId?: string) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
-      ...CORS,
+      ...ACTIVE_CORS,
       'Content-Type': 'application/json',
       ...(correlationId ? { 'x-correlation-id': correlationId } : {}),
     },
@@ -311,7 +328,7 @@ async function callGroqWithRetry(
       });
 
       if (!aiRes.ok && TRANSIENT_STATUSES.has(aiRes.status) && attempt < AI_MAX_RETRIES - 1) {
-        console.warn('groq transient status, retrying', { correlationId, status: aiRes.status, attempt });
+        log.warn('groq_retry_status', { correlationId, status: aiRes.status, attempt });
         await sleep(getBackoffMs(attempt));
         continue;
       }
@@ -319,7 +336,7 @@ async function callGroqWithRetry(
     } catch (error) {
       lastError = error;
       if (isRetryableTransportError(error) && attempt < AI_MAX_RETRIES - 1) {
-        console.warn('groq transient transport error, retrying', { correlationId, attempt, error: String(error) });
+        log.warn('groq_retry_transport', { correlationId, attempt, error: safeObsError(error) });
         await sleep(getBackoffMs(attempt));
         continue;
       }
@@ -341,8 +358,9 @@ function validateRecipePayload(parsed: Record<string, unknown>): { ok: true; dat
 }
 
 serve(async (req) => {
+  ACTIVE_CORS = corsHeadersFor(req);
   if (req.method === 'OPTIONS') {
-    return responseJson({ ok: true }, 200);
+    return new Response('ok', { headers: ACTIVE_CORS });
   }
 
   const correlationId = getCorrelationId(req);
@@ -376,7 +394,7 @@ serve(async (req) => {
       if (code === '42501' || msg.toLowerCase().includes('permission denied for table profiles')) {
         profile = { tier: 'free', is_banned: false };
       } else {
-        console.error('profiles select', { correlationId, profileErr });
+        log.error('profile_query_failed', { correlationId, error: safeObsError(profileErr) });
         return fail(500, 'profile_query_failed', 'Failed to read user profile', correlationId, {
           code: (profileErr as { code?: unknown })?.code ?? null,
           message: (profileErr as { message?: unknown })?.message ?? null,
@@ -423,7 +441,7 @@ serve(async (req) => {
         profileInsertError = ins.error;
       }
       if (!inserted) {
-        console.error('profiles self-heal insert failed', { correlationId, profileInsertError });
+        log.error('profile_self_heal_failed', { correlationId, error: safeObsError(profileInsertError) });
         return fail(500, 'profile_create_failed', 'Failed to create missing profile', correlationId);
       }
       profile = inserted;
@@ -458,7 +476,7 @@ serve(async (req) => {
       return fail(400, 'bad_request', 'Request body must include string prompt', correlationId);
     }
     if (prompt.length > 350) return fail(400, 'prompt_too_long', 'Prompt exceeds 350 characters', correlationId);
-    console.info('generate-recipe request', { correlationId, promptVersion: PROMPT_VERSION, promptLength: prompt.length });
+    log.info('request_received', { correlationId, promptVersion: PROMPT_VERSION, promptLength: prompt.length });
 
     // Call Groq
     const groqKey = Deno.env.get('GROQ_API_KEY');
@@ -469,7 +487,7 @@ serve(async (req) => {
       aiRes = await callGroqWithRetry(groqKey, prompt, correlationId, true);
     } catch (aiTransportError) {
       const code: ErrorCode = isRetryableTransportError(aiTransportError) ? 'ai_timeout' : 'ai_transport_failed';
-      console.error('groq transport failed', { correlationId, aiTransportError });
+      log.error('groq_transport_failed', { correlationId, error: safeObsError(aiTransportError) });
       return fail(502, code, 'AI provider transport failed', correlationId);
     }
 
@@ -487,7 +505,7 @@ serve(async (req) => {
           aiRes = await callGroqWithRetry(groqKey, prompt, correlationId, false);
         } catch (aiTransportError) {
           const code: ErrorCode = isRetryableTransportError(aiTransportError) ? 'ai_timeout' : 'ai_transport_failed';
-          console.error('groq transport failed on json retry', { correlationId, aiTransportError });
+          log.error('groq_transport_retry_failed', { correlationId, error: safeObsError(aiTransportError) });
           return fail(502, code, 'AI provider transport failed', correlationId);
         }
         if (aiRes.ok) {
@@ -590,7 +608,7 @@ serve(async (req) => {
       p_now_ms: nowMs,
     });
     if (usageRpcErr) {
-      console.error('increment_ai_usage_after_recipe failed', usageRpcErr);
+      log.error('usage_increment_failed', { correlationId, error: safeObsError(usageRpcErr) });
       return fail(500, 'ai_usage_write_failed', 'Failed to record AI usage', correlationId);
     }
     const ur = usageRpcData as { ok?: boolean; reason?: string; msLeft?: number } | null;
@@ -601,7 +619,7 @@ serve(async (req) => {
       return fail(429, 'limit_daily', 'Daily AI limit reached', correlationId);
     }
 
-    console.info('generate-recipe success', { correlationId, promptVersion: PROMPT_VERSION, mode: 'recipe' });
+    log.info('request_succeeded', { correlationId, promptVersion: PROMPT_VERSION, mode: 'recipe' });
     return responseJson({
       ...validatedRecipe.data,
       correlationId,
@@ -609,7 +627,7 @@ serve(async (req) => {
       meta: { promptVersion: PROMPT_VERSION },
     }, 200, correlationId);
   } catch (err) {
-    console.error('generate-recipe internal error', { correlationId, promptVersion: PROMPT_VERSION, err });
+    log.error('request_internal_error', { correlationId, promptVersion: PROMPT_VERSION, error: safeObsError(err) });
     return fail(500, 'internal', 'Unexpected internal error', correlationId);
   }
 });

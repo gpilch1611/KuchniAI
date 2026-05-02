@@ -49,7 +49,7 @@ export function RRow({C,t,r,lang,active,isPub,idx,showAd,dark,onClick,onViewUser
   const rating=isPub?avgR(r.ratings):r.rating;
   const recipeTitle=getRecipeTitleForLang?getRecipeTitleForLang(r,lang):r.title;
   return(<>
-    {showAd&&idx>0&&idx%4===0&&<AdInline C={C} dark={dark}/>}
+    {showAd&&idx>0&&idx%6===0&&<AdInline C={C} dark={dark}/>}
     <div
       onClick={onClick}
       role="button"
@@ -63,12 +63,13 @@ export function RRow({C,t,r,lang,active,isPub,idx,showAd,dark,onClick,onViewUser
       style={{display:'flex',gap:9,padding:'9px 12px',cursor:'pointer',background:active?`${C.am}10`:hov?C.hov:'transparent',borderLeft:`3px solid ${active?C.am:hov?C.am+'44':'transparent'}`,borderBottom:`1px solid ${C.bd}`,transition:'all .12s',boxShadow:focus?`inset 0 0 0 2px ${C.am}44`:'none'}}
     >
       <div style={{width:54,height:54,borderRadius:9,overflow:'hidden',flexShrink:0,background:C.dim,display:'flex',alignItems:'center',justifyContent:'center',border:`1px solid ${C.bd}`}}>
-        {r.photo?<img src={r.photo} alt="" style={{width:'100%',height:'100%',objectFit:'cover'}}/>:<span style={{fontSize:22}}>{ME[r.meatType]||'🍽️'}</span>}
+        {r.photo?<img src={r.photo} alt={recipeTitle} loading="lazy" decoding="async" style={{width:'100%',height:'100%',objectFit:'cover'}}/>:<span style={{fontSize:22}}>{ME[r.meatType]||'🍽️'}</span>}
       </div>
       <div style={{flex:1,minWidth:0}}>
         <div style={{fontWeight:600,fontSize:13,marginBottom:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:active?C.am:C.tx}}>{recipeTitle}</div>
         {isPub&&(
           <button type="button" onClick={e=>{e.stopPropagation();onViewUser&&onViewUser({id:r.authorId,username:r.authorName});}}
+            onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.stopPropagation();}}}
             style={{fontSize:11,color:C.mu,marginBottom:2,cursor:onViewUser?'pointer':'default',lineHeight:1.35,background:'none',border:'none',padding:0,textAlign:'left'}}>
             👤 <span style={{color:onViewUser?C.bl:C.mu,textDecoration:onViewUser?'underline':'none'}}>{r.authorName}</span>
           </button>
@@ -93,7 +94,7 @@ export function RCard({C,t,r,lang,isPub,idx,showAd,dark,onClick,onViewUser,getRe
   const rating=isPub?avgR(r.ratings):r.rating;
   const recipeTitle=getRecipeTitleForLang?getRecipeTitleForLang(r,lang):r.title;
   return(<>
-    {showAd&&idx>0&&idx%8===0&&<AdInline C={C} dark={dark}/>}
+    {showAd&&idx>0&&idx%12===0&&<AdInline C={C} dark={dark}/>}
     <div
       onClick={onClick}
       role="button"
@@ -108,7 +109,7 @@ export function RCard({C,t,r,lang,isPub,idx,showAd,dark,onClick,onViewUser,getRe
     >
       <div style={{height:140,background:C.dim,display:'flex',alignItems:'center',justifyContent:'center',overflow:'hidden',flexShrink:0,position:'relative'}}>
         {r.photo
-          ?<><img src={r.photo} alt={recipeTitle} style={{width:'100%',height:'100%',objectFit:'cover'}}/><div style={{position:'absolute',bottom:0,left:0,right:0,height:48,background:'linear-gradient(to top,rgba(0,0,0,0.55),transparent)'}}/></>
+          ?<><img src={r.photo} alt={recipeTitle} loading="lazy" decoding="async" style={{width:'100%',height:'100%',objectFit:'cover'}}/><div style={{position:'absolute',bottom:0,left:0,right:0,height:48,background:'linear-gradient(to top,rgba(0,0,0,0.55),transparent)'}}/></>
           :<span style={{fontSize:48,opacity:0.85}}>{ME[r.meatType]||'🍽️'}</span>}
         {rating!=null&&<span style={{position:'absolute',top:7,right:7,background:C.am,color:'#000',borderRadius:6,padding:'2px 6px',fontSize:11,fontWeight:800,boxShadow:'0 2px 6px rgba(0,0,0,0.3)'}}>★{rating}</span>}
         {isPub&&r.likes?.length>0&&<span style={{position:'absolute',top:7,left:7,background:'rgba(0,0,0,0.55)',color:'#fff',borderRadius:6,padding:'2px 6px',fontSize:10}}>❤️{r.likes.length}</span>}
@@ -117,6 +118,7 @@ export function RCard({C,t,r,lang,isPub,idx,showAd,dark,onClick,onViewUser,getRe
         <div style={{fontFamily:FT,fontWeight:600,fontSize:13,lineHeight:1.3,color:C.tx,overflow:'hidden',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical'}}>{recipeTitle}</div>
         {isPub&&(
           <button type="button" onClick={e=>{e.stopPropagation();onViewUser&&onViewUser({id:r.authorId,username:r.authorName});}}
+            onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.stopPropagation();}}}
             style={{fontSize:11,color:C.mu,cursor:onViewUser?'pointer':'default',marginTop:1,lineHeight:1.35,background:'none',border:'none',padding:0,textAlign:'left'}}>
             👤 <span style={{color:onViewUser?C.bl:C.mu,textDecoration:onViewUser?'underline':'none'}}>{r.authorName}</span>
           </button>

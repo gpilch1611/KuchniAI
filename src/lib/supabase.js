@@ -52,5 +52,23 @@ export const supabase = (!isPlaceholder)
     })
   : notConfiguredClient;
 
+/**
+ * Realtime (postgres_changes) uses the JWT on the socket. supabase-js updates it on
+ * SIGNED_IN / TOKEN_REFRESHED but not on INITIAL_SESSION — after a full page reload the
+ * socket can stay on the anon key until refresh, so RLS delivers no row events.
+ */
+if (!isPlaceholder && supabase.realtime && typeof supabase.realtime.setAuth === 'function') {
+  const rt = supabase.realtime;
+  /** setAuth is async; JWT must be applied before postgres_changes subscribe or RLS yields no events. */
+  const pushRealtimeJwt = async (session) => {
+    if (session?.access_token) await rt.setAuth(session.access_token);
+    else await rt.setAuth();
+  };
+  void supabase.auth.getSession().then(({ data }) => pushRealtimeJwt(data?.session));
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'INITIAL_SESSION') void pushRealtimeJwt(session);
+  });
+}
+
 /** False when .env has placeholder Supabase URL/key (stub client). */
 export const isSupabaseConfigured = !isPlaceholder;

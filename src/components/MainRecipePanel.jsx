@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { LAYOUT, BREAKPOINTS, TYPO, BUTTON_PRESETS } from '../constants.js';
+import { LAYOUT, TYPO, BUTTON_PRESETS } from '../constants.js';
 import { Btn, Ip } from './ui.jsx';
 
 /**
@@ -60,7 +60,7 @@ export default function MainRecipePanel({
     HomeFeed,RCard,RRow,PubD,PrivD,RecipeBattlesView,FABBtn,
   }=components;
   const favoriteRecipes=pub.filter(r=>favs.includes(r.id));
-  const isTabletOrUp = typeof window !== "undefined" ? window.innerWidth >= BREAKPOINTS.md : !isMobile;
+  const isTabletOrUp = !isMobile;
   const FOLLOWING_LAST_SEEN_KEY='kai_following_last_seen';
   const [followingLastSeen,setFollowingLastSeen]=useState(()=>{
     try{return Number(localStorage.getItem(FOLLOWING_LAST_SEEN_KEY)||0);}catch{return 0;}
@@ -97,7 +97,7 @@ export default function MainRecipePanel({
           <select value={fM} onChange={e=>setFM(e.target.value)} style={ss2}><option value="all">{t.fAll}</option>{['chicken','beef','pork','fish','shrimp','eggs','tofu','other'].map(m=><option key={m} value={m}>{t[m]}</option>)}</select>
           <select value={fF} onChange={e=>setFF(e.target.value)} style={ss2}><option value="all">{t.fAll}</option>{['spicy','sweet','savory','mixed'].map(f=><option key={f} value={f}>{t[f]}</option>)}</select>
           <span style={{color:C.mu,fontSize:TYPO.xs,marginLeft:'auto',whiteSpace:'nowrap'}}>{displayedRecipes.length}/{baseRecipes.length} {t.rCnt}</span>
-          {sess&&tl.ads&&<Btn C={C} o={()=>setShowSub(true)} bg={`${C.am}18`} fg={C.am} ch="↑ Pro" s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.am}33`,borderRadius:5,padding:'3px 8px',fontSize:11,flexShrink:0,lineHeight:1.25}} />}
+          {sess&&tl.ads&&<Btn C={C} o={()=>setShowSub(true)} bg={`${C.am}18`} fg={C.am} ch={lang==='pl'?'↑ Basic (bez reklam)':'↑ Basic (no ads)'} s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.am}33`,borderRadius:5,padding:'3px 8px',fontSize:11,flexShrink:0,lineHeight:1.25}} />}
         </div>);
         const discoverTabsEl=isPublicView&&sess?(
           <div style={{display:'flex',gap:6,padding:isMobile?'8px 12px':'10px 14px',borderBottom:`1px solid ${C.bd}`,background:C.card}}>
@@ -162,6 +162,12 @@ export default function MainRecipePanel({
         );
         const homeFeedFull=isPublicView&&pub.length>0&&!filtersActive;
         const homeFeedCompact=isPublicView&&pub.length>0&&filtersActive;
+        const softAdStrip=showAds&&sess?(
+          <div style={{background:C.dim,border:`1px dashed ${C.bd}`,borderRadius:10,padding:'8px 10px',marginBottom:10,display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
+            <span style={{fontSize:11,color:C.mu}}>{lang==='pl'?'Wspierane miejsce - plan Basic usuwa reklamy.':'Sponsored spot - Basic plan removes ads.'}</span>
+            <Btn C={C} o={()=>setShowSub(true)} bg={`${C.am}18`} fg={C.am} ch={lang==='pl'?'Bez reklam':'No ads'} s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.am}44`,fontSize:11,padding:'4px 8px'}} />
+          </div>
+        ):null;
         const feedBlock=(<>
           {homeFeedFull&&<HomeFeed C={C} t={t} lang={lang} pub={pub} openSelection={openSelection} setViewingUser={setViewingUser}/>}
           {homeFeedCompact&&<HomeFeed C={C} t={t} lang={lang} pub={pub} openSelection={openSelection} setViewingUser={setViewingUser} compact onResetHome={resetDiscoverFilters}/>}
@@ -234,6 +240,7 @@ export default function MainRecipePanel({
             {discoverTabsEl}
             <div style={{padding:isMobile?'14px 14px calc(14px + 86px)':'18px 22px 24px'}}>
               {myFavoritesBlock}
+              {softAdStrip}
               {showDiscoverRecipes?(
                 <>
                   {feedBlock}

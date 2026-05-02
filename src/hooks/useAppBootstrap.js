@@ -22,6 +22,32 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
 
 import { refreshMyCommentsCount } from './useNotificationsState.js';
 
+const BOOT_TIMEOUT_MS = {
+  publicFeed: 8000,
+  session: 6000,
+  profileSync: 8000,
+  migration: 10000,
+  userData: 10000,
+};
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`BOOT_TIMEOUT:${label}`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function getBootErrorMessage(error) {
+  const msg = String(error?.message || '');
+  if (msg.includes('BOOT_TIMEOUT:publicFeed')) return 'Przekroczono czas ładowania feedu publicznego.';
+  if (msg.includes('BOOT_TIMEOUT:session')) return 'Przekroczono czas sprawdzania sesji.';
+  if (msg.includes('BOOT_TIMEOUT:profileSync')) return 'Przekroczono czas synchronizacji profilu.';
+  if (msg.includes('BOOT_TIMEOUT:migration')) return 'Przekroczono czas migracji danych lokalnych.';
+  if (msg.includes('BOOT_TIMEOUT:userData')) return 'Przekroczono czas ładowania danych użytkownika.';
+  return 'Brak konfiguracji Supabase (.env) albo błąd połączenia.';
+}
+
 
 
 export function useAppBootstrap(config) {
@@ -35,26 +61,45 @@ export function useAppBootstrap(config) {
     (async () => {
 
       try {
+        config.setBootStatus?.({
+          publicFeed: 'loading',
+          session: 'loading',
+          userData: 'idle',
+        });
 
         config.archiveDayNut();
 
-        const pubR = await getPublicRecipes();
+        const pubR = await withTimeout(
+          getPublicRecipes(),
+          BOOT_TIMEOUT_MS.publicFeed,
+          'publicFeed'
+        );
 
         if (!alive) return;
 
         config.setPub(pubR);
+        config.setBootStatus?.((prev) => ({ ...(prev || {}), publicFeed: 'ok' }));
 
 
 
-        const sessionUser = await getCurrentUser();
+        const sessionUser = await withTimeout(
+          getCurrentUser(),
+          BOOT_TIMEOUT_MS.session,
+          'session'
+        );
 
         if (!alive) return;
 
 
 
         if (sessionUser) {
+          config.setBootStatus?.((prev) => ({ ...(prev || {}), session: 'ok', userData: 'loading' }));
 
-          await config.syncProfileMetaToLocal(sessionUser.id);
+          await withTimeout(
+            config.syncProfileMetaToLocal(sessionUser.id),
+            BOOT_TIMEOUT_MS.profileSync,
+            'profileSync'
+          );
 
           if (!alive) return;
 
@@ -76,7 +121,11 @@ export function useAppBootstrap(config) {
 
           };
 
-          const migration = await migrateLocalPlannerShopping(localSnapshot);
+          const migration = await withTimeout(
+            migrateLocalPlannerShopping(localSnapshot),
+            BOOT_TIMEOUT_MS.migration,
+            'migration'
+          );
 
           if (!alive) return;
 
@@ -110,17 +159,16 @@ export function useAppBootstrap(config) {
 
 
 
-          const [myRecipes, favorites, notifSeenAt, aiHistory] = await Promise.all([
-
-            getMyRecipes(),
-
-            getFavorites(),
-
-            getNotifSeenAt(sessionUser.id),
-
-            getAiHistory(sessionUser.id),
-
-          ]);
+          const [myRecipes, favorites, notifSeenAt, aiHistory] = await withTimeout(
+            Promise.all([
+              getMyRecipes(),
+              getFavorites(),
+              getNotifSeenAt(sessionUser.id),
+              getAiHistory(sessionUser.id),
+            ]),
+            BOOT_TIMEOUT_MS.userData,
+            'userData'
+          );
 
           if (!alive) return;
 
@@ -139,10 +187,12 @@ export function useAppBootstrap(config) {
           const notificationsCount = refreshMyCommentsCount(pubR, sessionUser, notifSeenAt);
 
           config.setNc(notificationsCount);
+          config.setBootStatus?.((prev) => ({ ...(prev || {}), userData: 'ok' }));
 
         } else {
 
           config.setSess(false);
+          config.setBootStatus?.((prev) => ({ ...(prev || {}), session: 'guest', userData: 'idle' }));
 
         }
 
@@ -158,7 +208,12 @@ export function useAppBootstrap(config) {
 
         config.setSess(false);
 
-        config.setBootErr('Brak konfiguracji Supabase (.env) albo błąd połączenia.');
+        config.setBootErr(getBootErrorMessage(error));
+        config.setBootStatus?.({
+          publicFeed: 'error',
+          session: 'error',
+          userData: 'error',
+        });
 
         console.error('App bootstrap failed', error);
 
@@ -201,6 +256,8 @@ export function useAppBootstrap(config) {
     config.setNc,
 
     config.setBootErr,
+
+    config.setBootStatus,
 
     config.setAppReady,
 
