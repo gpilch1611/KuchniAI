@@ -7,11 +7,11 @@ import { getBattleSubmissions, submitToBattle, voteBattleSubmission } from "../s
 
 const BATTLE_HINT_KEY = "kai_battle_hint_seen";
 
-export default function RecipeBattlesView({ C, t, lang, sess, priv, pub }) {
+export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
   const pl = lang === "pl";
-  const [battle, setBattleState] = useState(getBattle);
+  const [battle] = useState(getBattle);
   const [subs, setSubs] = useState([]);
-  const [subsLoading, setSubsLoading] = useState(true);
+  const [, setSubsLoading] = useState(true);
   const [battleMsg, setBattleMsg] = useState(null);
   const mySub = subs.find((s) => s.userId === sess?.id);
   const daysLeft = battle?.endDate
@@ -68,7 +68,7 @@ export default function RecipeBattlesView({ C, t, lang, sess, priv, pub }) {
     try {
       const s = await submitToBattle(sess.id, sess.username, rec.id, rec.title, rec.photo || null);
       setSubs((prev) => [...prev, s]);
-    } catch (e) {
+    } catch {
       const s = {
         id: gId(),
         userId: sess.id,

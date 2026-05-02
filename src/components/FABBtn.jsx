@@ -1,6 +1,5 @@
 /* ── PRZECIĄGALNY PRZYCISK FAB ──────────────────────────────── */
 import { useState, useEffect, useRef } from 'react';
-import { sendDevTelemetry } from '../lib/devTelemetry.js';
 
 export default function FABBtn({C,t,onClick}){
   const sz=54,mg=20;
@@ -67,7 +66,6 @@ export default function FABBtn({C,t,onClick}){
         setPos(p=>snapToEdge(p.x,p.y));
       }
     }
-    sendDevTelemetry({sessionId:'fb0f1b',runId:'pre-fix',hypothesisId:'H1',location:'src/components/FABBtn.jsx:stopDragging',message:'fab drag end',data:{shouldTriggerClick,moved:moved.current,finalX:Math.round(pos.x),finalY:Math.round(pos.y),scrollY:Math.round(window.scrollY)},timestamp:Date.now()});
     setDragging(false);
     start.current=null;
     pointerId.current=null;
@@ -81,7 +79,6 @@ export default function FABBtn({C,t,onClick}){
     start.current={sx:cx,sy:cy,ix:pos.x,iy:pos.y};
     setDragging(true);
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    sendDevTelemetry({sessionId:'fb0f1b',runId:'pre-fix',hypothesisId:'H1',location:'src/components/FABBtn.jsx:onPointerDown',message:'fab pointer down',data:{pointerType:e.pointerType,clientX:Math.round(cx),clientY:Math.round(cy),scrollY:Math.round(window.scrollY),posX:Math.round(pos.x),posY:Math.round(pos.y)},timestamp:Date.now()});
   };
 
   const onPointerMove=e=>{
@@ -91,7 +88,6 @@ export default function FABBtn({C,t,onClick}){
     if(!moved.current&&Math.hypot(dx,dy)>=dragThreshold)moved.current=true;
     if(!moved.current)return;
     e.preventDefault();
-    sendDevTelemetry({sessionId:'fb0f1b',runId:'pre-fix',hypothesisId:'H3',location:'src/components/FABBtn.jsx:onPointerMove',message:'fab dragging move',data:{dx:Math.round(dx),dy:Math.round(dy),scrollY:Math.round(window.scrollY),pointerType:e.pointerType},timestamp:Date.now()});
     schedulePosition(clampPos(start.current.ix+dx,start.current.iy+dy));
   };
 

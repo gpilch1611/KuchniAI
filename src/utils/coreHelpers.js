@@ -179,6 +179,24 @@ export const isRecipeTranslationShapeValid=data=>(
   typeof data.title==='string'
 );
 
+export const getCachedRecipeTranslation=key=>{
+  try{
+    const localParsed=JSON.parse(localStorage.getItem(key)||'null');
+    if(isRecipeTranslationShapeValid(localParsed))return localParsed;
+    const parsed=JSON.parse(sessionStorage.getItem(key)||'null');
+    return isRecipeTranslationShapeValid(parsed)?parsed:null;
+  }catch{
+    return null;
+  }
+};
+
+export const setCachedRecipeTranslation=(key,data)=>{
+  try{
+    localStorage.setItem(key,JSON.stringify(data));
+    sessionStorage.setItem(key,JSON.stringify(data));
+  }catch{void 0;}
+};
+
 export const normalizeInitialDMUser=input=>{
   if(typeof input==='string')return {peerId:null,peerName:input};
   return {peerId:input?.id||null,peerName:input?.username||'',starterText:input?.starterText||''};

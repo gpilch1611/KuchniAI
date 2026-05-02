@@ -77,7 +77,7 @@ export function useDirectMessagesMigration(sess) {
           await importDirectMessages(payload);
         }
         markMigratedDMs(sess.id);
-      } catch {}
+      } catch { void 0; }
     })();
 
     return () => {

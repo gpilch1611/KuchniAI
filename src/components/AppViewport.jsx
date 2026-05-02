@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 export default function AppViewport({
   state,
   ui,
@@ -46,6 +48,7 @@ export default function AppViewport({
     getRecipeTitleForLang,
     onThemeChange,
     onSessionChange,
+    onShellToast,
   } = actions;
   const {
     ProfileView,
@@ -66,9 +69,17 @@ export default function AppViewport({
     isAdmin: !!sess?.isAdmin,
     onOpenAdminPanel: () => setShowProfileAdmin((s) => !s),
     embeddedAdminView: showProfileAdmin ? (
-      <AdminView C={C} t={t} sess={sess} pub={pub} setPub={setPub} onRef={refPub} onOpenDMUser={openDMWithUser} />
+      <Suspense fallback={viewFallback}>
+        <AdminView C={C} t={t} lang={lang} sess={sess} pub={pub} setPub={setPub} onRef={refPub} onOpenDMUser={openDMWithUser} />
+      </Suspense>
     ) : null,
   };
+  const viewFallback = (
+    <div style={{ padding: 24, textAlign: "center", color: C.mu, fontSize: 13, flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      {lang === "pl" ? "Ładowanie…" : "Loading…"}
+    </div>
+  );
+
   const sectionAd = sess && tl.ads ? (
     <div style={{ margin: "10px 12px 0", borderRadius: 10, border: `1px dashed ${C.bd}`, background: C.dim, padding: "8px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
       <span style={{ fontSize: 11, color: C.mu }}>{lang === "pl" ? "Miejsce sponsorowane - odblokuj Basic, aby wylaczyc reklamy." : "Sponsored spot - upgrade to Basic to hide ads."}</span>
@@ -94,18 +105,23 @@ export default function AppViewport({
             onShowPerkShop: () => setShowPerkShop(true),
             onAddPlannedToShopping: actions.onAddPlannedToShopping,
             onSessionChange,
+            onShellToast,
           }}
           admin={profileAdmin}
         />
       ) : view === "rank" ? (
         <>
           {sectionAd}
-          <RankingsView C={C} t={t} pub={pub} lang={lang} />
+          <Suspense fallback={viewFallback}>
+            <RankingsView C={C} t={t} pub={pub} lang={lang} />
+          </Suspense>
         </>
       ) : view === "soc" && sess ? (
         <>
           {sectionAd}
-          <CommunityView C={C} t={t} lang={lang} sess={sess} pub={pub} priv={priv} />
+          <Suspense fallback={viewFallback}>
+            <CommunityView C={C} t={t} lang={lang} sess={sess} pub={pub} priv={priv} />
+          </Suspense>
         </>
       ) : (
         <MainRecipePanel
@@ -133,7 +149,19 @@ export default function AppViewport({
           modals={{ setShowAuth, setShowSub, setShowAdd, setShowReport, setCookRecipe, setViewingUser, setShowHist }}
           actions={{ updPub, tglFav, inShop, toggleShop, updPr, delPr, doShr, doUns, adminDeleteRecipe, setPub, getRecipeTitleForLang }}
           dnd={{ dragOverId: data.dragOverId, clearDragOverRecipe, onDragStartRecipe, onDragOverRecipe, onDropRecipe }}
-          components={{ HomeFeed, RCard, RRow, PubD, PrivD, RecipeBattlesView, FABBtn }}
+          components={{
+            HomeFeed,
+            RCard,
+            RRow,
+            PubD,
+            PrivD,
+            RecipeBattlesView: (props) => (
+              <Suspense fallback={viewFallback}>
+                <RecipeBattlesView {...props} />
+              </Suspense>
+            ),
+            FABBtn,
+          }}
         />
       )}
     </div>

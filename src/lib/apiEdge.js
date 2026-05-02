@@ -89,7 +89,9 @@ export async function generateRecipeViaEdge(prompt) {
     if (error?.name === 'FunctionsHttpError' && error.context && typeof error.context.json === 'function') {
       try {
         edgeFnErrPayload = normalizeEdgePayload(await error.context.json());
-      } catch (_) {}
+      } catch {
+        void 0;
+      }
     }
 
     if (edgeFnErrPayload?.code) throw withEdgeMeta(edgeFnErrPayload.code, edgeFnErrPayload.message, edgeFnErrPayload);

@@ -3,8 +3,8 @@ import { useState, useRef, useEffect } from 'react';
 import { Tag, Dv, Lb, AdBanner, Btn, Ip } from './ui.jsx';
 import CostMdl from './CostMdl.jsx';
 import { MacCard, SvcSlider } from './RecipeCards.jsx';
-import { FT, FB, ME, UN, UN_EN, LAYOUT, BUTTON_PRESETS } from '../constants.js';
-import { cvt, printRecipe, myMemoryTranslate, gId, unitLabel } from '../utils.js';
+import { FT, FB, ME, LAYOUT, BUTTON_PRESETS } from '../constants.js';
+import { cvt, printRecipe, myMemoryTranslate, gId } from '../utils.js';
 import { getCooked, toggleCooked, updateGamification, logToDaily } from '../storage.js';
 import { updateUserStreak, uploadRecipePhoto } from '../lib/api.js';
 

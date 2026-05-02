@@ -88,7 +88,9 @@ serve(async (req) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
 
-  const { error: dedupeErr } = await supabase.from('stripe_webhook_events').insert({ id: event.id });
+  const { error: dedupeErr } = await supabase
+    .from('stripe_webhook_events')
+    .insert({ id: event.id, event_type: event.type });
   if (dedupeErr) {
     const code = String((dedupeErr as { code?: string }).code ?? '');
     if (code === '23505') {

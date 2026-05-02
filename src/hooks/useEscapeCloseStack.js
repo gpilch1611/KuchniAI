@@ -33,6 +33,7 @@ export function useEscapeCloseStack(config) {
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- whole `config` omitted to avoid re-binding all Escape handlers each render
   }, [
     config.cookRecipe,
     config.showChatFloat,

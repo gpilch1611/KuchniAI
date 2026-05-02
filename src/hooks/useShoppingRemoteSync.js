@@ -88,8 +88,8 @@ export function useShoppingRemoteSync({
     localEditUntil.current = Date.now() + 8000;
     // Immediately share local state with sibling tabs; don't wait for DB roundtrip.
     const payload = { from: tabIdRef.current, userId, at: Date.now(), recipes: shopList, checked: shopChecked };
-    try { bcRef.current?.postMessage(payload); } catch {}
-    try { localStorage.setItem(STORAGE_SYNC_KEY, JSON.stringify(payload)); } catch {}
+    try { bcRef.current?.postMessage(payload); } catch { void 0; }
+    try { localStorage.setItem(STORAGE_SYNC_KEY, JSON.stringify(payload)); } catch { void 0; }
     if (pushTimer.current) clearTimeout(pushTimer.current);
     pushTimer.current = setTimeout(async () => {
       skipPullUntil.current = Date.now() + 2600;

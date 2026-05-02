@@ -7,8 +7,8 @@ import {
   getFamilyCollections,
   getFamilySharedRecipes,
   sendFamilyMessage,
-  shareRecipeToFamily,
 } from "../services/social.js";
+import { shareRecipeToFamily } from "../services/recipes.js";
 
 export default function FamilySpace({ C, t, sess, priv }) {
   const [tab, setTab] = useState("chat");

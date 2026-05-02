@@ -8,7 +8,7 @@ import { Btn } from "./ui.jsx";
  * @param {{onGoHome:Function,onOpenUnifiedShop:Function,onOpenNotif:Function,onOpenShop:Function,onToggleTheme:Function,onToggleLang:Function,onLogout:Function,onOpenLogin:Function,onOpenRegister:Function}} props.actions Header interaction handlers.
  */
 export default function HeaderBar({ui,session,actions}){
-  const {C,t,FT,FB,lang,isMobile,appTheme,dark,themePalettes}=ui;
+  const {C,t,FT,lang,isMobile,appTheme,dark,themePalettes}=ui;
   const {sess,tier,nc,shopList,TIERS}=session;
   const {
     onGoHome,onOpenUnifiedShop,onOpenNotif,onOpenShop,

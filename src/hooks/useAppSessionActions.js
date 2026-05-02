@@ -14,7 +14,7 @@ export function useAppSessionActions(config) {
     try {
       if (remember) localStorage.removeItem(LOGOUT_ON_RELOAD_KEY);
       else localStorage.setItem(LOGOUT_ON_RELOAD_KEY, '1');
-    } catch {}
+    } catch { void 0; }
     try {
       await config.syncProfileMetaToLocal(u.id);
       config.setSess(u);

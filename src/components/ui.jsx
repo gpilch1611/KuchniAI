@@ -109,7 +109,7 @@ export function Mdl({C,o,ti,children,mW=460,closeAria='Close'}){
     },0);
     return()=>{
       clearTimeout(id);
-      try{prevFocusRef.current?.focus?.();}catch{}
+      try{prevFocusRef.current?.focus?.();}catch{void 0;}
     };
   },[]);
   return(
@@ -135,7 +135,7 @@ export const AdBanner=({C,t,onUpgrade})=>(
 );
 
 /* inline blok reklamowy */
-export const AdInline=({C,dark})=>(
+export const AdInline=({dark})=>(
   <div style={{margin:'4px 10px',borderRadius:8,background:dark?'#1a1a1a':'#f0ede7',border:`1px dashed ${dark?'#333':'#ccc'}`,padding:'12px',textAlign:'center'}}>
     <span style={{color:dark?'#7a7a7a':'#bbb',fontSize:11}}>[ Miejsce na reklamę ]</span>
   </div>

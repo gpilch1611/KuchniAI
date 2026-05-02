@@ -1,5 +1,5 @@
 /* ── LOKALNE PRZECHOWYWANIE DANYCH (localStorage) ─────────────── */
-import { BADGES, PERKS } from './constants.js';
+import { BADGES } from './constants.js';
 
 /* klucze */
 export const COOKED_KEY    = 'kai_cooked';

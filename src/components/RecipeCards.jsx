@@ -1,7 +1,7 @@
 /* ── KAFELKI I WIERSZE PRZEPISÓW ────────────────────────────── */
 import { useState } from 'react';
 import { Tag, AdInline } from './ui.jsx';
-import { FT, FB, ME } from '../constants.js';
+import { FT, ME } from '../constants.js';
 import { avgR } from '../utils.js';
 
 /* pasek makro (kcal + białko/węgle/tłuszcze) */

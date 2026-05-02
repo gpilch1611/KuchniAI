@@ -150,13 +150,13 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
   const resolveOneReport=async reportId=>{
     try{
       await resolveReport(reportId);
-    }catch{}
+    }catch{void 0;}
     const next=reports.map(x=>x.id===reportId?{...x,status:'resolved'}:x);
     setReports(next);saveReportsLocal(next);
     setActiveReport(prev=>prev&&prev.id===reportId?{...prev,status:'resolved'}:prev);
   };
   const deleteOneReport=async reportId=>{
-    try{await deleteReport(reportId);}catch{}
+    try{await deleteReport(reportId);}catch{void 0;}
     const next=reports.filter(x=>x.id!==reportId);
     setReports(next);saveReportsLocal(next);
     setActiveReport(prev=>prev&&prev.id===reportId?null:prev);
@@ -234,6 +234,7 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
     });
     if(repFilter==='all')return sorted;
     return sorted.filter(r=>getRepStateMeta(r).id===repFilter);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- getRep* helpers close over latest sess/reports each render
   },[reports,repFilter,repConvMap,sess?.id,repNowTs]);
   const tabs=[['u',`${t.uTb} (${users.length})`],['p',`${t.pTb} (${pubR.length})`],['mod','🛡️ Moderatorzy'],['rep','🚩 Zgłoszenia'],['bat','⚔️ Battles'],['nearby','📍 Kucharze w okolicy']];
   const userTierOptions=sess?.isAdmin?['free','newsletter','basic','premium','pro','family']:['free','newsletter','basic','premium','pro'];

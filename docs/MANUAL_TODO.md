@@ -32,6 +32,13 @@ npx supabase functions deploy generate-recipe --project-ref <TWÓJ_REF>
 - Wygeneruj przepis zalogowanym użytkownikiem — brak `ai_usage_write_failed` w UI.  
 - W Dashboard → **Database** sprawdź, że funkcja `increment_ai_usage_after_recipe` istnieje i ma `GRANT EXECUTE` dla `service_role`.
 
+## Supabase — migracja `029` + funkcja `stripe-webhook` (kolumna `event_type`)
+
+**Kolejność:** najpierw SQL na bazie, potem deploy Edge (inaczej insert do `stripe_webhook_events` bez kolumny się wywali).
+
+1. W **SQL Editor** uruchom treść [`supabase/migrations/029_stripe_webhook_event_type.sql`](../supabase/migrations/029_stripe_webhook_event_type.sql) (lub `npm run db:push` jeśli historia migracji jest zsynchronizowana).  
+2. Wdróż funkcję: `npx supabase functions deploy stripe-webhook --project-ref <TWÓJ_REF>`
+
 ## Inne (nieblokujące)
 
 - **Playwright / E2E** — jeśli chcesz automatyczny smoke test: zainstaluj `@playwright/test`, dodaj jeden scenariusz (start aplikacji → zamknięcie modala).  

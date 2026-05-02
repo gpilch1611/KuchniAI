@@ -39,12 +39,16 @@ const mkStore = (prefix) => ({
   async set(key, value) {
     try {
       window.localStorage.setItem(prefix + key, value);
-    } catch {}
+    } catch {
+      void 0;
+    }
   },
   async delete(key) {
     try {
       window.localStorage.removeItem(prefix + key);
-    } catch {}
+    } catch {
+      void 0;
+    }
   }
 });
 
@@ -114,5 +118,7 @@ import("./KuchniAI.jsx")
     try {
       const root = document.getElementById('root');
       if (root) root.innerHTML = `<pre style="white-space:pre-wrap;color:#f66;padding:16px;font-family:system-ui,sans-serif">${isDev ? 'DEBUG_IMPORT_ERROR' : 'Could not load app'}: ${String(err?.message||'unknown')}</pre>`;
-    } catch {}
+    } catch {
+      void 0;
+    }
   });

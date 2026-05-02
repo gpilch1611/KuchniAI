@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useId, lazy, Suspense } from "react";
+import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 
 import {
   MC,
@@ -60,6 +60,7 @@ import {
 } from "./src/services/recipes.js";
 
 import { getPublicProfilesByUsernames, uploadRecipePhoto } from "./src/lib/api.js";
+import { getRecipeTitleForLang } from "./src/lib/getRecipeTitleForLang.js";
 
 import {
   getFavorites,
@@ -122,6 +123,9 @@ import DesktopTopNav from "./src/components/DesktopTopNav.jsx";
 import NewsletterBar from "./src/components/NewsletterBar.jsx";
 import BootErrorBanner from "./src/components/BootErrorBanner.jsx";
 import AppViewport from "./src/components/AppViewport.jsx";
+import HomeFeed from "./src/components/HomeFeed.jsx";
+import Mdl from "./src/components/Mdl.jsx";
+import BootSkeletonGrid from "./src/components/BootSkeletonGrid.jsx";
 import { AdBanner, AdInline } from "./src/components/ui.jsx";
 import CookingMode from "./src/components/CookingMode.jsx";
 import { getGam, saveGam } from "./src/lib/gamState.js";
@@ -133,7 +137,6 @@ const RankingsView = lazy(() => import("./src/views/RankingsView.jsx"));
 const CommunityView = lazy(() => import("./src/views/CommunityView.jsx"));
 const RecipeBattlesView = lazy(() => import("./src/views/RecipeBattlesView.jsx"));
 const AdminView = lazy(() => import("./src/views/AdminView.jsx"));
-import { sendDevTelemetry } from "./src/lib/devTelemetry.js";
 import {
   todayStr,
   fmtC,
@@ -151,6 +154,8 @@ import {
   getTier,
   tierOf,
   isRecipeTranslationShapeValid,
+  getCachedRecipeTranslation,
+  setCachedRecipeTranslation,
   normalizeInitialDMUser,
   normalizeOpenDMUser,
   getCommunityLimitsByTier,
@@ -181,8 +186,6 @@ import {
   getReportStateSortScore,
   getRankingMedalStyle,
   getTabButtonStyle,
-  handleDialogTabKeyDown,
-  getRecipeTitleForLanguage,
   canAddFavoriteByTier,
   buildUpdatedGamificationState,
   getProfileFrameCatalog,
@@ -316,26 +319,6 @@ const clearLegacyNewsFeedStorage=()=>{
     localStorage.removeItem('kai_news_vis');
   }catch{}
 };
-const getCachedRecipeTranslation=(key)=>{
-  try{
-    const localParsed=JSON.parse(localStorage.getItem(key)||'null');
-    if(isRecipeTranslationShapeValid(localParsed))return localParsed;
-    const parsed=JSON.parse(sessionStorage.getItem(key)||'null');
-    return isRecipeTranslationShapeValid(parsed)?parsed:null;
-  }catch{
-    return null;
-  }
-};
-const setCachedRecipeTranslation=(key,data)=>{
-  try{
-    localStorage.setItem(key,JSON.stringify(data));
-    sessionStorage.setItem(key,JSON.stringify(data));
-  }catch{}
-};
-const getRecipeTitleForLang=(recipe,lang)=>{
-  const cached=getCachedRecipeTranslation(getRecipeTranslationCacheKey(recipe,'en'));
-  return getRecipeTitleForLanguage(recipe,lang,cached?.title);
-};
 const UN=['g','kg','ml','l','szt','łyżka','łyżeczka','szklanka','garść'];
 const UN_EN=['g','kg','ml','l','pieces','tablespoon','teaspoon','cup','handful'];
 const INGREDIENT_GLOSSARY_EN=[
@@ -448,7 +431,7 @@ const T={
     transT:'Tłumaczę...',transErr:'Błąd tłumaczenia',
     gamTree:'🌳 Drzewko',gamTreeTip:'Gotuj przepisy i utrzymuj serię, aby zdobywać kolejne odznaki!',
     profFlag:'Flaga kraju',profBadges:'Przypięte odznaki',profPinHint:'Kliknij odznakę aby przypiąć ją do profilu',profNoBadges:'Zdobądź odznaki gotując przepisy!',
-    cookPause:'⏸ Pauza',cookTimer:'▶ Timer',
+    cookPause:'⏸ Pauza',cookTimer:'▶ Timer',cookReset:'Reset',
     famShareTitle:'Udostępnij swój przepis rodzinie',famRecipesTitle:'Przepisy rodziny',famBeFirst:'Bądź pierwszy! Napisz wiadomość. 👋',famNoRecipes:'Brak przepisów. Udostępnij swój!',famSharedBy:'Udostępnił:',famNoCols:'Brak kolekcji. Utwórz pierwszą!',famColAuthor:'Autor:',
   },
   en:{app:'KuchniAI',tag:'AI recipes',login:'Log in',reg:'Register',logout:'Log out',uname:'Username',email:'Email',pwd:'Password',pwd2:'Confirm password',nlQ:'Want to receive a newsletter with the best recipes?',nlY:'Yes, sign me up!',nlN:'Not now',otpT:'Activation code',otpSent:'Code sent to: ',otpL:'Enter activation code',verify:'Activate',resend:'Resend',resendIn:n=>`Resend (${n}s)`,resendWait:n=>`Wait ${n}s before trying again.`,stayLoggedIn:'Stay logged in',sending:'Sending...',loginBtn:'Log in',regBtn:'Register',toReg:"No account? Register",toLogin:'Have account? Log in',loginErr:'Wrong email or password.',userExists:'Username taken.',emailExists:'Email in use.',pwdMM:"Passwords don't match.",pwdSh:'Min. 4 chars.',otpErr:'Wrong or expired code.',ok:'Check your inbox!',otpResent:'A new activation code has been sent.',fReq:'Fill in fields.',authEmailDisabled:'Email auth is disabled in Supabase.',authCfgErr:'Invalid SUPABASE URL/ANON KEY configuration.',authNetworkErr:'No connection to Supabase.',authSignupErr:'Registration failed.',authResendErr:'Could not resend activation code.',myT:'📖 My',disT:'🌍 Discover',favT:'❤️ Favorites',famT:'🏠 Family',add:'+ Add',addAI:'✨ Generate with AI',addM:'📝 Add manually',sNew:'Newest',sRat:'Top rated',sPop:'Popular',sDis:'Discussed',sTim:'Quickest',sUnr:'To rate',fAll:'All',chicken:'Chicken',beef:'Beef',pork:'Pork',fish:'Fish',shrimp:'Shrimp',eggs:'Eggs',tofu:'Tofu',other:'Other',spicy:'🌶 Spicy',sweet:'🍯 Sweet',savory:'🧂 Savory',mixed:'🔀 Mixed',emM:'No recipes.\nAdd your first!',emD:'No public recipes.',emF:'No favorites.',noF:'No results.',homeClearFilters:'Clear filters',homeFullFeed:'Full home view',homeCompactHint:'Below are matches only. Reset filters to restore the full feed.',clearSearch:'Clear search',homeSubRotD:'Community favourite',homeSubChefs:'Most active chefs',homeSubNew:'Recently added',homeSubCat:'Curated picks',srch:'Search...',por:'servings',min:'min',kcal:'kcal',g:'g',prot:'Protein',carb:'Carbs',fat:'Fat',ing:'Ingredients',stp:'Preparation',not:'Notes',notH:'Your notes...',rP:'Your rating (1–10)',rPu:'Rate (1–10)',yR:'Rated:',ph:'📷 Photo',del:'Delete',cDel:'Delete?',shr:'🌍 Share',unsh:'Unshare',shrd:'✓ Public',cUn:'Remove?',lk:'❤️',cm:'💬',addC:'Comment...',snd:'Send',lSee:'🔒 Log in to see the recipe',lInt:'Log in to comment',pp:'per serving',by:'By:',svc:'Servings:',genT:'New AI Recipe',tD:'✍️ Describe',tP:'🧺 Ingredients',dL:'Describe the dish',dH:'e.g. chicken with rice, quick and filling...',pL:'Pick ingredients',genB:'Generate ✨',genR:'Generating...',eF:'⛔ This generator is for cooking recipes.',chefReply:'🍳 AI Chef',eI:'⚠️ Error. Try again.',tL:`Max ${MC} chars.`,sN:'Save',rCnt:'recipes',aT:'Admin',uTb:'Users',pTb:'Public',fTb:'Family',cTb:'Challenge',ban:'Ban',unban:'Unban',bnd:'🚫',dlP:'Delete',cP:'Delete?',mT:'Title PL',mTE:'Title EN',mMe:'Meat',mFl:'Flavor',mTi:'Time (min)',mPo:'Servings',mCa:'Calories',mPr:'Protein (g)',mCr:'Carbs (g)',mFt:'Fat (g)',mI:'Ingredients',mPk:'From list:',mAC:'+ Custom',mNm:'Name',mAm:'Amount',mUn:'Unit',mS:'Steps',mAS:'+ Add step',mTg:'Tags',mSv:'Save recipe',mnT:'New recipe (manual)',TAGS:['#breakfast','#lunch','#dinner','#quick','#vegetarian','#meat','#healthy','#diet','#meal-prep','#spicy'],tgC:'e.g. #keto',nT:'Notifications',nE:'No new notifications.',nMr:'Mark as read',prT:'Profile',prR:'Recipes',prL:'Likes',prA:'Avg rating',hT:'AI History',hE:'No history.',wel:'Discover recipes',welS:'Log in to create your own and use AI',selR:'Select a recipe',svd:'★ Saved',svB:'☆ Save',fAdm:'First registered user becomes admin.',
@@ -478,7 +461,7 @@ const T={
     transT:'Translating...',transErr:'Translation error',
     gamTree:'🌳 Tree',gamTreeTip:'Cook recipes and keep your streak to unlock more achievements!',
     profFlag:'Country flag',profBadges:'Pinned badges',profPinHint:'Click a badge to pin it to your profile',profNoBadges:'Earn badges by cooking recipes!',
-    cookPause:'⏸ Pause',cookTimer:'▶ Timer',
+    cookPause:'⏸ Pause',cookTimer:'▶ Timer',cookReset:'Reset',
     famShareTitle:'Share your recipe with family',famRecipesTitle:'Family recipes',famBeFirst:'Be the first! Write a message. 👋',famNoRecipes:'No recipes. Share yours!',famSharedBy:'Shared by:',famNoCols:'No collections yet. Create the first!',famColAuthor:'Author:',
   }
 };
@@ -501,34 +484,6 @@ const PremiumGate=({C,lang,isUnlocked,onUpgrade,children})=><>
 </>;
 const Ip=({C,v,o,p,t='text',s={},kd})=><input type={t} value={v} onChange={o} onKeyDown={kd} placeholder={p} onFocus={e=>{e.currentTarget.style.borderColor=C.am+'88';e.currentTarget.style.boxShadow=`0 0 0 2px ${C.am}22`;}} onBlur={e=>{e.currentTarget.style.borderColor=C.bd;e.currentTarget.style.boxShadow='none';}} style={{width:'100%',background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'9px 11px',fontSize:14,fontFamily:FB,boxSizing:'border-box',outline:'none',transition:'border-color .15s, box-shadow .15s',...s}}/>;
 const Btn=({C,ch,o,d,bg,fg,s={}})=><button onClick={o} disabled={d} onMouseDown={e=>{if(!d)e.currentTarget.style.transform='translateY(1px)';}} onMouseUp={e=>{e.currentTarget.style.transform='none';}} onMouseLeave={e=>{e.currentTarget.style.transform='none';}} style={{background:d?C.dim:(bg||C.am),color:d?C.mu:(fg||'#000'),border:'none',borderRadius:8,padding:'9px 16px',cursor:d?'not-allowed':'pointer',fontWeight:700,fontSize:13,fontFamily:FB,transition:'transform .08s, filter .12s',...s}}>{ch}</button>;
-
-function Mdl({C,o,ti,children,mW=460,closeAria='Close',closeOnBackdrop=false}){
-  const titleId=useId();
-  const panelRef=useRef(null);
-  const prevFocusRef=useRef(null);
-  useEffect(()=>{
-    prevFocusRef.current=document.activeElement;
-    const id=setTimeout(()=>{
-      const el=panelRef.current;
-      if(!el)return;
-      const first=el.querySelector('button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])');
-      (first||el).focus?.();
-    },0);
-    return()=>{
-      clearTimeout(id);
-      try{prevFocusRef.current?.focus?.();}catch{}
-    };
-  },[]);
-  return(<div role="presentation" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.88)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:3000,padding:'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))'}} onClick={e=>{if(closeOnBackdrop&&e.target===e.currentTarget)o();}}>
-    <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={e=>handleDialogTabKeyDown(e,panelRef.current)} style={{background:C.card,borderRadius:14,width:'100%',maxWidth:mW,border:`1px solid ${C.bd}`,overflow:'hidden',boxShadow:'0 24px 60px rgba(0,0,0,0.5)',maxHeight:'92dvh',display:'flex',flexDirection:'column',outline:'none'}}>
-      <div style={{padding:'12px 16px',borderBottom:`1px solid ${C.bd}`,display:'flex',alignItems:'center',justifyContent:'space-between',flexShrink:0}}>
-        <span id={titleId} style={{fontFamily:FT,fontSize:16,color:C.am}}>{ti}</span>
-        <button type="button" onClick={o} aria-label={closeAria} style={{background:'none',border:'none',color:C.mu,cursor:'pointer',fontSize:20,lineHeight:1,minWidth:40,minHeight:40}}>✕</button>
-      </div>
-      <div style={{overflowY:'auto',flex:1}}>{children}</div>
-    </div>
-  </div>);
-}
 
 /* ── MACROS / SLIDER ────────────────────────────────────────── */
 function MacCard({C,r,t}){
@@ -1818,7 +1773,7 @@ function GenMdl({C,t,lang,sess,onCl,onDn,onUpgrade,category}){
 }
 
 /* ── SUBSCRIPTION MODAL ─────────────────────────────────────── */
-function SubMdl({C,t,lang,sess,onCl,onUpgraded,embedded}){
+function SubMdl({C,t,lang,sess,onCl,onUpgraded,embedded,onShellToast}){
   const [busy,setBusy]=useState(null);
   const [err,setErr]=useState('');
   const pl=lang==='pl';
@@ -1840,7 +1795,7 @@ function SubMdl({C,t,lang,sess,onCl,onUpgraded,embedded}){
       const next=await getCurrentUser();
       if(next){
         onUpgraded&&onUpgraded(next);
-        alert(pl?'✅ Przełączono na plan Newsletter.':'✅ Switched to Newsletter plan.');
+        onShellToast?.({type:'ok',text:pl?'✅ Przełączono na plan Newsletter.':'✅ Switched to Newsletter plan.'});
         return;
       }
       setErr(pl?'Nie udało się odświeżyć sesji po zapisie do newslettera.':'Could not refresh session after newsletter opt-in.');
@@ -2035,7 +1990,7 @@ function ProfileHeroCard({C,lang,username,profile,stats,compact,tierLabel,tierCo
 }
 
 /* ── USER PROFILE PREVIEW (light popup on nick/avatar click) ── */
-function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onOpenDMUser}){
+function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onOpenDMUser,onShellToast}){
   const userPub=pub.filter(r=>r.authorId===uid);
   const totalLikes=userPub.reduce((s,r)=>s+(r.likes?.length||0),0);
   const avgRatingVals=userPub.flatMap(r=>Object.values(r.ratings||{}));
@@ -2173,7 +2128,7 @@ function UserProfilePreview({C,lang,uid,username,pub,onClose,onViewFull,sess,onO
               <button onClick={doKick} style={{flex:1,background:`${C.am}12`,color:C.am,border:`1px solid ${C.am}33`,borderRadius:7,padding:'5px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{pl?'👢 Kick':'👢 Kick'}</button>
               <button onClick={doBan} style={{flex:1,background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}44`,borderRadius:7,padding:'5px',cursor:'pointer',fontSize:11,fontFamily:FB}}>{pl?'🔨 Ban':'🔨 Ban'}</button>
             </div>
-            <button onClick={async()=>{const enabled=!mods().includes(uid);try{await setModerator(uid,enabled);}catch{}const m=mods();const next=enabled?[...m,uid]:m.filter(x=>x!==uid);localStorage.setItem('kai_moderators',JSON.stringify(next));alert(next.includes(uid)?`${username} jest teraz moderatorem.`:`${username} nie jest już moderatorem.`);}} style={{width:'100%',background:`${C.pu}12`,color:C.pu,border:`1px solid ${C.pu}33`,borderRadius:7,padding:'5px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:600}}>
+            <button onClick={async()=>{const enabled=!mods().includes(uid);try{await setModerator(uid,enabled);}catch{}const m=mods();const next=enabled?[...m,uid]:m.filter(x=>x!==uid);localStorage.setItem('kai_moderators',JSON.stringify(next));onShellToast?.({type:'ok',text:next.includes(uid)?(pl?`${username} jest teraz moderatorem.`:`${username} is now a moderator.`):(pl?`${username} nie jest już moderatorem.`:`${username} is no longer a moderator.`)})}} style={{width:'100%',background:`${C.pu}12`,color:C.pu,border:`1px solid ${C.pu}33`,borderRadius:7,padding:'5px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:600}}>
               {mods().includes(uid)?(pl?'🛡️ Usuń moderatora':'🛡️ Remove mod'):(pl?'🛡️ Nadaj moderatora':'🛡️ Make mod')}
             </button>
           </>)}
@@ -2668,7 +2623,7 @@ function PerkShopMdl({C,t,lang,sess,onClose,onBought,embedded,onPreviewPerkChang
 }
 
 /* ── UNIFIED SHOP MODAL (perki + subskrypcje) ───────────────── */
-function UnifiedShopMdl({C,t,lang,sess,onClose,onBought,onUpgraded}){
+function UnifiedShopMdl({C,t,lang,sess,onClose,onBought,onUpgraded,onShellToast}){
   const [tab,setTab]=useState('subs');
   const shopTitle=lang==='pl'?'🛒 Sklep':'🛒 Shop';
   const tabSubs=lang==='pl'?'💳 Subskrypcje':'💳 Subscriptions';
@@ -2679,7 +2634,7 @@ function UnifiedShopMdl({C,t,lang,sess,onClose,onBought,onUpgraded}){
         <button key={id} onClick={()=>setTab(id)} style={{flex:1,padding:'10px',background:'none',border:'none',borderBottom:`2px solid ${tab===id?C.am:'transparent'}`,color:tab===id?C.am:C.mu,cursor:'pointer',fontSize:13,fontWeight:700,fontFamily:FB}}>{lb}</button>
       ))}
     </div>
-    {tab==='subs'?<SubMdl C={C} t={t} lang={lang} sess={sess} onCl={onClose} onUpgraded={onUpgraded} embedded/>
+    {tab==='subs'?<SubMdl C={C} t={t} lang={lang} sess={sess} onCl={onClose} onUpgraded={onUpgraded} embedded onShellToast={onShellToast}/>
     :<PerkShopMdl C={C} t={t} lang={lang} sess={sess} onClose={onClose} onBought={onBought} embedded/>}
   </Mdl>);
 }
@@ -3122,7 +3077,7 @@ const PROF_ANIM_STYLE={
 function ProfileView({ui,data,actions,admin}){
   const { C, t, lang, setLang, appTheme } = ui;
   const { sess, pub, priv, shopList } = data;
-  const { onThemeChange, onShowPerkShop, onSelRecipe, onAddPlannedToShopping, onSessionChange } = actions;
+  const { onThemeChange, onShowPerkShop, onSelRecipe, onAddPlannedToShopping, onSessionChange, onShellToast } = actions;
   const { isAdmin, onOpenAdminPanel, embeddedAdminView } = admin;
   const [prof,setProf]=useState(()=>normalizeProfileMeta(getProfApp(sess?.id)));
   const [bioTmp,setBioTmp]=useState(prof.bio||'');
@@ -3494,7 +3449,7 @@ function ProfileView({ui,data,actions,admin}){
                 {PROF_AVATAR_OPTIONS.map(a=><button key={a} onClick={()=>save({avatar:a})} style={{fontSize:20,background:prof.avatar===a?`${C.am}22`:'none',border:`1px solid ${prof.avatar===a?C.am:C.bd}`,cursor:'pointer',padding:'3px 5px',borderRadius:6,lineHeight:1}} title={a}>{a}</button>)}
               </div>
               <div style={{display:'flex',flexWrap:'wrap',gap:4}}>
-                {PERKS.filter(p=>p.cat==='avatar').map(p=>{const owned=superUnlock||hasPerk(p.id)||prof.avatar===p.value;return(<button key={p.id} onClick={()=>{if(owned){save({avatar:p.value});}else{alert(lang==='pl'?`Kup perk "${p.name}" w Sklepie Perków (${p.price} zł)`:`Buy perk "${p.name}" in the Perk Shop (${p.price} PLN)`);}}} style={{fontSize:20,background:owned?(prof.avatar===p.value?`${C.am}22`:`${C.gr}11`):`${C.rd}08`,border:`1px solid ${owned?(prof.avatar===p.value?C.am:C.gr+'44'):C.bd+'55'}`,cursor:'pointer',padding:'3px 5px',borderRadius:6,lineHeight:1,position:'relative',opacity:owned?1:0.55}}>{p.icon}</button>);})}
+                {PERKS.filter(p=>p.cat==='avatar').map(p=>{const owned=superUnlock||hasPerk(p.id)||prof.avatar===p.value;return(<button key={p.id} onClick={()=>{if(owned){save({avatar:p.value});}else{onShellToast?.({type:'warn',text:lang==='pl'?`Kup perk "${p.name}" w Sklepie Perków (${p.price} zł)`:`Buy perk "${p.name}" in the Perk Shop (${p.price} PLN)`});}}} style={{fontSize:20,background:owned?(prof.avatar===p.value?`${C.am}22`:`${C.gr}11`):`${C.rd}08`,border:`1px solid ${owned?(prof.avatar===p.value?C.am:C.gr+'44'):C.bd+'55'}`,cursor:'pointer',padding:'3px 5px',borderRadius:6,lineHeight:1,position:'relative',opacity:owned?1:0.55}}>{p.icon}</button>);})}
               </div>
             </div>
             <div>
@@ -3564,7 +3519,7 @@ function ProfileView({ui,data,actions,admin}){
           {editTab==='visuals'&&<div style={{display:'flex',flexDirection:'column',gap:10,...tabPaneFx}}>
           <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Kolor':'Color'}</div><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{PROF_COLORS.map(c=><button key={c} onClick={()=>setTmpColor(c)} style={{width:26,height:26,borderRadius:'50%',background:c,border:`3px solid ${tmpColor===c?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===c?`0 0 8px ${c}`:'none'}} title={c}/>)}{PERKS.filter(p=>p.effect==='nick_color'&&(superUnlock||hasPerk(p.id))).map(p=><button key={p.id} onClick={()=>setTmpColor(p.value)} style={{width:26,height:26,borderRadius:'50%',background:p.value,border:`3px solid ${tmpColor===p.value?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===p.value?`0 0 8px ${p.value}`:'none'}} title={p.name}/>)}</div></div>
           <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Animacja':'Animation'}</div><div style={{display:'flex',gap:5,flexWrap:'wrap'}}>{(()=>{const ba=[{id:'none',label:'brak'},{id:'glow',label:'glow'},{id:'rainbow',label:'rainbow'},{id:'pulse',label:'pulse'}];const pa=[{id:'fire',label:'🔥 fire',perkId:'nick_fire_anim'},{id:'galaxy',label:'🌌 galaxy',perkId:'nick_galaxy'}];const all=[...ba,...pa.filter(p=>superUnlock||hasPerk(p.perkId))];const locked=pa.filter(p=>!(superUnlock||hasPerk(p.perkId)));return(<>{all.map(a=><button key={a.id} onClick={()=>setTmpAnim(a.id)} style={{background:tmpAnim===a.id?`${C.am}22`:C.dim,color:tmpAnim===a.id?C.am:C.mu,border:`1px solid ${tmpAnim===a.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:tmpAnim===a.id?700:400}}>{a.label}</button>)}{locked.map(a=><button key={a.id} onClick={()=>{onShowPerkShop&&onShowPerkShop();}} style={{background:C.dim,color:C.bd,border:`1px dashed ${C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,opacity:0.5}}>{a.label} 🔒</button>)}</>);})()}</div></div>
-          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Tło profilu':'Profile background'}</div><div style={{display:'flex',flexWrap:'wrap',gap:8}}>{Object.entries(PROF_PAGE_THEMES).map(([id,meta])=>{const tr={free:0,newsletter:1,basic:2,premium:3,pro:4,family:5};const ur=tr[tier]||0;const rr=tr[meta.tier||'free']||0;const owned=meta.free||ur>=rr||hasPerk('th_'+id);const active=tmpBg===id;return(<button key={id} onClick={()=>{if(!owned){alert(lang==='pl'?`Wymagany plan ${meta.tier}`:`Requires ${meta.tier} plan`);return;}setTmpBg(id);}} title={meta.name+(owned?'':` (${meta.tier})`)} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,background:active?`${C.am}22`:C.dim,border:`2px solid ${active?C.am:owned?C.bd:'#333'}`,borderRadius:8,padding:'6px 8px',cursor:owned?'pointer':'not-allowed',opacity:owned?1:0.45,minWidth:52}}><span style={{fontSize:20}}>{meta.icon}</span><span style={{fontSize:9,color:active?C.am:C.mu,maxWidth:52,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{meta.name.split(' ')[0]}</span></button>);})}</div></div>
+          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Tło profilu':'Profile background'}</div><div style={{display:'flex',flexWrap:'wrap',gap:8}}>{Object.entries(PROF_PAGE_THEMES).map(([id,meta])=>{const tr={free:0,newsletter:1,basic:2,premium:3,pro:4,family:5};const ur=tr[tier]||0;const rr=tr[meta.tier||'free']||0;const owned=meta.free||ur>=rr||hasPerk('th_'+id);const active=tmpBg===id;return(<button key={id} onClick={()=>{if(!owned){onShellToast?.({type:'warn',text:lang==='pl'?`Wymagany plan ${meta.tier}`:`Requires ${meta.tier} plan`});return;}setTmpBg(id);}} title={meta.name+(owned?'':` (${meta.tier})`)} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,background:active?`${C.am}22`:C.dim,border:`2px solid ${active?C.am:owned?C.bd:'#333'}`,borderRadius:8,padding:'6px 8px',cursor:owned?'pointer':'not-allowed',opacity:owned?1:0.45,minWidth:52}}><span style={{fontSize:20}}>{meta.icon}</span><span style={{fontSize:9,color:active?C.am:C.mu,maxWidth:52,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{meta.name.split(' ')[0]}</span></button>);})}</div></div>
           <div>
             <div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Ramka profilu':'Profile frame'}</div>
             <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
@@ -3652,103 +3607,6 @@ function ProfileView({ui,data,actions,admin}){
       {newsletterToast.text}
     </div>}
   </div>);
-}
-
-const HOME_FEED_CAT_ROWS=[
-  {label:{pl:'🫕 Z piekarnika',en:'🫕 From the oven'},kw:['piekarnik','zapiekanka','ciasto','baking','oven','cake','pie']},
-  {label:{pl:'💨 Airfryer',en:'💨 Air fryer'},kw:['airfryer','air fryer']},
-  {label:{pl:'🍲 Zupy',en:'🍲 Soups'},kw:['zupa','rosół','krem','bulion','soup','broth']},
-  {label:{pl:'🍳 Śniadania',en:'🍳 Breakfast'},kw:['śniadanie','jajka','omlet','naleśnik','płatki','breakfast','eggs','pancake']},
-  {label:{pl:'🍰 Desery',en:'🍰 Desserts'},kw:['deser','ciasto','tort','ciasteczka','słodki','dessert','cookies','sweet']},
-  {label:{pl:'⚡ Szybkie (<30 min)',en:'⚡ Quick (<30 min)'},kw:[],timeLt:30},
-];
-
-function HomeFeed({C,t,lang,pub,openSelection,setViewingUser,compact,onResetHome}){
-  if(!pub?.length)return null;
-  const pl=lang==='pl';
-  const recOfDay=[...pub].sort((a,b)=>(b.likes?.length||0)-(a.likes?.length||0))[0];
-  const recTitle=r=>getRecipeTitleForLang(r,lang);
-  if(compact){
-    if(!recOfDay||!onResetHome)return null;
-    return(<div style={{marginBottom:16}}>
-      <div style={{fontSize:11,color:C.mu,marginBottom:10,lineHeight:1.5}}>{t.homeCompactHint}</div>
-      <div onClick={()=>openSelection(recOfDay.id,'pub')} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openSelection(recOfDay.id,'pub');}}} role="button" tabIndex={0} aria-label={`Open recipe of the day ${recTitle(recOfDay)}`} style={{background:`${C.am}12`,border:`1px solid ${C.am}33`,borderRadius:14,padding:'14px 16px',marginBottom:12,cursor:'pointer',display:'flex',gap:12,alignItems:'center'}} onMouseEnter={e=>e.currentTarget.style.background=`${C.am}20`} onMouseLeave={e=>e.currentTarget.style.background=`${C.am}12`}>
-        <div style={{width:72,height:72,borderRadius:10,overflow:'hidden',flexShrink:0,background:C.dim,display:'flex',alignItems:'center',justifyContent:'center'}}>
-          {recOfDay.photo?<img src={recOfDay.photo} alt={recTitle(recOfDay)} style={{width:'100%',height:'100%',objectFit:'cover'}}/>:<span style={{fontSize:30}}>{ME[recOfDay.meatType]||'🍽️'}</span>}
-        </div>
-        <div style={{flex:1,minWidth:0}}>
-          <div style={{fontSize:10,color:C.am,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:3}}>⭐ {pl?'Przepis dnia':'Recipe of the day'}</div>
-          <div style={{fontFamily:FT,fontSize:15,color:C.tx,fontWeight:700,marginBottom:3,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{recTitle(recOfDay)}</div>
-          <div style={{fontSize:10,color:C.mu}}>⏱ {recOfDay.timeMinutes}m · ❤️ {recOfDay.likes?.length||0}</div>
-        </div>
-      </div>
-      <button type="button" onClick={onResetHome} style={{background:C.dim,color:C.am,border:`1px solid ${C.am}44`,borderRadius:8,padding:'8px 14px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:700}}>{t.homeFullFeed}</button>
-    </div>);
-  }
-  const sortNewest=(a,b)=>(new Date(b.publishedAt||b.createdAt||0).getTime()||0)-(new Date(a.publishedAt||a.createdAt||0).getTime()||0);
-  const proNewest=pub.filter(r=>r.authorTier==='pro').sort(sortNewest);
-  const otherNewest=pub.filter(r=>r.authorTier!=='pro').sort(sortNewest);
-  const newest=[...proNewest,...otherNewest].slice(0,12);
-  const authorMap={};
-  pub.forEach(r=>{
-    const k=r.authorId||r.authorName;
-    if(!authorMap[k])authorMap[k]={name:r.authorName,id:r.authorId,recipes:0,likes:0,ratingsSum:0,ratingsCount:0,comments:0,lastTs:0,score:0};
-    authorMap[k].recipes++;
-    authorMap[k].likes+=(r.likes?.length||0);
-    const rv=Object.values(r.ratings||{}).filter(Boolean);
-    authorMap[k].ratingsSum+=rv.reduce((a,b)=>a+Number(b||0),0);
-    authorMap[k].ratingsCount+=rv.length;
-    authorMap[k].comments+=(r.comments?.length||0);
-    authorMap[k].lastTs=Math.max(authorMap[k].lastTs,new Date(r.publishedAt||r.createdAt||0).getTime()||0);
-  });
-  const now=Date.now();
-  const topChefs=Object.values(authorMap).map(ch=>{const avg=ch.ratingsCount?ch.ratingsSum/ch.ratingsCount:0;const freshness=Math.max(0,1-((now-ch.lastTs)/(1000*60*60*24*30)));return{...ch,score:(ch.recipes*3)+(ch.likes*1.5)+(avg*4)+(ch.comments*0.6)+(freshness*10)};}).sort((a,b)=>b.score-a.score).slice(0,6);
-  const hScrollStyle={display:'flex',gap:10,overflowX:'auto',paddingBottom:6,scrollbarWidth:'none',WebkitOverflowScrolling:'touch',scrollSnapType:'x mandatory'};
-  const miniCard=r=>(
-    <div key={r.id} onClick={()=>openSelection(r.id,'pub')} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openSelection(r.id,'pub');}}} role="button" tabIndex={0} aria-label={`Open recipe ${recTitle(r)}`} style={{flexShrink:0,width:150,scrollSnapAlign:'start',background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,overflow:'hidden',cursor:'pointer'}} onMouseEnter={e=>e.currentTarget.style.borderColor=C.am+'88'} onMouseLeave={e=>e.currentTarget.style.borderColor=C.bd}>
-      {r.photo?<img src={r.photo} alt={recTitle(r)} style={{width:'100%',height:80,objectFit:'cover'}}/>:<div style={{height:70,background:C.dim,display:'flex',alignItems:'center',justifyContent:'center',fontSize:26}}>{ME[r.meatType]||'🍽️'}</div>}
-      <div style={{padding:'6px 8px'}}><div style={{fontWeight:600,fontSize:11,color:C.tx,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',lineHeight:1.3}}>{recTitle(r)}</div><div style={{fontSize:10,color:C.mu,marginTop:2}}>⏱{r.timeMinutes}m · ❤️{r.likes?.length||0}</div></div>
-    </div>
-  );
-  return(<div style={{marginBottom:16}}>
-    {recOfDay&&<div onClick={()=>openSelection(recOfDay.id,'pub')} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openSelection(recOfDay.id,'pub');}}} role="button" tabIndex={0} aria-label={`Open recipe of the day ${recTitle(recOfDay)}`} style={{background:`${C.am}12`,border:`1px solid ${C.am}33`,borderRadius:14,padding:'16px 18px',marginBottom:18,cursor:'pointer',display:'flex',gap:14,alignItems:'center'}} onMouseEnter={e=>e.currentTarget.style.background=`${C.am}20`} onMouseLeave={e=>e.currentTarget.style.background=`${C.am}12`}>
-      <div style={{width:80,height:80,borderRadius:10,overflow:'hidden',flexShrink:0,background:C.dim,display:'flex',alignItems:'center',justifyContent:'center'}}>
-        {recOfDay.photo?<img src={recOfDay.photo} alt={recTitle(recOfDay)} style={{width:'100%',height:'100%',objectFit:'cover'}}/>:<span style={{fontSize:34}}>{ME[recOfDay.meatType]||'🍽️'}</span>}
-      </div>
-      <div style={{flex:1,minWidth:0}}>
-        <div style={{fontSize:10,color:C.am,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:3}}>⭐ {pl?'Przepis dnia':'Recipe of the day'}</div>
-        <div style={{fontSize:11,color:C.mu,marginBottom:4,lineHeight:1.4}}>{t.homeSubRotD}</div>
-        <div style={{fontFamily:FT,fontSize:16,color:C.tx,fontWeight:700,marginBottom:4,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{recTitle(recOfDay)}</div>
-        <div style={{display:'flex',gap:6,flexWrap:'wrap'}}><span style={{fontSize:10,color:C.mu}}>👤 {recOfDay.authorName}</span><span style={{fontSize:10,color:C.mu}}>⏱ {recOfDay.timeMinutes}m</span><span style={{fontSize:10,color:C.rd}}>❤️ {recOfDay.likes?.length||0}</span></div>
-      </div>
-    </div>}
-    {topChefs.length>0&&<div style={{marginBottom:18}}>
-      <div style={{fontFamily:FT,fontSize:14,color:C.tx,marginBottom:4}}>👨‍🍳 {pl?'Odkryj naszych kucharzy':'Top chefs'}</div>
-      <div style={{fontSize:11,color:C.mu,marginBottom:8,lineHeight:1.4}}>{t.homeSubChefs}</div>
-      <div style={hScrollStyle}>
-        {topChefs.map((ch,i)=><div key={ch.id||ch.name} onClick={()=>{if(!ch.id)return;setViewingUser({id:ch.id,username:ch.name});}} style={{flexShrink:0,width:100,scrollSnapAlign:'start',background:C.card,border:`1px solid ${C.bd}`,borderRadius:10,padding:'10px 8px',textAlign:'center',cursor:ch.id?'pointer':'not-allowed',opacity:ch.id?1:0.6}} onMouseEnter={e=>e.currentTarget.style.borderColor=C.am+'77'} onMouseLeave={e=>e.currentTarget.style.borderColor=C.bd}>
-          <div style={{fontSize:26,marginBottom:4}}>{i===0?'🥇':i===1?'🥈':i===2?'🥉':'👤'}</div>
-          <div style={{fontWeight:700,fontSize:11,color:C.tx,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{ch.name}</div>
-          <div style={{fontSize:9,color:C.mu,marginTop:2}}>{ch.recipes} {pl?'przepisów':'recipes'}</div>
-          <div style={{fontSize:9,color:C.rd}}>❤️ {ch.likes}</div>
-        </div>)}
-      </div>
-    </div>}
-    {newest.length>0&&<div style={{marginBottom:18}}>
-      <div style={{fontFamily:FT,fontSize:14,color:C.tx,marginBottom:4}}>🆕 {pl?'Najnowsze przepisy':'Latest recipes'}</div>
-      <div style={{fontSize:11,color:C.mu,marginBottom:8,lineHeight:1.4}}>{t.homeSubNew}</div>
-      <div style={hScrollStyle}>{newest.map(r=>miniCard(r))}</div>
-    </div>}
-    {HOME_FEED_CAT_ROWS.map(cat=>{const lab=pl?cat.label.pl:cat.label.en;const catPub=pub.filter(r=>cat.timeLt?r.timeMinutes<=cat.timeLt:cat.kw.some(kw=>(r.title||'').toLowerCase().includes(kw)||(r.titleEN||'').toLowerCase().includes(kw)||(r.tags||[]).some(tg=>tg.toLowerCase().includes(kw)))).slice(0,12);if(catPub.length<2)return null;return(<div key={lab} style={{marginBottom:16}}>
-      <div style={{fontFamily:FT,fontSize:13,color:C.tx,marginBottom:4}}>{lab}</div>
-      <div style={{fontSize:11,color:C.mu,marginBottom:6,lineHeight:1.4}}>{t.homeSubCat}</div>
-      <div style={hScrollStyle}>{catPub.map(r=>miniCard(r))}</div>
-    </div>);})}
-  </div>);
-}
-
-function BootSkeletonGrid({C}){
-  return <div style={{ background: C.bg, minHeight: '100vh' }} />;
 }
 
 /* ── APP ────────────────────────────────────────────────────── */
@@ -3851,18 +3709,18 @@ export default function App(){
   } = useRecipeDnDOrder(priv);
   const [initialDMUser,setInitialDMUser]=useState(null);
   const [showOnboard,setShowOnboard]=useState(false);
-  const [plannerShopToast,setPlannerShopToast]=useState(null);
+  const [shellToast,setShellToast]=useState(null);
   useEffect(()=>{
-    if(!plannerShopToast?.text)return;
-    const id=setTimeout(()=>setPlannerShopToast(null),4200);
+    if(!shellToast?.text)return;
+    const id=setTimeout(()=>setShellToast(null),4200);
     return()=>clearTimeout(id);
-  },[plannerShopToast]);
+  },[shellToast]);
   const toggleShop=r=>{setShopList(sl=>sl.some(x=>x.id===r.id)?sl.filter(x=>x.id!==r.id):[...sl,r]);};
   const inShop=r=>shopList.some(x=>x.id===r?.id);
   const addPlannedToShopping=recIds=>{
     const ids=[...new Set((recIds||[]).filter(Boolean))];
     if(!ids.length){
-      setPlannerShopToast({type:'warn',text:lang==='pl'?'Brak zaplanowanych przepisów do dodania.':'No planned recipes to add.'});
+      setShellToast({type:'warn',text:lang==='pl'?'Brak zaplanowanych przepisów do dodania.':'No planned recipes to add.'});
       return;
     }
     const allRecipes=[...priv,...pub];
@@ -3881,8 +3739,8 @@ export default function App(){
       });
       return next;
     });
-    if(added>0)setPlannerShopToast({type:'ok',text:lang==='pl'?`Dodano ${added} przepis(y) z planera do listy zakupów.`:`Added ${added} planned recipe(s) to shopping list.`});
-    else setPlannerShopToast({type:'ok',text:lang==='pl'?'Wszystkie przepisy z planera są już na liście.':'All planned recipes are already in shopping list.'});
+    if(added>0)setShellToast({type:'ok',text:lang==='pl'?`Dodano ${added} przepis(y) z planera do listy zakupów.`:`Added ${added} planned recipe(s) to shopping list.`});
+    else setShellToast({type:'ok',text:lang==='pl'?'Wszystkie przepisy z planera są już na liście.':'All planned recipes are already in shopping list.'});
   };
   const [viewingUser,setViewingUser]=useState(null);const [viewingUserFull,setViewingUserFull]=useState(null);
   const openShop=()=>setShowUnifiedShop(true);
@@ -4106,9 +3964,10 @@ export default function App(){
         }}
       />
       <BootErrorBanner C={C} bootErr={bootErr} bootStatus={bootStatus} lang={lang} onRetry={()=>window.location.reload()} />
-      {!!plannerShopToast?.text&&(
+      {!!shellToast?.text&&(
         <div
           role="status"
+          aria-live="polite"
           style={{
             position:'fixed',
             left:'50%',
@@ -4121,12 +3980,12 @@ export default function App(){
             fontSize: 13,
             fontFamily: FB,
             boxShadow: '0 12px 32px rgba(0,0,0,0.45)',
-            background: plannerShopToast.type==='warn' ? `${C.rd}18` : `${C.gr}16`,
-            color: plannerShopToast.type==='warn' ? C.rd : C.gr,
-            border: `1px solid ${plannerShopToast.type==='warn' ? `${C.rd}44` : `${C.gr}44`}`,
+            background: shellToast.type==='warn' ? `${C.rd}18` : `${C.gr}16`,
+            color: shellToast.type==='warn' ? C.rd : C.gr,
+            border: `1px solid ${shellToast.type==='warn' ? `${C.rd}44` : `${C.gr}44`}`,
           }}
         >
-          {plannerShopToast.text}
+          {shellToast.text}
         </div>
       )}
       {!isMobile&&(
@@ -4153,7 +4012,7 @@ export default function App(){
           tglFav, inShop, toggleShop, updPr, delPr, doShr, doUns, updPub, setPub, adminDeleteRecipe,
           onDragStartRecipe, onDragOverRecipe, onDropRecipe, clearDragOverRecipe, refPub, openDMWithUser,
           getRecipeTitleForLang, onThemeChange: id=>{setAppTheme(id);setAppTheme2(id);}, onAddPlannedToShopping: addPlannedToShopping,
-          onSessionChange: setSess,
+          onSessionChange: setSess, onShellToast: setShellToast,
         }}
         components={{ ProfileView, AdminView, RankingsView, CommunityView, MainRecipePanel, HomeFeed, RCard, RRow, PubD, PrivD, RecipeBattlesView, FABBtn }}
       />
@@ -4207,6 +4066,7 @@ export default function App(){
         setShowPlan, setShowDiet, setDietPrefs, setShowGam, setViewingUser,
         setViewingUserFull, setShowChatFloat, setInitialDMUser, setShowPerkShop,
         setPerkShopKey, setShowUnifiedShop, setShowOnboard, setShowReport, clrNotif,
+        setShellToast,
       }}
       callbacks={{
         closeAuth, doLg, onUpgraded, openAI, openManual, closeAI, closeManual,

@@ -21,7 +21,7 @@ const LEAGUES = [
   { id: "bronze", icon: "🥉", name: { pl: "Brąz", en: "Bronze" }, color: "#cd7f32", min: 0 },
 ];
 
-export default function RankingsView({ C, t, pub, lang }) {
+export default function RankingsView({ C, pub, lang }) {
   const pl = lang === "pl";
   const [tab, setTab] = useState("recipes");
   const [streakBoard, setStreakBoard] = useState([]);

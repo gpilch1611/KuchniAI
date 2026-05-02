@@ -66,7 +66,7 @@ function readFallback(key, fallback) {
 }
 
 function writeFallback(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { void 0; }
 }
 
 function getFallbackGlobalRows(channel) {
@@ -1353,7 +1353,7 @@ export function subscribeGlobalChat(channel, onMessage) {
 }
 
 export function unsubscribeGlobalChat(sub) {
-  try { supabase.removeChannel(sub); } catch {}
+  try { supabase.removeChannel(sub); } catch { void 0; }
 }
 
 // ── DIRECT MESSAGES (1:1) ──────────────────────────────────────────
@@ -1572,7 +1572,7 @@ export function subscribeDirectMessages(userId, onMessage) {
 }
 
 export function unsubscribeDirectMessages(sub) {
-  try { supabase.removeChannel(sub); } catch {}
+  try { supabase.removeChannel(sub); } catch { void 0; }
 }
 
 export async function importDirectMessages(rows) {
@@ -1710,7 +1710,7 @@ export function subscribeCommunityGroupChat(groupId, onMessage) {
 }
 
 export function unsubscribeCommunityGroupChat(sub) {
-  try { supabase.removeChannel(sub); } catch {}
+  try { supabase.removeChannel(sub); } catch { void 0; }
 }
 
 // ── COMMUNITY GROUPS ──────────────────────────────────────────────

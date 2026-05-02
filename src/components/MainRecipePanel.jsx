@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { LAYOUT, TYPO, BUTTON_PRESETS } from '../constants.js';
+import { useEffect, useState } from 'react';
+import { TYPO, BUTTON_PRESETS } from '../constants.js';
 import { Btn, Ip } from './ui.jsx';
 
 /**
@@ -69,7 +69,7 @@ export default function MainRecipePanel({
     if(!(isPublicView&&discoverTab==='following'))return;
     const now=Date.now();
     setFollowingLastSeen(now);
-    try{localStorage.setItem(FOLLOWING_LAST_SEEN_KEY,String(now));}catch{}
+    try{localStorage.setItem(FOLLOWING_LAST_SEEN_KEY,String(now));}catch{void 0;}
   },[isPublicView,discoverTab]);
 
   return (

@@ -51,7 +51,6 @@ function getBootErrorMessage(error) {
 
 
 export function useAppBootstrap(config) {
-
   useEffect(() => {
 
     let alive = true;
@@ -234,7 +233,7 @@ export function useAppBootstrap(config) {
       alive = false;
 
     };
-
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: list config.* handlers; full `config` would re-bootstrap every parent render
   }, [
 
     config.archiveDayNut,
@@ -284,8 +283,6 @@ export function useAppBootstrap(config) {
     config.setShopChecked,
 
   ]);
-
-
 
   useEffect(() => {
 
@@ -353,10 +350,8 @@ export function useAppBootstrap(config) {
 
           }
 
-        } catch (_) {
-
+        } catch {
           /* ignore */
-
         }
 
       }
@@ -373,24 +368,16 @@ export function useAppBootstrap(config) {
 
     };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- auth onAuthStateChange: stable setter refs from App
   }, [
-
     config.setSess,
-
     config.setPriv,
-
     config.setFavs,
-
     config.setAiHist,
-
     config.setView,
-
     config.setNc,
-
     config.setSelId,
-
     config.setSelT,
-
   ]);
 
 }

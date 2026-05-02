@@ -15,7 +15,7 @@ Data opracowania: 2026-05-01. Zakres: kod w repozytorium (React/Vite, Supabase, 
 | Jakość | Playwright obejmuje tylko „shell + tytuł” | Brak automatycznego pokrycia auth, checkout, social, AI |
 | UX/a11y | Działa `inert` na shell przy overlayach; Escape stack jest bogaty; desktop nav bez `aria-current` | Spójność a11y między mobile a desktop |
 
-**Rekomendacja kolejki (wysoki → niski wpływ):** (1) przegląd RLS profili i treści społecznościowych pod kątem XSS/PII, (2) rozszerzenie smoke E2E, (3) redukcja monolitu przez wyekstrahowanie widoków/modali, (4) konfiguracja CORS na Edge (`CORS_ALLOWED_ORIGIN`).
+**Rekomendacja kolejki (wysoki → niski wpływ):** (1) ~~przegląd RLS profili~~ — migracje `027` / `028` + RPC publiczne w repo (wdrożyć na Supabase), (2) ~~rozszerzenie smoke E2E gość~~ — `tests/e2e/app-smoke.spec.js` (2026-05-02), (3) redukcja monolitu przez wyekstrahowanie widoków/modali, (4) ~~CORS na Edge~~ — `CORS_ALLOWED_ORIGIN` już w `generate-recipe` / `create-checkout` (ustaw secret w Supabase).
 
 ---
 
@@ -152,7 +152,7 @@ Legenda testów: **V** = Vitest (unit/regresja), **P** = Playwright, **M** = tyl
 ### 3.2 Edge: `generate-recipe`
 
 - Wymaga nagłówka `Authorization`; weryfikuje użytkownika przez `supabase.auth.getUser` ([`generate-recipe/index.ts`](supabase/functions/generate-recipe/index.ts)).
-- **CORS:** `'Access-Control-Allow-Origin': '*'` — akceptowalne dla publicznego API z JWT, ale warto rozważyć origin aplikacji produkcyjnej.
+- **CORS:** nagłówki z `corsHeadersFor(req)` i sekretu `CORS_ALLOWED_ORIGIN` (lista po `,` lub `*`) — ustaw w Supabase Edge secrets dla produkcji.
 
 ### 3.3 Edge: `create-checkout`
 
@@ -161,7 +161,7 @@ Legenda testów: **V** = Vitest (unit/regresja), **P** = Playwright, **M** = tyl
 ### 3.4 Edge: `stripe-webhook`
 
 - Weryfikacja sygnatury Stripe ([`stripe-webhook/index.ts`](supabase/functions/stripe-webhook/index.ts)).
-- Idempotencja: tabela [`020_stripe_webhook_idempotency.sql`](supabase/migrations/020_stripe_webhook_idempotency.sql) (`stripe_webhook_events`); przy błędzie handlera wpis jest usuwany, aby Stripe mógł ponowić.
+- Idempotencja: tabela [`020_stripe_webhook_idempotency.sql`](supabase/migrations/020_stripe_webhook_idempotency.sql) (`stripe_webhook_events`); przy błędzie handlera wpis jest usuwany, aby Stripe mógł ponowić. Rozszerzenie [`029_stripe_webhook_event_type.sql`](supabase/migrations/029_stripe_webhook_event_type.sql): kolumna `event_type` (Stripe `event.type`) przy insertcie deduplikacji.
 - **Uwaga:** `PRICE_TO_TIER` mapuje także `STRIPE_PRICE_FAMILY_*` jeśli ustawione w env (w kodzie widoczna gałąź `family` w TIERS w generate-recipe); spójność z `ALLOWED_TIERS` w checkout (`basic`/`premium`/`pro` only) — tier „family” może być tylko legacy / inną ścieżką.
 
 ### 3.5 Klient: sekrety
@@ -211,9 +211,9 @@ Legenda testów: **V** = Vitest (unit/regresja), **P** = Playwright, **M** = tyl
 | ID | Priorytet | Typ | Opis |
 |----|-----------|-----|------|
 | B-01 | — | — | *(usunięte: eksperymentalny Profil V2)* |
-| B-02 | P1 | Prywatność | Przeanalizować SELECT na `profiles` i zminimalizować pola publiczne |
-| B-03 | P2 | Test | Rozszerzyć Playwright: bootstrap error path, otwarcie nav gościa vs user |
-| B-04 | P2 | Płatności | Rozważyć log `stripe_events` po `event.id` |
+| B-02 | P1 | Prywatność | **W toku w repo:** `027_profiles_privacy_phase1` + `028_fix_profiles_rls_…` — trzeba `db push` / SQL na produkcję. |
+| B-03 | P2 | Test | **Częściowo:** smoke gość desktop/mobile w `app-smoke.spec.js`. Bootstrap error path nadal **M**. |
+| B-04 | P2 | Płatności | **W toku w repo:** `stripe_webhook_events` + migracja `029` (kolumna `event_type`); insert w `stripe-webhook` uzupełniony. Wdróż migrację przed deployem funkcji. |
 | B-05 | — | — | *(zrobione: desktop nav `aria-current` / `aria-label`)* |
 | B-06 | — | — | *(zrobione: `BootErrorBanner` + `lang`)* |
 | B-07 | — | — | *(zrobione: jeden plik `useHomeFilters.ts`)* |
@@ -222,14 +222,12 @@ Legenda testów: **V** = Vitest (unit/regresja), **P** = Playwright, **M** = tyl
 
 ## 8. Mapa monolitu `KuchniAI.jsx` (wysoki poziom)
 
+*Aktualizacja 2026-05-02: `HomeFeed` → [`HomeFeed.jsx`](../src/components/HomeFeed.jsx); `getRecipeTitleForLang` → [`getRecipeTitleForLang.js`](../src/lib/getRecipeTitleForLang.js); ramka modali `Mdl` → [`Mdl.jsx`](../src/components/Mdl.jsx); szkielet boot → [`BootSkeletonGrid.jsx`](../src/components/BootSkeletonGrid.jsx). Osobno istnieje uproszczony `Mdl` w [`ui.jsx`](../src/components/ui.jsx) (CostMdl) — ewentualna późniejsza unifikacja z `ModalFrame.jsx`.*
+
 ```
 ~L1–400    importy, stałe MC/PERKS, helpery UI, dialog Tab trap
-~400–1400  komponenty pomocnicze, feed home, karty, battle UI fragmenty
-~1400–2300 społeczność, czaty, grupy (duże sekcje JSX)
-~2300–2900 profile preview / perks / shop UI
-~2900–3870 rankingi, admin, recipe detail fragments
-~3870–4490 ProfileView (modale profilu)
-~4490–4858 App(): stan globalny, bootstrap, hooks, AppViewport, ModalHost
+~400–3100  komponenty pomocnicze, karty, battle UI, Auth/Gen modale, ProfileView…
+~3666+     BootSkeletonGrid, App(): stan globalny, bootstrap, hooks, AppViewport, ModalHost
 ```
 
 ---

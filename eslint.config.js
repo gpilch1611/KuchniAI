@@ -17,6 +17,8 @@ export default [
       // Części plików (łączone w głównym module) — nie są samodzielnymi modułami ESM
       "**/*.body.js",
       "**/*.chunk.js",
+      // Nagłówki / szkice pod składanie widoku (często same importy)
+      "src/views/_*.js",
     ],
   },
   js.configs.recommended,
@@ -37,8 +39,18 @@ export default [
       "no-empty": "warn",
       "no-control-regex": "off",
       "no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+      "react/jsx-uses-vars": "warn",
       "react/prop-types": "off",
       "react/react-in-jsx-scope": "off",
+    },
+  },
+  // Legacy root monolith: import surface + catch {} style; keep global lint strict elsewhere.
+  {
+    files: ["KuchniAI.jsx"],
+    rules: {
+      "no-unused-vars": "off",
+      "no-empty": "off",
+      "react-hooks/exhaustive-deps": "off",
     },
   },
   eslintConfigPrettier,
