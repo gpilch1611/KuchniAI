@@ -101,22 +101,38 @@ export default function ProfileHeroCard({
       backdropFilter: "blur(2px)",
     };
   };
+
+  const frameBorderW = Math.min(6, Math.max(1, Number(frameStyle.borderWidth) || 1));
+  const frameBorderColor = frameStyle.borderColor || (themeBg ? "rgba(255,215,120,0.5)" : C.am + "66");
+  const frameShadow =
+    frameStyle.boxShadow || "0 16px 36px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.06)";
+  const frameMotion = frameStyle.animation
+    ? `profileHeroIn .35s ease-out, ${frameStyle.animation}`
+    : "profileHeroIn .35s ease-out";
+
   return (
-    <div
-      style={{
-        background: themeBg || C.card,
-        border: `1px solid ${frameStyle.borderColor || (themeBg ? "rgba(255,215,120,0.5)" : C.am + "66")}`,
-        borderRadius: 16,
-        padding: compact ? "16px 14px" : "28px 24px",
-        textAlign: "center",
-        position: "relative",
-        overflow: "hidden",
-        boxShadow:
-          frameStyle.boxShadow ||
-          "0 16px 36px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.06)",
-        animation: "profileHeroIn .35s ease-out",
-      }}
-    >
+    <>
+      <style>{`@keyframes profileHeroIn{0%{opacity:.86;transform:translateY(8px) scale(.99)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes profileHeroFrameEmber{0%,100%{filter:brightness(1) drop-shadow(0 0 6px rgba(248,113,113,.35))}50%{filter:brightness(1.02) drop-shadow(0 0 18px rgba(248,113,113,.55))}}
+@keyframes profileHeroFrameNeon{0%,100%{filter:brightness(1) drop-shadow(0 0 8px rgba(34,211,238,.4))}50%{filter:brightness(1.03) drop-shadow(0 0 22px rgba(34,211,238,.65))}}
+@keyframes profileHeroFrameAurora{0%,100%{filter:brightness(1) drop-shadow(0 0 10px rgba(167,139,250,.35)) drop-shadow(0 0 18px rgba(52,211,153,.2))}50%{filter:brightness(1.02) drop-shadow(0 0 20px rgba(192,132,252,.5)) drop-shadow(0 0 14px rgba(56,189,248,.25))}}
+@keyframes profileHeroFrameChrono{0%,100%{filter:brightness(1) drop-shadow(0 0 10px rgba(250,204,21,.35))}50%{filter:brightness(1.04) drop-shadow(0 0 24px rgba(253,224,71,.55))}}
+@keyframes profileHeroFrameSapphire{0%,100%{filter:brightness(1) drop-shadow(0 0 10px rgba(59,130,246,.4))}50%{filter:brightness(1.03) drop-shadow(0 0 22px rgba(96,165,250,.6))}}
+@keyframes profileHeroFrameHolo{0%{filter:drop-shadow(0 0 14px rgba(244,114,182,.45)) drop-shadow(0 0 18px rgba(59,130,246,.35))}33%{filter:drop-shadow(0 0 16px rgba(52,211,153,.5)) drop-shadow(0 0 20px rgba(167,139,250,.4))}66%{filter:drop-shadow(0 0 18px rgba(250,204,21,.45)) drop-shadow(0 0 16px rgba(236,72,153,.4))}100%{filter:drop-shadow(0 0 14px rgba(244,114,182,.45)) drop-shadow(0 0 18px rgba(59,130,246,.35))}}
+@keyframes profileHeroFrameRose{0%,100%{filter:brightness(1) drop-shadow(0 0 8px rgba(251,113,133,.4))}50%{filter:brightness(1.02) drop-shadow(0 0 20px rgba(251,113,133,.58))}}`}</style>
+      <div
+        style={{
+          background: themeBg || C.card,
+          border: `${frameBorderW}px solid ${frameBorderColor}`,
+          borderRadius: 16,
+          padding: compact ? "16px 14px" : "28px 30px",
+          textAlign: "center",
+          position: "relative",
+          overflow: "hidden",
+          boxShadow: frameShadow,
+          animation: frameMotion,
+        }}
+      >
       {!themeBg && (
         <div
           style={{
@@ -339,5 +355,6 @@ export default function ProfileHeroCard({
         </div>
       </div>
     </div>
+    </>
   );
 }

@@ -231,39 +231,137 @@ export const PROF_PAGE_THEMES = {
   },
 };
 
+/**
+ * Profile card frames: optional borderWidth (default 1), boxShadow stacks for “wide” inlaid borders,
+ * and animation names defined on ProfileHeroCard’s stylesheet.
+ */
 export const PROFILE_FRAME_STYLES = {
   none: {},
   classic: {
-    borderColor: "rgba(148,163,184,0.62)",
-    boxShadow: "0 10px 24px rgba(0,0,0,0.34), inset 0 0 0 1px rgba(148,163,184,0.18)",
+    borderWidth: 2,
+    borderColor: "rgba(148,163,184,0.72)",
+    boxShadow:
+      "0 12px 28px rgba(0,0,0,0.38), inset 0 0 0 1px rgba(148,163,184,0.22), inset 0 0 0 5px rgba(15,23,42,0.12)",
   },
   soft_glow: {
-    borderColor: "rgba(96,165,250,0.58)",
+    borderWidth: 2,
+    borderColor: "rgba(96,165,250,0.65)",
     boxShadow:
-      "0 10px 24px rgba(0,0,0,0.34), 0 0 18px rgba(96,165,250,0.16), inset 0 0 0 1px rgba(96,165,250,0.2)",
+      "0 12px 28px rgba(0,0,0,0.36), 0 0 22px rgba(96,165,250,0.2), inset 0 0 0 1px rgba(96,165,250,0.28), inset 0 0 0 5px rgba(59,130,246,0.06)",
+  },
+  wide_pearl: {
+    borderWidth: 3,
+    borderColor: "rgba(226,232,240,0.88)",
+    boxShadow:
+      "0 14px 32px rgba(0,0,0,0.4), inset 0 0 0 2px rgba(255,255,255,0.38), inset 0 0 0 8px rgba(148,163,184,0.12)",
+  },
+  tapestry: {
+    borderWidth: 3,
+    borderColor: "rgba(180,83,9,0.58)",
+    boxShadow:
+      "0 14px 32px rgba(0,0,0,0.42), inset 0 0 0 2px rgba(251,191,36,0.38), inset 0 0 0 7px rgba(120,53,15,0.18), 0 0 0 1px rgba(251,191,36,0.22)",
+  },
+  copper_line: {
+    borderWidth: 3,
+    borderColor: "rgba(217,119,6,0.78)",
+    boxShadow:
+      "0 14px 32px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(254,243,199,0.28), inset 0 0 0 6px rgba(146,64,14,0.18)",
   },
   chef_bronze: {
-    borderColor: "rgba(205,127,50,0.72)",
-    boxShadow: "0 16px 36px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(205,127,50,0.28)",
+    borderWidth: 3,
+    borderColor: "rgba(205,127,50,0.78)",
+    boxShadow: "0 18px 40px rgba(0,0,0,0.45), inset 0 0 0 2px rgba(205,127,50,0.35), inset 0 0 0 6px rgba(90,50,20,0.2)",
   },
   chef_silver: {
-    borderColor: "rgba(192,192,192,0.74)",
-    boxShadow: "0 16px 36px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(192,192,192,0.28)",
+    borderWidth: 3,
+    borderColor: "rgba(203,213,225,0.88)",
+    boxShadow:
+      "0 18px 40px rgba(0,0,0,0.45), 0 0 14px rgba(226,232,240,0.12), inset 0 0 0 2px rgba(255,255,255,0.28), inset 0 0 0 6px rgba(100,116,139,0.15)",
   },
   chef_diamond: {
-    borderColor: "rgba(0,212,255,0.76)",
-    boxShadow: "0 16px 36px rgba(0,0,0,0.42), 0 0 16px rgba(0,212,255,0.2), inset 0 0 0 1px rgba(0,212,255,0.24)",
+    borderWidth: 3,
+    borderColor: "rgba(34,211,238,0.82)",
+    boxShadow:
+      "0 18px 40px rgba(0,0,0,0.45), 0 0 20px rgba(34,211,238,0.26), inset 0 0 0 2px rgba(165,243,252,0.38), inset 0 0 0 6px rgba(8,145,178,0.15)",
+  },
+  midnight_bevel: {
+    borderWidth: 3,
+    borderColor: "rgba(51,65,85,0.92)",
+    boxShadow:
+      "0 18px 42px rgba(0,0,0,0.55), inset 0 0 0 2px rgba(148,163,184,0.32), inset 0 0 0 8px rgba(15,23,42,0.35), 0 0 24px rgba(59,130,246,0.12)",
+  },
+  sage_trim: {
+    borderWidth: 3,
+    borderColor: "rgba(74,222,128,0.58)",
+    boxShadow:
+      "0 16px 38px rgba(0,0,0,0.42), inset 0 0 0 2px rgba(187,247,208,0.38), inset 0 0 0 7px rgba(22,101,52,0.15)",
+  },
+  rose_luxe: {
+    borderWidth: 3,
+    borderColor: "rgba(244,114,182,0.78)",
+    boxShadow:
+      "0 18px 42px rgba(0,0,0,0.48), inset 0 0 0 2px rgba(251,207,232,0.42), inset 0 0 0 8px rgba(157,23,77,0.12), 0 0 20px rgba(244,114,182,0.18)",
+  },
+  neon_edge: {
+    borderWidth: 3,
+    borderColor: "rgba(34,211,238,0.78)",
+    boxShadow:
+      "0 18px 42px rgba(0,0,0,0.5), 0 0 28px rgba(34,211,238,0.38), inset 0 0 0 2px rgba(165,243,252,0.45)",
+    animation: "profileHeroFrameNeon 2.8s ease-in-out infinite",
+  },
+  aurora_crown: {
+    borderWidth: 4,
+    borderColor: "rgba(167,139,250,0.68)",
+    boxShadow:
+      "0 20px 44px rgba(0,0,0,0.52), 0 0 30px rgba(167,139,250,0.26), inset 0 0 0 2px rgba(221,214,254,0.38), inset 0 0 0 9px rgba(76,29,149,0.12)",
+    animation: "profileHeroFrameAurora 5s ease-in-out infinite",
+  },
+  chrono_gold: {
+    borderWidth: 3,
+    borderColor: "rgba(234,179,8,0.74)",
+    boxShadow:
+      "0 18px 42px rgba(0,0,0,0.48), inset 0 0 0 2px rgba(254,240,138,0.52), inset 0 0 0 8px rgba(113,63,18,0.18), 0 0 26px rgba(250,204,21,0.22)",
+    animation: "profileHeroFrameChrono 4s ease-in-out infinite",
   },
   gold: {
-    borderColor: "rgba(255,215,120,0.78)",
+    borderWidth: 3,
+    borderColor: "rgba(255,215,120,0.85)",
     boxShadow:
-      "0 16px 36px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(255,215,120,0.3), inset 0 1px 0 rgba(255,255,255,0.06)",
+      "0 18px 40px rgba(0,0,0,0.45), inset 0 0 0 2px rgba(255,237,160,0.48), inset 0 0 0 7px rgba(180,83,9,0.15), 0 0 12px rgba(250,204,21,0.22)",
   },
   ember: {
-    borderColor: "rgba(248,113,113,0.78)",
+    borderWidth: 3,
+    borderColor: "rgba(248,113,113,0.82)",
     boxShadow:
-      "0 16px 36px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(248,113,113,0.3), inset 0 1px 0 rgba(255,255,255,0.06)",
-    animation: "pulse 2.4s ease-in-out infinite",
+      "0 18px 40px rgba(0,0,0,0.45), inset 0 0 0 2px rgba(254,202,202,0.38), inset 0 0 0 6px rgba(127,29,29,0.2), 0 0 18px rgba(248,113,113,0.28)",
+    animation: "profileHeroFrameEmber 2.4s ease-in-out infinite",
+  },
+  obsidian: {
+    borderWidth: 3,
+    borderColor: "rgba(15,23,42,0.96)",
+    boxShadow:
+      "0 20px 48px rgba(0,0,0,0.65), inset 0 0 0 2px rgba(148,163,184,0.48), inset 0 0 0 10px rgba(30,41,59,0.48), 0 0 22px rgba(99,102,241,0.16)",
+  },
+  sapphire: {
+    borderWidth: 3,
+    borderColor: "rgba(59,130,246,0.88)",
+    boxShadow:
+      "0 18px 44px rgba(0,0,0,0.52), inset 0 0 0 2px rgba(191,219,254,0.52), inset 0 0 0 8px rgba(30,58,138,0.26), 0 0 26px rgba(59,130,246,0.36)",
+    animation: "profileHeroFrameSapphire 3.2s ease-in-out infinite",
+  },
+  holo: {
+    borderWidth: 3,
+    borderColor: "rgba(244,114,182,0.52)",
+    boxShadow:
+      "0 18px 44px rgba(0,0,0,0.5), inset 0 0 0 2px rgba(167,243,208,0.48), inset 0 0 0 7px rgba(59,130,246,0.14)",
+    animation: "profileHeroFrameHolo 4.5s linear infinite",
+  },
+  rose_deluxe: {
+    borderWidth: 3,
+    borderColor: "rgba(251,113,133,0.82)",
+    boxShadow:
+      "0 18px 44px rgba(0,0,0,0.48), inset 0 0 0 2px rgba(255,228,230,0.55), inset 0 0 0 8px rgba(159,18,57,0.15), 0 0 28px rgba(251,113,133,0.24)",
+    animation: "profileHeroFrameRose 3.5s ease-in-out infinite",
   },
 };
 

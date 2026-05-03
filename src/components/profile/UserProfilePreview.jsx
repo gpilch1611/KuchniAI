@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { FB, LEAGUES, ME, TIERS } from "../../constants.js";
-import { saveScopedProfApp } from "../../lib/profileAppScopedStorage.js";
+import { useEffect, useMemo, useState } from "react";
+import { FB, LEAGUES, LAYOUT, ME, TIERS } from "../../constants.js";
+import { getScopedProfApp, saveScopedProfApp } from "../../lib/profileAppScopedStorage.js";
 import {
   getProfileMeta,
   setBanStatus,
@@ -10,6 +10,7 @@ import {
 import { createReport } from "../../services/social.js";
 import { getReportsLocal, saveReportsLocal } from "../../lib/reportsLocal.js";
 import { gId, getLeagueForLikes, normalizeProfileMeta } from "../../utils/coreHelpers.js";
+import { getProfileShellChrome } from "../../lib/profileShellChrome.js";
 import ProfileHeroCard from "./ProfileHeroCard.jsx";
 
 /** Light popup when clicking user nick / avatar. */
@@ -51,11 +52,38 @@ export default function UserProfilePreview({
       setRemErr(pl ? "Brak identyfikatora użytkownika." : "Missing user id.");
       return;
     }
+    setRemProf(normalizeProfileMeta({}));
+    setReported(false);
     setRemLoading(true);
     setRemErr("");
     getProfileMeta(uid)
       .then((d) => {
-        if (mounted) setRemProf(normalizeProfileMeta(d || {}));
+        if (!mounted) return;
+        const raw = d && typeof d === "object" ? d : {};
+        const remote = normalizeProfileMeta(raw);
+        if (sess?.id === uid) {
+          const local = normalizeProfileMeta(getScopedProfApp(sess.id) || {});
+          const srv = (k) => Object.prototype.hasOwnProperty.call(raw, k) && raw[k] != null && raw[k] !== "";
+          setRemProf(
+            normalizeProfileMeta({
+              ...local,
+              ...remote,
+              profileTheme: srv("profileTheme") ? remote.profileTheme : local.profileTheme,
+              frameStyle: srv("frameStyle") ? remote.frameStyle : local.frameStyle,
+              accentStyle: srv("accentStyle") ? remote.accentStyle : local.accentStyle,
+              profileEmblem: srv("profileEmblem") ? remote.profileEmblem : local.profileEmblem,
+              color: srv("color") ? remote.color : local.color,
+              animation: srv("animation") ? remote.animation : local.animation,
+              avatar: srv("avatar") ? remote.avatar : local.avatar,
+              bio: srv("bio") ? remote.bio : local.bio,
+              proIntro: srv("proIntro") ? remote.proIntro : local.proIntro,
+              socialLinks: { ...local.socialLinks, ...remote.socialLinks },
+              followers: Array.isArray(remote.followers) ? remote.followers : local.followers,
+            }),
+          );
+        } else {
+          setRemProf(remote);
+        }
       })
       .catch(() => {
         if (mounted) setRemErr(pl ? "Nie udało się załadować profilu." : "Could not load profile.");
@@ -66,7 +94,7 @@ export default function UserProfilePreview({
     return () => {
       mounted = false;
     };
-  }, [uid, pl]);
+  }, [uid, pl, sess?.id]);
   const league = getLeagueForLikes(totalLikes, LEAGUES);
   const isMe = sess?.id === uid;
   const mods = () => {
@@ -82,6 +110,8 @@ export default function UserProfilePreview({
   const [followBusy, setFollowBusy] = useState(false);
   const isFollowing = Array.isArray(remProf?.followers) ? remProf.followers.includes(sess?.id) : false;
   const followerCount = (remProf?.followers || []).length;
+  const shell = useMemo(() => getProfileShellChrome(normalizeProfileMeta(remProf || {}), C), [remProf, C]);
+
   const toggleFollow = async () => {
     if (!sess?.id || !uid || sess.id === uid || followBusy) return;
     setFollowBusy(true);
@@ -157,9 +187,26 @@ export default function UserProfilePreview({
       text: pl ? `Wyrzucono ${username} z czatu (lokalnie).` : `Kicked ${username} from chat (local).`,
     });
 
+  const backdropBg = shell.hasTheme
+    ? `linear-gradient(rgba(0,0,0,0.72), rgba(0,0,0,0.88)), ${shell.pageTintSoft}`
+    : "rgba(0,0,0,0.76)";
+  const metaNorm = normalizeProfileMeta(remProf || {});
+  const bioText = (metaNorm.bio || "").trim();
+  const introText = (metaNorm.proIntro || "").trim();
+
   return (
     <div
-      style={{ position: "fixed", inset: 0, zIndex: 998, background: "rgba(0,0,0,0.76)", backdropFilter: "blur(4px)" }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: LAYOUT.profileOverlayZ,
+        background: backdropBg,
+        backdropFilter: "blur(6px)",
+        paddingTop: "max(12px, env(safe-area-inset-top))",
+        paddingBottom: "max(12px, env(safe-area-inset-bottom))",
+        paddingLeft: "max(12px, env(safe-area-inset-left))",
+        paddingRight: "max(12px, env(safe-area-inset-right))",
+      }}
       onClick={onClose}
     >
       <div
@@ -169,14 +216,17 @@ export default function UserProfilePreview({
           top: "50%",
           left: "50%",
           transform: "translate(-50%,-50%)",
-          background: C.card,
-          border: `1px solid ${C.bd}`,
+          background: shell.modalPanelBg,
+          border: shell.modalPanelBorder,
           borderRadius: 16,
           padding: "16px",
           width: 420,
-          maxWidth: "92vw",
-          boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
-          zIndex: 999,
+          maxWidth: "min(92vw, calc(100% - 24px))",
+          maxHeight: "min(86vh, calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px))",
+          overflowY: "auto",
+          boxShadow: shell.modalPanelShadow,
+          zIndex: LAYOUT.profileOverlayZ + 1,
+          WebkitOverflowScrolling: "touch",
         }}
       >
         <button
@@ -232,7 +282,38 @@ export default function UserProfilePreview({
             stats={{ recipes: userPub.length, likes: totalLikes, rating: avgRating || "—" }}
           />
         )}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, margin: "8px 0 12px" }}>
+        {!remLoading && !remErr && (introText || bioText) && (
+          <div
+            style={{
+              marginTop: 12,
+              padding: "10px 12px",
+              background: shell.surfaceMuted,
+              borderRadius: 10,
+              border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+            }}
+          >
+            {introText ? (
+              <div style={{ fontSize: 11, color: C.am, fontWeight: 700, marginBottom: bioText ? 6 : 0, fontFamily: FB }}>{introText}</div>
+            ) : null}
+            {bioText ? (
+              <div style={{ fontSize: 12, color: C.tx, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: FB }}>{bioText}</div>
+            ) : null}
+          </div>
+        )}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexWrap: "wrap",
+            gap: 8,
+            margin: "8px 0 12px",
+            padding: shell.hasTheme ? "8px 10px" : 0,
+            background: shell.hasTheme ? shell.surfaceMuted : "transparent",
+            borderRadius: shell.hasTheme ? 10 : 0,
+            border: shell.hasTheme ? `1px solid ${shell.accentBorder}` : "none",
+          }}
+        >
           <div style={{ fontSize: 12, color: league.color, fontWeight: 600 }}>
             {league.icon} {league.name[lang] || league.name.pl}
           </div>
@@ -259,10 +340,10 @@ export default function UserProfilePreview({
               alignItems: "center",
               gap: 7,
               padding: "5px 8px",
-              background: C.dim,
+              background: shell.surfaceMuted,
               borderRadius: 7,
               marginBottom: 4,
-              border: `1px solid ${C.bd}`,
+              border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
             }}
           >
             <span style={{ fontSize: 15 }}>{ME[r.meatType] || "🍽️"}</span>
@@ -271,7 +352,19 @@ export default function UserProfilePreview({
           </div>
         ))}
         {!userPub.length && (
-          <div style={{ fontSize: 12, color: C.mu, textAlign: "center", padding: "8px 0 2px" }}>{pl ? "Brak publicznych przepisów." : "No public recipes yet."}</div>
+          <div
+            style={{
+              fontSize: 12,
+              color: C.mu,
+              textAlign: "center",
+              padding: shell.hasTheme ? "10px 8px" : "8px 0 2px",
+              background: shell.hasTheme ? shell.surfaceMuted : "transparent",
+              borderRadius: shell.hasTheme ? 8 : 0,
+              border: shell.hasTheme ? `1px dashed ${shell.accentBorder}` : "none",
+            }}
+          >
+            {pl ? "Brak publicznych przepisów." : "No public recipes yet."}
+          </div>
         )}
         <button
           onClick={() => onViewFull && onViewFull()}
@@ -279,9 +372,9 @@ export default function UserProfilePreview({
           style={{
             width: "100%",
             marginTop: 10,
-            background: uid ? `${C.am}18` : C.dim,
+            background: uid ? shell.primaryCtaBg : C.dim,
             color: uid ? C.am : C.mu,
-            border: `1px solid ${uid ? C.am + "44" : C.bd}`,
+            border: uid ? shell.primaryCtaBorder : `1px solid ${C.bd}`,
             borderRadius: 9,
             padding: "8px",
             cursor: uid ? "pointer" : "not-allowed",

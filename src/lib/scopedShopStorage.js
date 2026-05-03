@@ -33,3 +33,9 @@ export function buyPerk(id, count = 1, userId) {
   s[id] = (s[id] || 0) + count;
   saveShop(s, userId);
 }
+
+/** Mirrors `hasPerk` from `KuchniAI.jsx`. */
+export function hasScopedPerk(id, userId) {
+  if (userId && (getShop(userId)[id] || 0) > 0) return true;
+  return (getShop()[id] || 0) > 0;
+}

@@ -20,6 +20,7 @@ export const APP_THEME_KEY = 'kai_theme';
 export const GLOBAL_CHAT_KEY = 'kai_global_chat';
 export const DM_KEY        = 'kai_dms';
 export const BLOCKED_KEY   = 'kai_blocked';
+export const DM_READ_KEY   = 'kai_dms_read_v1';
 export const PLAN_DONE_KEY = 'kai_plan_done';
 export const PLAN_HIST_KEY = 'kai_plan_hist';
 export const UNAME_CNT_KEY = 'kai_uname_cnt';
@@ -195,6 +196,19 @@ export const saveDMs = d  => localStorage.setItem(DM_KEY, JSON.stringify(d));
 /* ── zablokowani użytkownicy ── */
 export const getBlocked  = () => safe(BLOCKED_KEY, []);
 export const saveBlocked = b  => localStorage.setItem(BLOCKED_KEY, JSON.stringify(b));
+
+/* ── PW: znaczniki przeczytania per peer ── */
+export const getDMReadMap = userId => {
+  try {
+    return JSON.parse(localStorage.getItem(`${DM_READ_KEY}:${userId}`) || '{}');
+  } catch {
+    return {};
+  }
+};
+export const saveDMReadMap = (userId, map) => {
+  if (!userId) return;
+  localStorage.setItem(`${DM_READ_KEY}:${userId}`, JSON.stringify(map || {}));
+};
 
 /* ── zgłoszenia ── */
 export const getReports  = () => safe(REPORTS_KEY, []);

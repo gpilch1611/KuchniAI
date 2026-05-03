@@ -1,4 +1,7 @@
-import { Suspense } from "react";
+import { Suspense, useMemo } from "react";
+import { getProfileShellChrome } from "../lib/profileShellChrome.js";
+import { getScopedProfApp } from "../lib/profileAppScopedStorage.js";
+import { normalizeProfileMeta } from "../utils/coreHelpers.js";
 
 export default function AppViewport({
   state,
@@ -49,6 +52,11 @@ export default function AppViewport({
     onThemeChange,
     onSessionChange,
     onShellToast,
+    shopPreviewPerkId,
+    shopPreviewPackageId,
+    onShopPreviewPerkChange,
+    onShopPreviewPackageChange,
+    clearShopPreview,
   } = actions;
   const {
     ProfileView,
@@ -80,6 +88,28 @@ export default function AppViewport({
     </div>
   );
 
+  const ambientShell = useMemo(() => {
+    if (!sess?.id) return null;
+    const sh = getProfileShellChrome(normalizeProfileMeta(getScopedProfApp(sess.id) || {}), C);
+    return sh.hasTheme ? sh : null;
+  }, [sess?.id, C]);
+
+  const ambientWrapStyle = useMemo(
+    () =>
+      ambientShell
+        ? {
+            flex: 1,
+            minHeight: 0,
+            overflow: "hidden",
+            display: "flex",
+            flexDirection: "column",
+            background: ambientShell.pageTintSoft,
+            boxShadow: `inset 0 1px 0 0 ${ambientShell.accentBorder}40`,
+          }
+        : { flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column" },
+    [ambientShell],
+  );
+
   const sectionAd = sess && tl.ads ? (
     <div style={{ margin: "10px 12px 0", borderRadius: 10, border: `1px dashed ${C.bd}`, background: C.dim, padding: "8px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
       <span style={{ fontSize: 11, color: C.mu }}>{lang === "pl" ? "Miejsce sponsorowane - odblokuj Basic, aby wylaczyc reklamy." : "Sponsored spot - upgrade to Basic to hide ads."}</span>
@@ -106,24 +136,30 @@ export default function AppViewport({
             onAddPlannedToShopping: actions.onAddPlannedToShopping,
             onSessionChange,
             onShellToast,
+            shopPreviewPerkId,
+            shopPreviewPackageId,
+            onShopPreviewPerkChange,
+            onShopPreviewPackageChange,
+            clearShopPreview,
           }}
           admin={profileAdmin}
         />
       ) : view === "rank" ? (
-        <>
+        <div style={ambientWrapStyle}>
           {sectionAd}
           <Suspense fallback={viewFallback}>
             <RankingsView C={C} t={t} pub={pub} lang={lang} />
           </Suspense>
-        </>
+        </div>
       ) : view === "soc" && sess ? (
-        <>
+        <div style={ambientWrapStyle}>
           {sectionAd}
           <Suspense fallback={viewFallback}>
             <CommunityView C={C} t={t} lang={lang} sess={sess} pub={pub} priv={priv} />
           </Suspense>
-        </>
+        </div>
       ) : (
+        <div style={ambientWrapStyle}>
         <MainRecipePanel
           ui={{ C, t, FT: ui.FT, FB: ui.FB, lang, isMobile, dark, ss2 }}
           ctx={{ sess, view, isPublicView: view === "dis", isFavoritesView: false, tl, showAds: tl.ads }}
@@ -163,6 +199,7 @@ export default function AppViewport({
             FABBtn,
           }}
         />
+        </div>
       )}
     </div>
   );

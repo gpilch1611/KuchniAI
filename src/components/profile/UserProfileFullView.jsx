@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
-import { FB, FT, ME, TIERS } from "../../constants.js";
+import { useEffect, useMemo, useState } from "react";
+import { FB, FT, LAYOUT, ME, TIERS } from "../../constants.js";
 import { getRecipeTitleForLang } from "../../lib/getRecipeTitleForLang.js";
 import { normalizeExtUrl } from "../../lib/profilePageThemes.js";
-import { saveScopedProfApp } from "../../lib/profileAppScopedStorage.js";
+import { getProfileShellChrome } from "../../lib/profileShellChrome.js";
+import { getScopedProfApp, saveScopedProfApp } from "../../lib/profileAppScopedStorage.js";
 import { getProfileMeta, updateFollowRelation } from "../../services/profile.js";
 import { avgR, normalizeProfileMeta } from "../../utils/coreHelpers.js";
 import ProfileHeroCard from "./ProfileHeroCard.jsx";
 
-/** Full-screen profile view for another user. */
-export default function UserProfileFullView({ C, lang, uid, username, pub, onClose, profData, sess, onOpenDMUser }) {
+/** Full-screen profile view for another user (or self via scoped local meta). */
+export default function UserProfileFullView({ C, lang, uid, username, pub, onClose, sess, onOpenDMUser }) {
   const userPub = pub.filter((r) => r.authorId === uid);
   const totalLikes = userPub.reduce((s, r) => s + (r.likes?.length || 0), 0);
   const avgRatingVals = userPub.flatMap((r) => Object.values(r.ratings || {}));
@@ -18,17 +19,19 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
   const remoteTier = userPub.find((r) => r.authorTier)?.authorTier || "free";
   const remoteTierMeta = TIERS[remoteTier] || TIERS.free;
   const pl = lang === "pl";
-  const [remoteProf, setRemoteProf] = useState(() => normalizeProfileMeta(profData || {}));
-  const [loading, setLoading] = useState(false);
+  const [remoteProf, setRemoteProf] = useState(() =>
+    sess?.id && uid === sess.id ? normalizeProfileMeta(getScopedProfApp(sess.id) || {}) : normalizeProfileMeta({}),
+  );
+  const [loading, setLoading] = useState(() => !(sess?.id && uid === sess.id));
   const [loadErr, setLoadErr] = useState("");
   useEffect(() => {
     let mounted = true;
-    if (profData) {
-      setRemoteProf(normalizeProfileMeta(profData));
+    const isSelf = sess?.id && uid === sess.id;
+    if (isSelf) {
+      setRemoteProf(normalizeProfileMeta(getScopedProfApp(sess.id) || {}));
       setLoadErr("");
-      return () => {
-        mounted = false;
-      };
+      setLoading(false);
+      return undefined;
     }
     if (!uid) {
       setLoadErr(pl ? "Nie można otworzyć profilu bez identyfikatora użytkownika." : "Cannot open profile without user id.");
@@ -36,6 +39,7 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
         mounted = false;
       };
     }
+    setRemoteProf(normalizeProfileMeta({}));
     setLoading(true);
     setLoadErr("");
     getProfileMeta(uid)
@@ -51,8 +55,9 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
     return () => {
       mounted = false;
     };
-  }, [profData, uid, pl]);
+  }, [uid, sess?.id, pl]);
   const normalizedProf = normalizeProfileMeta(remoteProf || {});
+  const shell = useMemo(() => getProfileShellChrome(normalizedProf, C), [normalizedProf, C]);
   const displayTierLabel = remoteTier === "family" ? "" : remoteTierMeta.label;
   const targetIsAdmin = !!normalizedProf?.isAdmin;
   const mods = () => {
@@ -69,6 +74,12 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
     socialLinks.website ? { id: "web", label: pl ? "Strona" : "Website", icon: "🔗", href: normalizeExtUrl(socialLinks.website) } : null,
   ].filter(Boolean);
   const publicCollections = Array.isArray(normalizedProf.publicCollections) ? normalizedProf.publicCollections : [];
+  const featuredRecipeIds = normalizedProf.featuredRecipeIds || [];
+  const showcaseSlotsCap = 3 + Math.max(0, Number(normalizedProf.showcaseSlotsBonus || 0));
+  const featuredRecipesResolved = featuredRecipeIds
+    .map((id) => userPub.find((r) => r.id === id))
+    .filter(Boolean)
+    .slice(0, showcaseSlotsCap);
   const [followBusy, setFollowBusy] = useState(false);
   const isMe = sess?.id === uid;
   const isFollowing = Array.isArray(normalizedProf?.followers) ? normalizedProf.followers.includes(sess?.id) : false;
@@ -91,8 +102,29 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
     }
   };
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.92)", zIndex: 1000, display: "flex", flexDirection: "column" }}>
-      <div style={{ background: C.card, borderBottom: `1px solid ${C.bd}`, padding: "12px 20px", display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "rgba(0,0,0,0.92)",
+        zIndex: LAYOUT.profileOverlayZ,
+        display: "flex",
+        flexDirection: "column",
+        paddingTop: "env(safe-area-inset-top)",
+        paddingBottom: "env(safe-area-inset-bottom)",
+      }}
+    >
+      <div
+        style={{
+          background: shell.hasTheme ? shell.surfaceCard : C.card,
+          borderBottom: shell.hasTheme ? `1px solid ${shell.accentBorder}` : `1px solid ${C.bd}`,
+          padding: "12px 20px",
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          flexShrink: 0,
+        }}
+      >
         <button
           onClick={onClose}
           style={{
@@ -109,7 +141,7 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
         >
           ← {pl ? "Wróć" : "Back"}
         </button>
-        <span style={{ fontFamily: FT, fontSize: 16, color: C.tx }}>{pl ? "Profil użytkownika" : "User Profile"}</span>
+        <span style={{ fontFamily: FT, fontSize: 16, color: shell.hasTheme ? shell.sectionTitleColor : C.tx }}>{pl ? "Profil użytkownika" : "User Profile"}</span>
         {!isMe && (
           <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
             <button
@@ -157,7 +189,17 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
           </div>
         )}
       </div>
-      <div style={{ flex: 1, overflowY: "auto", padding: "16px", maxWidth: 820, margin: "0 auto", width: "100%" }}>
+      <div
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          padding: "16px",
+          maxWidth: 820,
+          margin: "0 auto",
+          width: "100%",
+          background: shell.pageTintSoft,
+        }}
+      >
         {loading && (
           <div style={{ background: `${C.bl}14`, border: `1px solid ${C.bl}33`, borderRadius: 9, padding: "9px 12px", color: C.bl, fontSize: 13, marginBottom: 12 }}>
             ⏳ {pl ? "Ładowanie profilu..." : "Loading profile..."}
@@ -166,7 +208,13 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
         {!!loadErr && (
           <div style={{ background: `${C.rd}14`, border: `1px solid ${C.rd}33`, borderRadius: 9, padding: "9px 12px", color: C.rd, fontSize: 13, marginBottom: 12 }}>{loadErr}</div>
         )}
-        <div style={{ marginBottom: 18 }}>
+        <div
+          style={{
+            marginBottom: 18,
+            paddingBottom: 16,
+            borderBottom: `1px solid ${shell.dividerSubtle}`,
+          }}
+        >
           <ProfileHeroCard
             C={C}
             lang={lang}
@@ -180,7 +228,16 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
             stats={{ recipes: userPub.length, likes: totalLikes, rating: avgRating || "—" }}
           />
           <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
-            <span style={{ fontSize: 11, color: C.mu, background: C.dim, border: `1px solid ${C.bd}`, borderRadius: 999, padding: "4px 10px" }}>
+            <span
+              style={{
+                fontSize: 11,
+                color: shell.hasTheme ? "rgba(248,250,252,0.72)" : C.mu,
+                background: shell.surfaceMuted,
+                border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+                borderRadius: 999,
+                padding: "4px 10px",
+              }}
+            >
               👥 {followerCount} {pl ? "obserwujących" : "followers"}
             </span>
           </div>
@@ -192,7 +249,15 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
                   href={s.href}
                   target="_blank"
                   rel="noreferrer"
-                  style={{ fontSize: 11, color: C.bl, background: `${C.bl}12`, border: `1px solid ${C.bl}33`, borderRadius: 999, padding: "4px 10px", textDecoration: "none" }}
+                  style={{
+                    fontSize: 11,
+                    color: C.bl,
+                    background: shell.hasTheme ? "rgba(59,130,246,0.12)" : `${C.bl}12`,
+                    border: `1px solid ${shell.hasTheme ? "rgba(59,130,246,0.35)" : C.bl + "33"}`,
+                    borderRadius: 999,
+                    padding: "4px 10px",
+                    textDecoration: "none",
+                  }}
                 >
                   {s.icon} {s.label}
                 </a>
@@ -200,16 +265,37 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
             </div>
           )}
         </div>
-        {(normalizedProf.featuredRecipeIds || []).length > 0 && (
-          <div style={{ marginBottom: 14 }}>
-            <div style={{ fontFamily: FT, fontSize: 14, color: C.tx, marginBottom: 8 }}>{pl ? "⭐ Wyróżnione przepisy" : "⭐ Featured recipes"}</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(180px,1fr))", gap: 10 }}>
-              {(normalizedProf.featuredRecipeIds || [])
-                .map((id) => userPub.find((r) => r.id === id))
-                .filter(Boolean)
-                .slice(0, 3 + Math.max(0, Number(normalizedProf.showcaseSlotsBonus || 0)))
-                .map((r) => (
-                  <div key={r.id} style={{ background: C.card, border: `1px solid ${C.bd}`, borderRadius: 10, padding: "8px 10px" }}>
+        {featuredRecipeIds.length > 0 && (
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontFamily: FT, fontSize: 14, color: shell.sectionTitleColor, marginBottom: 8 }}>{pl ? "⭐ Wyróżnione przepisy" : "⭐ Featured recipes"}</div>
+            {featuredRecipesResolved.length === 0 ? (
+              <div
+                style={{
+                  fontSize: 12,
+                  color: C.mu,
+                  lineHeight: 1.45,
+                  padding: "12px 14px",
+                  background: shell.surfaceMuted,
+                  border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+                  borderRadius: 10,
+                }}
+              >
+                {pl
+                  ? "Przypięte pozycje nie są już publiczne lub zostały usunięte — zaktualizuj showcase w profilu."
+                  : "Pinned items are no longer public or were removed — update your showcase in profile settings."}
+              </div>
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(180px,1fr))", gap: 10 }}>
+                {featuredRecipesResolved.map((r) => (
+                  <div
+                    key={r.id}
+                    style={{
+                      background: shell.surfaceCard,
+                      border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+                      borderRadius: 10,
+                      padding: "8px 10px",
+                    }}
+                  >
                     <div style={{ fontWeight: 700, fontSize: 12, color: C.tx, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {getRecipeTitleForLang(r, lang)}
                     </div>
@@ -218,17 +304,26 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
                     </div>
                   </div>
                 ))}
-            </div>
+              </div>
+            )}
           </div>
         )}
         {publicCollections.length > 0 && (
-          <div style={{ marginBottom: 14 }}>
-            <div style={{ fontFamily: FT, fontSize: 14, color: C.tx, marginBottom: 8 }}>{pl ? "📚 Publiczne kolekcje" : "📚 Public collections"}</div>
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontFamily: FT, fontSize: 14, color: shell.sectionTitleColor, marginBottom: 8 }}>{pl ? "📚 Publiczne kolekcje" : "📚 Public collections"}</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))", gap: 10 }}>
               {publicCollections.map((col) => {
                 const recs = (col.recipeIds || []).map((id) => userPub.find((r) => r.id === id)).filter(Boolean);
                 return (
-                  <div key={col.id || col.name} style={{ background: C.card, border: `1px solid ${C.bd}`, borderRadius: 10, padding: "8px 10px" }}>
+                  <div
+                    key={col.id || col.name}
+                    style={{
+                      background: shell.surfaceCard,
+                      border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+                      borderRadius: 10,
+                      padding: "8px 10px",
+                    }}
+                  >
                     <div style={{ fontWeight: 700, fontSize: 12, color: C.tx, marginBottom: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {col.name || "Collection"}
                     </div>
@@ -250,15 +345,50 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
           </div>
         )}
         {userPub.length === 0 ? (
-          <div style={{ textAlign: "center", color: C.mu, padding: 40, fontSize: 14 }}>{pl ? "Brak publicznych przepisów." : "No public recipes yet."}</div>
+          <div
+            style={{
+              textAlign: "center",
+              color: C.mu,
+              padding: "28px 16px",
+              fontSize: 14,
+              background: shell.surfaceCard,
+              border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+              borderRadius: 12,
+              maxWidth: 440,
+              margin: "0 auto",
+            }}
+          >
+            {pl ? "Brak publicznych przepisów." : "No public recipes yet."}
+          </div>
         ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: 12 }}>
+          <div style={{ marginBottom: 10 }}>
+            <div style={{ fontFamily: FT, fontSize: 14, color: shell.sectionTitleColor, marginBottom: 10 }}>{pl ? "🍳 Wszystkie przepisy" : "🍳 All recipes"}</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: 12 }}>
             {userPub.map((r) => (
-              <div key={r.id} style={{ background: C.card, border: `1px solid ${C.bd}`, borderRadius: 12, overflow: "hidden" }}>
+              <div
+                key={r.id}
+                style={{
+                  background: shell.surfaceCard,
+                  border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+                  borderRadius: 12,
+                  overflow: "hidden",
+                }}
+              >
                 {r.photo ? (
                   <img src={r.photo} alt="" style={{ width: "100%", height: 110, objectFit: "cover" }} />
                 ) : (
-                  <div style={{ height: 60, background: C.dim, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32 }}>{ME[r.meatType] || "🍽️"}</div>
+                  <div
+                    style={{
+                      height: 60,
+                      background: shell.hasTheme ? shell.surfaceMuted : C.dim,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: 32,
+                    }}
+                  >
+                    {ME[r.meatType] || "🍽️"}
+                  </div>
                 )}
                 <div style={{ padding: "10px 12px" }}>
                   <div style={{ fontWeight: 600, fontSize: 13, color: C.tx, marginBottom: 4, lineHeight: 1.3 }}>{r.title}</div>
@@ -268,6 +398,7 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
                 </div>
               </div>
             ))}
+          </div>
           </div>
         )}
       </div>
