@@ -29,4 +29,13 @@ export {
   joinCommunityGroup,
   leaveCommunityGroup,
   getSocialModuleStatus,
+  sendFriendRequest,
+  respondFriendRequest,
+  getFriendStatusWith,
+  listMyBlockedUserIds,
+  blockUser,
+  unblockUser,
+  listMyBlocksDetailed,
+  discoverNearbyProfiles,
+  discoverPublicGroupsNearby,
 } from "../api.js";

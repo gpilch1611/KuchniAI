@@ -40,6 +40,20 @@ export function sanitizeProfileMetaForStorage(raw) {
   out.country = String(out.country || "").slice(0, 64);
   out.profileTitle = String(out.profileTitle || "").slice(0, 80);
   out.profileStatus = String(out.profileStatus || "").slice(0, 120);
+  delete out.displayName;
+  delete out.chefLevel;
+  const prRaw = out.privacy && typeof out.privacy === "object" ? out.privacy : {};
+  out.privacy = {
+    ignoreFriendInvites: !!prRaw.ignoreFriendInvites,
+    ignoreDmFromStrangers: !!prRaw.ignoreDmFromStrangers,
+  };
+  const nRaw = out.notifications && typeof out.notifications === "object" ? out.notifications : {};
+  out.notifications = {
+    comments: nRaw.comments !== false,
+    dm: nRaw.dm !== false,
+    battle: nRaw.battle !== false,
+    groups: nRaw.groups !== false,
+  };
   out.avatar = String(out.avatar || "").slice(0, 24);
   out.color = String(out.color || "").trim().slice(0, 32);
 

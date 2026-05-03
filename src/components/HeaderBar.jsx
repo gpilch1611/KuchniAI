@@ -5,16 +5,18 @@ import { Btn } from "./ui.jsx";
  * @param {Object} props
  * @param {{C:Object,t:Object,FT:string,FB:string,lang:string,isMobile:boolean,appTheme:string,dark:boolean,themePalettes:Object,themeIsDark?:boolean}} props.ui Header styling and locale tokens.
  * @param {{sess:Object|null,tier:string,nc:number,shopList:Array,TIERS:Object}} props.session Session status and counters.
- * @param {{onGoHome:Function,onOpenUnifiedShop:Function,onOpenNotif:Function,onOpenShop:Function,onToggleTheme:Function,onOpenAdmin?:Function,onToggleLang:Function,onLogout:Function,onOpenLogin:Function,onOpenRegister:Function}} props.actions Header interaction handlers.
+ * @param {{onGoHome:Function,onOpenUnifiedShop:Function,onOpenNotif:Function,onOpenShop:Function,onToggleTheme?:Function,onToggleLang:Function,onLogout:Function,onOpenLogin:Function,onOpenRegister:Function}} props.actions Header interaction handlers.
  */
 export default function HeaderBar({ui,session,actions}){
   const {C,t,FT,lang,isMobile,appTheme,dark,themePalettes,themeIsDark}=ui;
   const {sess,tier,nc,shopList,TIERS}=session;
   const {
     onGoHome,onOpenUnifiedShop,onOpenNotif,onOpenShop,
-    onToggleTheme,onOpenAdmin,onToggleLang,onLogout,onOpenLogin,onOpenRegister,
+    onToggleTheme,onToggleLang,onLogout,onOpenLogin,onOpenRegister,
   }=actions;
   const isDarkTheme=typeof themeIsDark==='boolean'?themeIsDark:(appTheme==='dark'||(!themePalettes[appTheme]&&dark));
+  const themeBtnLabel=isDarkTheme?'☀️':'🌙';
+  const themeBtnTitle=lang==='pl'?'Przełącz jasny / ciemny motyw':'Toggle light / dark theme';
   return(
     <header style={{background:C.card,borderBottom:`1px solid ${C.bd}`,height:LAYOUT.headerHeight,display:'flex',alignItems:'center',justifyContent:'space-between',padding:`0 ${SPACING[3]}px`,flexShrink:0,gap:5}}>
       <div style={{display:'flex',alignItems:'center',gap:SPACING[2]}}>
@@ -31,8 +33,7 @@ export default function HeaderBar({ui,session,actions}){
           <Btn C={C} o={onOpenShop} bg="none" fg={shopList.length>0?C.gr:C.mu} ch="🛒" s={{border:`1px solid ${shopList.length>0?C.gr+'66':C.bd}`,minWidth:LAYOUT.touchTargetMin,padding:0,fontSize:15}} />
           {shopList.length>0&&<span style={{position:'absolute',top:-3,right:-3,background:C.gr,color:'#000',borderRadius:'50%',width:15,height:15,fontSize:8,display:'flex',alignItems:'center',justifyContent:'center',fontWeight:800,pointerEvents:'none'}}>{shopList.length}</span>}
         </div>}
-        <Btn C={C} o={onToggleTheme} bg="none" fg={C.mu} ch={isDarkTheme?'☀️':'🌙'} title={lang==='pl'?'Następny motyw (cykl)':'Next theme (cycle)'} s={{border:`1px solid ${C.bd}`,fontSize:13,minWidth:LAYOUT.touchTargetMin,padding:'4px 7px'}} />
-        {sess?.isAdmin&&typeof onOpenAdmin==='function'&&<Btn C={C} o={onOpenAdmin} bg={`${C.am}18`} fg={C.am} ch="ADM" title={lang==='pl'?'Panel administratora':'Admin panel'} s={{border:`1px solid ${C.am}44`,fontSize:11,minWidth:LAYOUT.touchTargetMin,padding:'4px 8px',fontWeight:800}} />}
+        {typeof onToggleTheme==='function'&&<Btn C={C} o={onToggleTheme} bg="none" fg={C.mu} ch={themeBtnLabel} title={themeBtnTitle} data-testid="header-theme-toggle" s={{border:`1px solid ${C.bd}`,fontSize:13,minWidth:LAYOUT.touchTargetMin,padding:'4px 7px'}} />}
         <Btn C={C} o={onToggleLang} bg="none" fg={C.mu} ch={lang.toUpperCase()} s={{border:`1px solid ${C.bd}`,fontSize:TYPO.xs,minWidth:LAYOUT.touchTargetMin,padding:'4px 8px'}} />
         {sess?(<>
           {!isMobile&&<Btn C={C} o={onLogout} bg="none" fg={C.mu} ch={t.logout} data-testid="e2e-header-logout" s={{...BUTTON_PRESETS.normal,border:`1px solid ${C.bd}`,fontSize:TYPO.sm,padding:'6px 9px'}} />}

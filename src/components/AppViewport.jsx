@@ -1,5 +1,4 @@
 import { Suspense, useMemo } from "react";
-import { getShop } from "../lib/scopedShopStorage.js";
 
 export default function AppViewport({
   state,
@@ -9,7 +8,7 @@ export default function AppViewport({
   components,
 }) {
   const { view, sess } = state;
-  const { C, t, lang, setLang, appTheme, isMobile, dark, ss2 } = ui;
+  const { C, t, lang, setLang, isMobile, dark, ss2 } = ui;
   const { pub, priv, favs, aiHist, tl, sel, selId, selT, disp, base, bootKey, discoverTab, shopList, followingIds=[] } = data;
   const {
     openSelection,
@@ -44,7 +43,6 @@ export default function AppViewport({
     onDropRecipe,
     clearDragOverRecipe,
     getRecipeTitleForLang,
-    onThemeChange,
     onSessionChange,
     onShellToast,
     shopPreviewPerkId,
@@ -52,6 +50,7 @@ export default function AppViewport({
     onShopPreviewPerkChange,
     onShopPreviewPackageChange,
     clearShopPreview,
+    profileThemeActions = {},
   } = actions;
   const {
     ProfileView,
@@ -99,22 +98,20 @@ export default function AppViewport({
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, height: "100%", overflow: "hidden" }}>
       {view === "prof" && sess ? (
         <ProfileView
-          key={bootKey}
-          ui={{ C, t, lang, setLang, appTheme }}
+          key={`${bootKey}-${sess?.id ?? ""}`}
+          ui={{ C, t, lang, setLang }}
           data={{
             sess,
             pub,
             priv,
             favs,
             shopList,
-            shopSnapshot: getShop(sess?.id || ""),
           }}
           actions={{
             onSelRecipe: (r, type) => {
               openSelection(r.id, type);
               setView(type === "pr" ? "my" : "dis");
             },
-            onThemeChange,
             onShowPerkShop: () => setShowPerkShop(true),
             onAddPlannedToShopping: actions.onAddPlannedToShopping,
             onSessionChange,
@@ -124,6 +121,8 @@ export default function AppViewport({
             onShopPreviewPerkChange,
             onShopPreviewPackageChange,
             clearShopPreview,
+            setPub,
+            ...profileThemeActions,
           }}
         />
       ) : view === "rank" ? (

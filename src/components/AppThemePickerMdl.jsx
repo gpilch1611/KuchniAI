@@ -6,7 +6,7 @@ const Mdl = ModalFrame;
 export default function AppThemePickerMdl({ C, lang, tier, shopSnapshot, appTheme, onPick, onClose }) {
   const pl = lang === "pl";
   return (
-    <Mdl C={C} o={onClose} ti={pl ? "Motyw aplikacji" : "App theme"} mW={420}>
+    <Mdl C={C} o={onClose} ti={pl ? "Motyw aplikacji" : "App theme"} mW={480}>
       <div style={{ padding: "12px 14px 16px" }}>
         <AppThemePickerContent
           C={C}
@@ -17,6 +17,7 @@ export default function AppThemePickerMdl({ C, lang, tier, shopSnapshot, appThem
           onPick={onPick}
           onCloseAfterPick
           onClose={onClose}
+          contentTestId="app-theme-section-content"
         />
       </div>
     </Mdl>

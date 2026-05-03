@@ -1,0 +1,114 @@
+/**
+ * Premium shop app themes: subtle depth, glow, optional slow background drift.
+ * Scoped under .kai-app-root[data-app-theme="…"] .kai-app-shell
+ */
+
+@keyframes kaiPremiumBgShift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.kai-app-root > .kai-app-shell {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+}
+
+.kai-app-root > .kai-app-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background-size: 200% 200%;
+}
+
+.kai-app-root[data-app-theme="twilight"] > .kai-app-shell::before {
+  opacity: 0.07;
+  background-image: linear-gradient(125deg, #6d28d9, #4f46e5, #9333ea, #7c3aed);
+  animation: kaiPremiumBgShift 20s ease-in-out infinite;
+}
+
+.kai-app-root[data-app-theme="dawn"] > .kai-app-shell::before {
+  opacity: 0.08;
+  background-image: linear-gradient(125deg, #be185d, #db2777, #f472b6, #be185d);
+  animation: kaiPremiumBgShift 22s ease-in-out infinite;
+}
+
+.kai-app-root[data-app-theme="heritage"] > .kai-app-shell::before {
+  opacity: 0.06;
+  background-image: linear-gradient(120deg, #b45309, #ca8a04, #0d9488, #b45309);
+  animation: kaiPremiumBgShift 24s ease-in-out infinite;
+}
+
+.kai-app-root[data-app-theme="aurora"] > .kai-app-shell::before {
+  opacity: 0.07;
+  background-image: linear-gradient(125deg, #0d9488, #0891b2, #06b6d4, #0d9488);
+  animation: kaiPremiumBgShift 19s ease-in-out infinite;
+}
+
+.kai-app-root[data-app-theme="graphite"] > .kai-app-shell::before {
+  opacity: 0.06;
+  background-image: linear-gradient(125deg, #4b5563, #64748b, #475569, #4b5563);
+  animation: kaiPremiumBgShift 21s ease-in-out infinite;
+}
+
+.kai-app-root[data-app-theme="twilight"] .kai-app-shell > header,
+.kai-app-root[data-app-theme="dawn"] .kai-app-shell > header,
+.kai-app-root[data-app-theme="heritage"] .kai-app-shell > header,
+.kai-app-root[data-app-theme="aurora"] .kai-app-shell > header,
+.kai-app-root[data-app-theme="graphite"] .kai-app-shell > header {
+  position: relative;
+  z-index: 1;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.06),
+    0 8px 32px rgba(0, 0, 0, 0.12),
+    0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+.kai-app-root[data-app-theme="twilight"] .kai-app-shell > header {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 28px rgba(79, 70, 229, 0.14),
+    0 0 48px rgba(109, 40, 217, 0.1);
+}
+
+.kai-app-root[data-app-theme="dawn"] .kai-app-shell > header {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 28px rgba(219, 39, 119, 0.14),
+    0 0 48px rgba(190, 24, 93, 0.1);
+}
+
+.kai-app-root[data-app-theme="heritage"] .kai-app-shell > header {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.1),
+    0 8px 28px rgba(180, 83, 9, 0.12),
+    0 0 40px rgba(13, 148, 136, 0.08);
+}
+
+.kai-app-root[data-app-theme="aurora"] .kai-app-shell > header {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.1),
+    0 8px 28px rgba(13, 148, 136, 0.16),
+    0 0 44px rgba(8, 145, 178, 0.1);
+}
+
+.kai-app-root[data-app-theme="graphite"] .kai-app-shell > header {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 28px rgba(30, 41, 59, 0.18),
+    0 0 40px rgba(71, 85, 105, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kai-app-root > .kai-app-shell::before {
+    animation: none !important;
+  }
+}

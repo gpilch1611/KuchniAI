@@ -28,6 +28,29 @@ async function getSessionLocal() {
   return data.session;
 }
 
+/** JSON export of profile + recipes (requires deployed `export-user-data` function). */
+export async function exportUserDataViaEdge() {
+  const session = await getSessionLocal();
+  if (!session?.access_token) throw new Error('not_signed_in');
+  const { data, error } = await supabase.functions.invoke('export-user-data', {
+    method: 'GET',
+  });
+  if (error) throw error;
+  return data;
+}
+
+/** Deletes the auth user (requires deployed `delete-user-account` + service role secret). */
+export async function deleteAccountViaEdge() {
+  const session = await getSessionLocal();
+  if (!session?.access_token) throw new Error('not_signed_in');
+  const { data, error } = await supabase.functions.invoke('delete-user-account', {
+    method: 'POST',
+    body: {},
+  });
+  if (error) throw error;
+  return data;
+}
+
 /** Calls the Supabase Edge Function that creates a Stripe Checkout Session */
 export async function createStripeCheckout(tier, interval) {
   const session = await getSessionLocal();

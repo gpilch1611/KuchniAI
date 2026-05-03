@@ -29,6 +29,15 @@ import {
   joinCommunityGroup,
   leaveCommunityGroup,
   getSocialModuleStatus,
+  sendFriendRequest,
+  respondFriendRequest,
+  getFriendStatusWith,
+  listMyBlockedUserIds,
+  blockUser,
+  unblockUser,
+  listMyBlocksDetailed,
+  discoverNearbyProfiles,
+  discoverPublicGroupsNearby,
 } from '../lib/api/social.js';
 
 export {
@@ -62,4 +71,13 @@ export {
   joinCommunityGroup,
   leaveCommunityGroup,
   getSocialModuleStatus,
+  sendFriendRequest,
+  respondFriendRequest,
+  getFriendStatusWith,
+  listMyBlockedUserIds,
+  blockUser,
+  unblockUser,
+  listMyBlocksDetailed,
+  discoverNearbyProfiles,
+  discoverPublicGroupsNearby,
 };

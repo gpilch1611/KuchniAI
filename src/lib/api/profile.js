@@ -1,4 +1,5 @@
 export {
+  updateAuthPassword,
   signUp,
   verifyOtp,
   signIn,
@@ -31,4 +32,10 @@ export {
   upsertProfileStatDaily,
   updateUserStreak,
   getStreakLeaderboard,
+  signOutEverywhere,
+  profileSetHomeLocation,
+  getAdminAuditLog,
+  adminLogAction,
+  adminOverrideUserLocation,
+  discoverableFlags,
 } from "../api.js";

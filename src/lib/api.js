@@ -4,62 +4,14 @@
  */
 import { supabase } from './supabase.js';
 export { createStripeCheckout, generateRecipeViaEdge, EDGE_RECIPE_ERROR_CODES } from './apiEdge.js';
+import { ensureEnglishTitle } from './api/titleTranslation.js';
+import { debugAgentLog } from './debugAgentLog.js';
+import { normalizeCardMetaRaw, pickAuthorCardMeta } from './authorCardChrome.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const GLOBAL_CHAT_FALLBACK_KEY = 'kai_global_chat_fallback';
 const DM_FALLBACK_KEY = 'kai_dm_fallback';
 const MISSING_RESOURCES_KEY = 'kai_missing_resources';
-const TITLE_TRANSLATION_GLOSSARY_EN = [
-  ['kurczak', 'chicken'], ['wołowina', 'beef'], ['wieprzowina', 'pork'], ['ryż', 'rice'], ['makaron', 'pasta'],
-  ['z', 'with'], ['w', 'in'], ['na', 'on'], ['po', 'style'], ['sosie', 'sauce'], ['sos', 'sauce'],
-  ['grzybowym', 'mushroom'], ['truskawkami', 'strawberries'], ['placki', 'pancakes'], ['sernik', 'cheesecake'],
-];
-
-const escRx = s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const toTitle = s => String(s || '').replace(/\w\S*/g, w => w.charAt(0).toUpperCase() + w.slice(1));
-
-function applyGlossary(text, glossary) {
-  let out = ` ${String(text || '').toLowerCase()} `;
-  for (const [pl, en] of [...glossary].sort((a, b) => b[0].length - a[0].length)) {
-    out = out.replace(new RegExp(`\\b${escRx(pl)}\\b`, 'gi'), en);
-  }
-  return out.trim().replace(/\s+/g, ' ');
-}
-
-function normalizeEnglishText(text) {
-  return String(text || '')
-    .replace(/\bchilli\b/gi, 'chili')
-    .replace(/\bcapsium\b/gi, 'chili pepper')
-    .replace(/\bcapsicum\b/gi, 'chili pepper')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-async function myMemoryTranslate(text, from, to) {
-  try {
-    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${from}|${to}`;
-    const ac = new AbortController();
-    const tid = setTimeout(() => ac.abort(), 12_000);
-    try {
-      const r = await fetch(url, { signal: ac.signal });
-      const d = await r.json();
-      return d?.responseStatus === 200 ? d.responseData?.translatedText || text : text;
-    } finally {
-      clearTimeout(tid);
-    }
-  } catch {
-    return text;
-  }
-}
-
-async function ensureEnglishTitle(recipeLike) {
-  const title = String(recipeLike?.title || '').trim();
-  if (!title) return '';
-  if (recipeLike?.titleEN && String(recipeLike.titleEN).trim()) return String(recipeLike.titleEN).trim();
-  const fromGlossary = applyGlossary(title, TITLE_TRANSLATION_GLOSSARY_EN);
-  if (fromGlossary && fromGlossary !== title.toLowerCase()) return normalizeEnglishText(toTitle(fromGlossary));
-  return normalizeEnglishText(await myMemoryTranslate(title, 'pl', 'en'));
-}
 
 function readFallback(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback)); } catch { return fallback; }
@@ -210,23 +162,49 @@ export async function verifyOtp(email, token) {
 
 export async function signIn(emailOrUsername, password) {
   let email = emailOrUsername;
+  const loginMode = emailOrUsername.includes('@') ? 'email' : 'username';
+  // #region agent log
+  debugAgentLog({ location: 'api.js:signIn', message: 'start', data: { loginMode }, hypothesisId: 'H-login-A' });
+  // #endregion
 
   // If input looks like a username (no @), resolve to email first
   if (!emailOrUsername.includes('@')) {
     const { data, error } = await supabase.rpc('get_email_by_username', {
       uname: emailOrUsername,
     });
+    // #region agent log
+    debugAgentLog({ location: 'api.js:signIn', message: 'rpc_get_email', data: { rpcCode: String(error?.code || ''), hasEmail: !!data }, hypothesisId: 'H-login-B' });
+    // #endregion
     if (error || !data) throw new Error('login_not_found');
     email = data;
   }
 
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  // #region agent log
+  debugAgentLog({ location: 'api.js:signIn', message: 'signInWithPassword', data: { ok: !error, pwdCode: String(error?.code || ''), pwdMsg: String(error?.message || '').slice(0, 100) }, hypothesisId: 'H-login-C' });
+  // #endregion
   if (error) throw error;
   return data;
 }
 
 export async function signOut() {
   await supabase.auth.signOut();
+}
+
+/** Sign out on all devices (revokes refresh tokens). Falls back to local sign-out if unsupported. */
+export async function signOutEverywhere() {
+  const { error } = await supabase.auth.signOut({ scope: 'global' });
+  if (error) {
+    await supabase.auth.signOut();
+  }
+}
+
+/** Updates password for the current session (Supabase Auth). Min length enforced client-side. */
+export async function updateAuthPassword(newPassword) {
+  const pwd = String(newPassword || "");
+  if (pwd.length < 4) throw new Error("password_too_short");
+  const { error } = await supabase.auth.updateUser({ password: pwd });
+  if (error) throw error;
 }
 
 export async function getSession() {
@@ -237,7 +215,12 @@ export async function getSession() {
 /** Returns merged { id, username, email, isAdmin, isBanned, tier, newsletter } or null */
 export async function getCurrentUser() {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) return null;
+  if (authError || !user) {
+    // #region agent log
+    debugAgentLog({ location: 'api.js:getCurrentUser', message: 'no_auth_user', data: { authCode: String(authError?.code || ''), hasUser: !!user }, hypothesisId: 'H-login-D' });
+    // #endregion
+    return null;
+  }
 
   const { data: profile, error } = await supabase
     .from('profiles')
@@ -245,7 +228,12 @@ export async function getCurrentUser() {
     .eq('id', user.id)
     .single();
 
-  if (error || !profile) return null;
+  if (error || !profile) {
+    // #region agent log
+    debugAgentLog({ location: 'api.js:getCurrentUser', message: 'profile_missing', data: { profCode: String(error?.code || ''), profHint: String(error?.hint || '').slice(0, 60), hasProfile: !!profile }, hypothesisId: 'H-login-D' });
+    // #endregion
+    return null;
+  }
   if (profile.is_banned) { await signOut(); return null; }
 
   // Backward compatibility: some users could have newsletter=true with tier still set to free
@@ -383,6 +371,59 @@ export async function unshareRecipe(id) {
   if (error) throw error;
 }
 
+function pickAuthorCardMetaFromRow(r) {
+  const raw = r?.authorCardMeta ?? r?.author_card_meta;
+  return normalizeCardMetaRaw(raw);
+}
+
+/**
+ * Merges `authorCardMeta` from `get_public_profile_meta` for every distinct author (anon-safe).
+ * The public view can omit or flatten chrome (e.g. color vs nickColor); skipping RPC when
+ * `profileTheme !== 'none'` left non-admin cards on view-only defaults while admins saw full meta.
+ */
+async function enrichPublicRecipesAuthorCardMeta(mapped) {
+  if (!Array.isArray(mapped) || mapped.length === 0) return mapped;
+  const ids = [...new Set(mapped.map((r) => r.authorId).filter(Boolean))];
+  if (!ids.length) return mapped;
+  const chunkSize = 10;
+  const cardById = {};
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    const chunk = ids.slice(i, i + chunkSize);
+    await Promise.all(
+      chunk.map(async (authorId) => {
+        try {
+          const { data, error } = await supabase.rpc('get_public_profile_meta', {
+            p_user_id: authorId,
+          });
+          if (error) return;
+          const meta = normalizeCardMetaRaw(data) || {};
+          if (!Object.keys(meta).length) return;
+          const picked = pickAuthorCardMeta(meta);
+          if (picked && typeof picked === 'object') cardById[String(authorId)] = picked;
+        } catch {
+          /* ignore */
+        }
+      }),
+    );
+  }
+  const enriched = Object.keys(cardById).length;
+  // #region agent log
+  if (enriched > 0) {
+    debugAgentLog({
+      location: 'api.js:enrichPublicRecipesAuthorCardMeta',
+      message: 'enrich_done',
+      data: { nRecipes: mapped.length, nDistinctAuthors: ids.length, nEnrichedAuthors: enriched },
+      hypothesisId: 'H_world',
+    });
+  }
+  // #endregion
+  if (!enriched) return mapped;
+  return mapped.map((r) => {
+    const card = cardById[String(r.authorId)];
+    return card ? { ...r, authorCardMeta: card } : r;
+  });
+}
+
 // ── RECIPES — PUBLIC ─────────────────────────────────────────────
 
 export async function getPublicRecipes() {
@@ -393,21 +434,30 @@ export async function getPublicRecipes() {
 
 
   if (error) throw error;
-  return (data || []).map(r => ({
+  const mapped = (data || []).map(r => ({
     ...r,
-    id:          r.id,
-    authorId:    r.author_id,
-    authorName:  r.authorName,
-    authorTier:  r.authorTier,
-    titleEN:     r.titleEN,
-    meatType:    r.meatType,
-    timeMinutes: r.timeMinutes,
-    publishedAt: r.publishedAt,
-    createdAt:   r.createdAt,
-    likes:       r.likes   || [],
-    ratings:     r.ratings || {},
-    comments:    r.comments || [],
+    id:             r.id,
+    authorId:       r.author_id,
+    authorName:     r.authorName,
+    authorTier:     r.authorTier,
+    authorCardMeta: pickAuthorCardMetaFromRow(r),
+    titleEN:        r.titleEN,
+    meatType:       r.meatType,
+    timeMinutes:    r.timeMinutes,
+    publishedAt:    r.publishedAt,
+    createdAt:      r.createdAt,
+    likes:          r.likes   || [],
+    ratings:        r.ratings || {},
+    comments:       r.comments || [],
   }));
+  // #region agent log
+  if (mapped.length > 0) {
+    const row0 = mapped[0];
+    const raw0 = data[0] && typeof data[0] === 'object' ? data[0] : {};
+    debugAgentLog({ location: 'api.js:getPublicRecipes', message: 'sample_row0', data: { n: mapped.length, authorId: row0?.authorId, theme: row0?.authorCardMeta?.profileTheme, hasACM: !!row0?.authorCardMeta, hasRawCamel: !!raw0.authorCardMeta, hasRawSnake: !!raw0.author_card_meta, altKeys: Object.keys(raw0).filter((k) => /author|card|meta/i.test(k)) }, hypothesisId: 'H4' });
+  }
+  // #endregion
+  return enrichPublicRecipesAuthorCardMeta(mapped);
 }
 
 /** Reload a single public recipe by id */
@@ -419,20 +469,23 @@ export async function getPublicRecipe(id) {
     .single();
 
   if (error) return null;
-  return {
+  const one = {
     ...data,
-    authorId:    data.author_id,
-    authorName:  data.authorName,
-    authorTier:  data.authorTier,
-    titleEN:     data.titleEN,
-    meatType:    data.meatType,
-    timeMinutes: data.timeMinutes,
-    publishedAt: data.publishedAt,
-    createdAt:   data.createdAt,
-    likes:       data.likes   || [],
-    ratings:     data.ratings || {},
-    comments:    data.comments || [],
+    authorId:       data.author_id,
+    authorName:     data.authorName,
+    authorTier:     data.authorTier,
+    authorCardMeta: pickAuthorCardMetaFromRow(data),
+    titleEN:        data.titleEN,
+    meatType:       data.meatType,
+    timeMinutes:    data.timeMinutes,
+    publishedAt:    data.publishedAt,
+    createdAt:      data.createdAt,
+    likes:          data.likes   || [],
+    ratings:        data.ratings || {},
+    comments:       data.comments || [],
   };
+  const [fixed] = await enrichPublicRecipesAuthorCardMeta([one]);
+  return fixed || one;
 }
 
 export async function toggleLike(recipeId) {
@@ -724,18 +777,30 @@ export async function getPublicProfilesByUsernames(usernames = []) {
   })).filter((u) => wanted.has(String(u.username || '').toLowerCase()));
 }
 
-export async function getAllUsers() {
-  const { data: rpcData, error: rpcError } = await supabase.rpc('admin_list_profiles');
+export async function getAllUsers(options = {}) {
+  const p_sort = options.sort || 'created_at';
+  const p_dir = options.dir || 'desc';
+  const { data: rpcData, error: rpcError } = await supabase.rpc('admin_list_profiles', {
+    p_sort,
+    p_dir,
+  });
   if (!rpcError) {
-    return (rpcData || []).map(u => ({
-      id:        u.id,
-      username:  u.username,
-      isAdmin:   u.is_admin,
-      isBanned:  u.is_banned,
-      tier:      u.tier || 'free',
+    return (rpcData || []).map((u) => ({
+      id: u.id,
+      username: u.username,
+      email: u.email ?? '',
+      isAdmin: u.is_admin,
+      isBanned: u.is_banned,
+      tier: u.tier || 'free',
       newsletter: u.newsletter,
+      streak: u.streak ?? 0,
+      totalCooked: u.total_cooked ?? 0,
+      perkCount: Number(u.perk_count ?? 0),
+      discoverable: !!u.discoverable,
+      homeLat: u.home_lat,
+      homeLng: u.home_lng,
+      lastSignInAt: u.last_sign_in_at,
       createdAt: u.created_at,
-      // email not exposed for privacy — fetch per user if needed
     }));
   }
   if (!isMissingRpcError(rpcError)) throw rpcError;
@@ -743,19 +808,26 @@ export async function getAllUsers() {
   // Backward compatibility for environments before admin_list_profiles RPC exists.
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, username, is_admin, is_banned, tier, newsletter, created_at')
+    .select('id, username, is_admin, is_banned, tier, newsletter, created_at, streak, total_cooked, discoverable, home_lat, home_lng')
     .order('created_at', { ascending: true });
   if (error) throw error;
 
-  return (data || []).map(u => ({
-    id:        u.id,
-    username:  u.username,
-    isAdmin:   u.is_admin,
-    isBanned:  u.is_banned,
-    tier:      u.tier || 'free',
+  return (data || []).map((u) => ({
+    id: u.id,
+    username: u.username,
+    email: '',
+    isAdmin: u.is_admin,
+    isBanned: u.is_banned,
+    tier: u.tier || 'free',
     newsletter: u.newsletter,
+    streak: u.streak ?? 0,
+    totalCooked: u.total_cooked ?? 0,
+    perkCount: 0,
+    discoverable: !!u.discoverable,
+    homeLat: u.home_lat,
+    homeLng: u.home_lng,
+    lastSignInAt: null,
     createdAt: u.created_at,
-    // email not exposed for privacy — fetch per user if needed
   }));
 }
 
@@ -1041,6 +1113,33 @@ function isMissingRpcError(error) {
   );
 }
 
+/** Maps Postgres `raise exception 'code'` messages from social RPCs to a stable client code. */
+function inferSocialRpcCode(err) {
+  const raw = String(err?.message || err?.details || "").trim();
+  const m = raw.toLowerCase();
+  const codes = [
+    "dm_blocked",
+    "dm_blocked_by_recipient_privacy",
+    "friend_blocked",
+    "already_friends",
+    "incoming_pending_respond_first",
+    "no_pending_request",
+    "target_not_found",
+    "invalid_target",
+    "invalid_from",
+    "invalid_recipient",
+    "recipient_not_found",
+    "admin_required",
+    "not_authenticated",
+    "location_cooldown",
+    "viewer_no_home_location",
+  ];
+  for (const c of codes) {
+    if (m === c || m.endsWith(c) || m.includes(c)) return c;
+  }
+  return null;
+}
+
 export async function updateProfileMeta(userId, meta) {
   if (isMarkedMissing('profiles.profile_meta')) return;
   const { error } = await supabase.from('profiles').update({ profile_meta: meta }).eq('id', userId);
@@ -1055,19 +1154,61 @@ export async function updateProfileMeta(userId, meta) {
 
 export async function getProfileMeta(userId) {
   if (isMarkedMissing('profiles.profile_meta')) return {};
-  const { data, error } = await supabase
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const selfId = session?.user?.id ?? null;
+
+  /** Własny profil: bez zmian (RLS pozwala na SELECT własnego wiersza). */
+  if (selfId && userId === selfId) {
+    const { data, error } = await supabase.from('profiles').select('profile_meta').eq('id', userId).single();
+    if (error) {
+      if (isMissingColumnError(error) || isMissingTableError(error)) {
+        markMissing('profiles.profile_meta');
+        return {};
+      }
+      throw error;
+    }
+    const meta = data?.profile_meta || {};
+    // #region agent log
+    debugAgentLog({ location: 'api.js:getProfileMeta', message: 'self_direct', data: { userId, selfId, path: 'self_direct', theme: meta?.profileTheme, keyCount: Object.keys(meta || {}).length }, hypothesisId: 'H1' });
+    // #endregion
+    return meta;
+  }
+
+  /** Cudzy profil: po migracji 027 bez RPC nie da się odczytać profile_meta (RLS). */
+  const { data: rpcData, error: rpcError } = await supabase.rpc('get_public_profile_meta', {
+    p_user_id: userId,
+  });
+  if (!rpcError) {
+    const out = rpcData != null && typeof rpcData === 'object' ? rpcData : {};
+    // #region agent log
+    debugAgentLog({ location: 'api.js:getProfileMeta', message: 'rpc_ok', data: { userId, selfId, path: 'rpc', theme: out?.profileTheme, keyCount: Object.keys(out || {}).length }, hypothesisId: 'H1' });
+    // #endregion
+    return out;
+  }
+  // #region agent log
+  debugAgentLog({ location: 'api.js:getProfileMeta', message: 'rpc_err', data: { userId, selfId, code: String(rpcError?.code || ''), msg: String(rpcError?.message || '').slice(0, 120), missing: isMissingRpcError(rpcError) }, hypothesisId: 'H1' });
+  // #endregion
+  if (!isMissingRpcError(rpcError)) {
+    throw toApiError(rpcError, { operation: 'getProfileMeta', module: 'profile' });
+  }
+  const { data: fb, error: fbErr } = await supabase
     .from('profiles')
     .select('profile_meta')
     .eq('id', userId)
-    .single();
-  if (error) {
-    if (isMissingColumnError(error) || isMissingTableError(error)) {
-      markMissing('profiles.profile_meta');
-      return {};
-    }
-    throw error;
+    .maybeSingle();
+  if (!fbErr && fb) {
+    const m = fb.profile_meta || {};
+    // #region agent log
+    debugAgentLog({ location: 'api.js:getProfileMeta', message: 'fallback_select', data: { userId, selfId, theme: m?.profileTheme, keyCount: Object.keys(m || {}).length }, hypothesisId: 'H1' });
+    // #endregion
+    return m;
   }
-  return data?.profile_meta || {};
+  // #region agent log
+  debugAgentLog({ location: 'api.js:getProfileMeta', message: 'empty_return', data: { userId, selfId, fbErr: String(fbErr?.message || '').slice(0, 80) }, hypothesisId: 'H2' });
+  // #endregion
+  return {};
 }
 
 export async function updateFollowRelation({ actorUserId, targetUserId, follow }) {
@@ -1104,6 +1245,211 @@ export async function updateFollowRelation({ actorUserId, targetUserId, follow }
     updateProfileMeta(targetUserId, nextTargetMeta),
   ]);
   return { nextActorMeta, nextTargetMeta };
+}
+
+export async function sendFriendRequest(toUserId) {
+  if (!toUserId) throw new Error("invalid_friend_target");
+  const { error } = await supabase.rpc("social_friend_send", { p_to_id: toUserId });
+  if (error) {
+    if (isMissingRpcError(error)) return;
+    throw toApiError(error, {
+      operation: "sendFriendRequest",
+      module: "social",
+      code: inferSocialRpcCode(error) || undefined,
+    });
+  }
+}
+
+export async function respondFriendRequest(fromUserId, accept) {
+  if (!fromUserId) throw new Error("invalid_friend_from");
+  const { error } = await supabase.rpc("social_friend_respond", {
+    p_from_id: fromUserId,
+    p_accept: !!accept,
+  });
+  if (error) {
+    if (isMissingRpcError(error)) return;
+    throw toApiError(error, {
+      operation: "respondFriendRequest",
+      module: "social",
+      code: inferSocialRpcCode(error) || undefined,
+    });
+  }
+}
+
+export async function getFriendStatusWith(otherUserId) {
+  if (!otherUserId) return { outgoing_pending: false, incoming_pending: false, friends: false };
+  const { data, error } = await supabase.rpc("social_friend_status", { p_other: otherUserId });
+  if (error) {
+    if (isMissingRpcError(error)) return { outgoing_pending: false, incoming_pending: false, friends: false };
+    throw toApiError(error, {
+      operation: "getFriendStatusWith",
+      module: "social",
+      code: inferSocialRpcCode(error) || undefined,
+    });
+  }
+  const d = data && typeof data === "object" ? data : {};
+  return {
+    outgoing_pending: !!d.outgoing_pending,
+    incoming_pending: !!d.incoming_pending,
+    friends: !!d.friends,
+  };
+}
+
+export async function listMyBlockedUserIds() {
+  const session = await getSession();
+  const uid = session?.user?.id;
+  if (!uid) return [];
+  const { data, error } = await supabase.from("user_blocks").select("blocked_id").eq("blocker_id", uid);
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    throw toApiError(error, { operation: "listMyBlockedUserIds", module: "social" });
+  }
+  return (data || []).map((row) => row.blocked_id);
+}
+
+export async function blockUser(blockedId) {
+  const session = await getSession();
+  const uid = session?.user?.id;
+  if (!uid) throw toApiError(new Error("not_authenticated"), { operation: "blockUser", module: "social", code: "not_authenticated" });
+  if (!blockedId || blockedId === uid) throw new Error("invalid_block_payload");
+  const { error } = await supabase.from("user_blocks").insert({ blocker_id: uid, blocked_id: blockedId });
+  if (error) {
+    if (isMissingTableError(error)) return;
+    throw toApiError(error, { operation: "blockUser", module: "social" });
+  }
+}
+
+export async function unblockUser(blockedId) {
+  const session = await getSession();
+  const uid = session?.user?.id;
+  if (!uid) throw toApiError(new Error("not_authenticated"), { operation: "unblockUser", module: "social", code: "not_authenticated" });
+  if (!blockedId) throw new Error("invalid_block_payload");
+  const { error } = await supabase.from("user_blocks").delete().eq("blocker_id", uid).eq("blocked_id", blockedId);
+  if (error) {
+    if (isMissingTableError(error)) return;
+    throw toApiError(error, { operation: "unblockUser", module: "social" });
+  }
+}
+
+export async function listMyBlocksDetailed() {
+  const { data, error } = await supabase.rpc("list_my_blocks_detailed");
+  if (error) {
+    if (isMissingRpcError(error)) return [];
+    throw toApiError(error, { operation: "listMyBlocksDetailed", module: "social" });
+  }
+  return (data || []).map((row) => ({
+    blockedId: row.blocked_id,
+    username: row.username,
+  }));
+}
+
+export async function profileSetHomeLocation({ lat, lng, discoverable, consent }) {
+  const { error } = await supabase.rpc("profile_set_home_location", {
+    p_lat: lat,
+    p_lng: lng,
+    p_discoverable: !!discoverable,
+    p_consent: !!consent,
+  });
+  if (error) {
+    if (isMissingRpcError(error)) return;
+    throw toApiError(error, {
+      operation: "profileSetHomeLocation",
+      module: "profile",
+      code: inferSocialRpcCode(error) || undefined,
+    });
+  }
+}
+
+export async function discoverNearbyProfiles(radiusKm = 50, limit = 40) {
+  const { data, error } = await supabase.rpc("discover_nearby_profiles", {
+    p_radius_km: radiusKm,
+    p_limit: limit,
+  });
+  if (error) {
+    if (isMissingRpcError(error)) return [];
+    throw toApiError(error, {
+      operation: "discoverNearbyProfiles",
+      module: "social",
+      code: inferSocialRpcCode(error) || undefined,
+    });
+  }
+  return (data || []).map((row) => ({
+    id: row.id,
+    username: row.username,
+    distanceKm: row.distance_km,
+    tier: row.tier,
+  }));
+}
+
+export async function discoverPublicGroupsNearby(radiusKm = 50, limit = 30) {
+  const { data, error } = await supabase.rpc("discover_public_groups_nearby", {
+    p_radius_km: radiusKm,
+    p_limit: limit,
+  });
+  if (error) {
+    if (isMissingRpcError(error)) return [];
+    throw toApiError(error, { operation: "discoverPublicGroupsNearby", module: "social" });
+  }
+  return (data || []).map((row) => ({
+    id: row.group_id,
+    name: row.name,
+    icon: row.icon,
+    distanceKm: row.distance_km,
+  }));
+}
+
+export async function discoverableFlags(userIds = []) {
+  const ids = (Array.isArray(userIds) ? userIds : []).filter(Boolean);
+  if (ids.length === 0) return new Map();
+  const { data, error } = await supabase.rpc("discoverable_flags", {
+    p_user_ids: ids,
+  });
+  if (error) {
+    if (isMissingRpcError(error)) return new Map();
+    throw toApiError(error, { operation: "discoverableFlags", module: "social" });
+  }
+  const m = new Map();
+  (data || []).forEach((row) => {
+    m.set(row.id, !!row.discoverable);
+  });
+  return m;
+}
+
+export async function getAdminAuditLog(limit = 80) {
+  const { data, error } = await supabase.rpc("admin_list_audit", { p_limit: limit });
+  if (error) {
+    if (isMissingRpcError(error)) return [];
+    throw toApiError(error, { operation: "getAdminAuditLog", module: "admin" });
+  }
+  return (data || []).map((row) => ({
+    id: row.id,
+    actorId: row.actor_id,
+    action: row.action,
+    targetUserId: row.target_user_id,
+    payload: row.payload,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function adminLogAction(action, targetUserId = null, payload = {}) {
+  const { error } = await supabase.rpc("admin_log_action", {
+    p_action: action,
+    p_target_user_id: targetUserId,
+    p_payload: payload,
+  });
+  if (error) {
+    if (isMissingRpcError(error)) return;
+    throw toApiError(error, { operation: "adminLogAction", module: "admin" });
+  }
+}
+
+export async function adminOverrideUserLocation(userId, lat, lng) {
+  const { error } = await supabase.rpc("admin_override_user_location", {
+    p_user_id: userId,
+    p_lat: lat,
+    p_lng: lng,
+  });
+  if (error) throw toApiError(error, { operation: "adminOverrideUserLocation", module: "admin" });
 }
 
 export async function getFollowers(userId) {
@@ -1521,7 +1867,11 @@ export async function sendDirectMessage(senderId, senderName, recipientId, recip
       };
     }
     markSocialDegraded('direct_messages', 'sendDirectMessage', 'fetch_error', error);
-    throw toApiError(error, { operation: 'sendDirectMessage', module: 'direct_messages' });
+    throw toApiError(error, {
+      operation: 'sendDirectMessage',
+      module: 'direct_messages',
+      code: inferSocialRpcCode(error) || undefined,
+    });
   }
   markSocialOnline('direct_messages', 'sendDirectMessage');
   if (wasMarkedMissing) unmarkMissing('direct_messages');

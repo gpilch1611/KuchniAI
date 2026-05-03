@@ -1,4 +1,5 @@
 import {
+  updateAuthPassword,
   signUp,
   verifyOtp,
   signIn,
@@ -31,9 +32,16 @@ import {
   upsertProfileStatDaily,
   updateUserStreak,
   getStreakLeaderboard,
+  signOutEverywhere,
+  profileSetHomeLocation,
+  getAdminAuditLog,
+  adminLogAction,
+  adminOverrideUserLocation,
+  discoverableFlags,
 } from '../lib/api/profile.js';
 
 export {
+  updateAuthPassword,
   signUp,
   verifyOtp,
   signIn,
@@ -66,4 +74,10 @@ export {
   upsertProfileStatDaily,
   updateUserStreak,
   getStreakLeaderboard,
+  signOutEverywhere,
+  profileSetHomeLocation,
+  getAdminAuditLog,
+  adminLogAction,
+  adminOverrideUserLocation,
+  discoverableFlags,
 };

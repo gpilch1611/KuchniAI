@@ -39,6 +39,7 @@ export default function ModalHost({
     closeAuth, doLg, onUpgraded, openAI, openManual, closeAI, closeManual, aiDone,
     manDone, openSelection, setView, openDMWithUser,
     clearShopPreview, onShopPreviewPerkChange, onShopPreviewPackageChange,
+    onPerkPurchased,
   } = callbacks;
   const { getOnboarded } = helpers;
   const {
@@ -74,7 +75,10 @@ export default function ModalHost({
     openSelection(recipe.id, type);
     setView(type === 'pr' ? 'my' : 'dis');
   };
-  const handlePerkPurchase = () => setPerkShopKey(k => k + 1);
+  const handlePerkPurchase = () => {
+    if (typeof onPerkPurchased === "function") onPerkPurchased();
+    else setPerkShopKey((k) => k + 1);
+  };
 
   return (
     <>
@@ -94,7 +98,25 @@ export default function ModalHost({
       {showDiet && sess && <DietPrefsMdl C={C} t={t} lang={lang} onClose={() => setShowDiet(false)} onSave={p => setDietPrefs(p)} />}
       {showGam && sess && <GamMdl C={C} t={t} sess={sess} pub={pub} onClose={() => setShowGam(false)} />}
       {viewingUser && !viewingUserFull && <UserProfilePreview key={viewingUser.id} C={C} lang={lang} uid={viewingUser.id} username={viewingUser.username} pub={pub} sess={sess} onOpenDMUser={openDMWithUser} onClose={() => setViewingUser(null)} onViewFull={() => { setViewingUserFull({ ...viewingUser }); setViewingUser(null); }} onShellToast={setShellToast} />}
-      {viewingUserFull && <UserProfileFullView key={viewingUserFull.id} C={C} lang={lang} uid={viewingUserFull.id} username={viewingUserFull.username} pub={pub} sess={sess} onOpenDMUser={openDMWithUser} onClose={() => setViewingUserFull(null)} />}
+      {viewingUserFull && (
+        <UserProfileFullView
+          key={viewingUserFull.id}
+          C={C}
+          t={t}
+          lang={lang}
+          uid={viewingUserFull.id}
+          username={viewingUserFull.username}
+          pub={pub}
+          sess={sess}
+          onOpenDMUser={openDMWithUser}
+          onClose={() => setViewingUserFull(null)}
+          onOpenPublicRecipe={(id) => {
+            openSelection(id, 'pub');
+            setViewingUserFull(null);
+            setView('dis');
+          }}
+        />
+      )}
       {sess && !showChatFloat && <button type="button" onClick={() => setShowChatFloat(true)} title={lang === 'pl' ? 'Otwórz czat' : 'Open chat'} aria-label={lang === 'pl' ? 'Otwórz czat' : 'Open chat'} style={{ position: 'fixed', right: 18, bottom: isMobile ? 'calc(68px + env(safe-area-inset-bottom))' : 18, zIndex: 1000, width: 52, height: 52, minWidth: 52, minHeight: 52, borderRadius: '50%', border: `1px solid ${C.bl}55`, background: `linear-gradient(135deg, ${C.bl}22, ${C.am}22)`, color: C.tx, cursor: 'pointer', fontSize: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 24px rgba(0,0,0,0.35)', touchAction: 'manipulation' }}>{dmUnreadHint > 0 && <span style={{ position: 'absolute', top: -3, right: -3, background: C.rd, color: '#fff', borderRadius: 999, minWidth: 18, height: 18, padding: '0 5px', fontSize: 10, lineHeight: '18px', fontWeight: 700, border: `1px solid ${C.card}` }}>{dmUnreadHint > 9 ? '9+' : dmUnreadHint}</span>}💬</button>}
       {showPerkShop && sess && (
         <PerkShopMdl

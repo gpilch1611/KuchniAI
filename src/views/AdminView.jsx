@@ -9,8 +9,6 @@ import {
   getAllUsers,
   setBanStatus,
   setUserTier,
-  getInviteCodes,
-  generateInviteCode,
   getModerators,
   setModerator,
   getProfileMeta,
@@ -18,6 +16,8 @@ import {
   getUserPerks,
   grantUserPerk,
   revokeUserPerk,
+  adminLogAction,
+  getAdminAuditLog,
 } from "../services/profile.js";
 import { PERKS } from "../constants.js";
 import { normalizeProfileMeta } from "../utils/coreHelpers.js";
@@ -33,6 +33,7 @@ import {
   subscribeDirectMessages,
   unsubscribeDirectMessages,
 } from "../services/social.js";
+import NearbyDiscoveryPanel from "../components/discovery/NearbyDiscoveryPanel.jsx";
 
 
 const Mdl = ModalFrame;
@@ -43,9 +44,28 @@ function BattleAdminTab({C,lang}){
   const [batTitle,setBatTitle]=useState(cur?.title||'');
   const [batDesc,setBatDesc]=useState(cur?.desc||'');
   const [batEnd,setBatEnd]=useState(cur?.endDate||'');
+  const [batRegional,setBatRegional]=useState(!!cur?.regionalOnly);
+  const [batRegionKm,setBatRegionKm]=useState(cur?.regionKm!=null?String(cur.regionKm):'');
+  const [batRegionLat,setBatRegionLat]=useState(cur?.regionLat!=null?String(cur.regionLat):'');
+  const [batRegionLng,setBatRegionLng]=useState(cur?.regionLng!=null?String(cur.regionLng):'');
   const [saved,setSaved]=useState(false);
-  const save=()=>{saveBattle({title:batTitle.trim(),desc:batDesc.trim(),endDate:batEnd,createdAt:new Date().toISOString()});setSaved(true);setTimeout(()=>setSaved(false),2000);};
-  const clear=()=>{if(!window.confirm('Usunąć wyzwanie i wszystkie zgłoszenia?'))return;saveBattle(null);saveBattleSubs([]);clearBattleSubmissions().catch(()=>{});setBatTitle('');setBatDesc('');setBatEnd('');};
+  const save=()=>{
+    const km=batRegionKm.trim()?Number(batRegionKm):null;
+    const rlat=batRegionLat.trim()?Number(batRegionLat):null;
+    const rlng=batRegionLng.trim()?Number(batRegionLng):null;
+    saveBattle({
+      title:batTitle.trim(),
+      desc:batDesc.trim(),
+      endDate:batEnd,
+      createdAt:new Date().toISOString(),
+      regionalOnly:batRegional,
+      regionKm:Number.isFinite(km)?km:undefined,
+      regionLat:Number.isFinite(rlat)?rlat:undefined,
+      regionLng:Number.isFinite(rlng)?rlng:undefined,
+    });
+    setSaved(true);setTimeout(()=>setSaved(false),2000);
+  };
+  const clear=()=>{if(!window.confirm('Usunąć wyzwanie i wszystkie zgłoszenia?'))return;saveBattle(null);saveBattleSubs([]);clearBattleSubmissions().catch(()=>{});setBatTitle('');setBatDesc('');setBatEnd('');setBatRegional(false);setBatRegionKm('');setBatRegionLat('');setBatRegionLng('');};
   return(<div>
     <div style={{fontWeight:700,color:C.am,fontSize:14,marginBottom:12}}>⚔️ Zarządzaj wyzwaniem tygodnia</div>
     <div style={{display:'flex',flexDirection:'column',gap:8,marginBottom:12}}>
@@ -54,6 +74,15 @@ function BattleAdminTab({C,lang}){
       <div style={{display:'flex',gap:6,alignItems:'center'}}>
         <span style={{color:C.mu,fontSize:12,flexShrink:0}}>Data końca:</span>
         <input type="date" value={batEnd} onChange={e=>setBatEnd(e.target.value)} style={{background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'5px 9px',fontSize:12,fontFamily:FB,outline:'none'}}/>
+      </div>
+      <label style={{display:'flex',alignItems:'center',gap:8,cursor:'pointer',fontSize:12,color:C.tx}}>
+        <input type="checkbox" checked={batRegional} onChange={e=>setBatRegional(e.target.checked)}/>
+        {lang==='pl'?'Tryb regionalny (tylko odkrywalni kucharze w widoku)':'Regional mode (discoverable chefs only in list)'}
+      </label>
+      <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
+        <input value={batRegionKm} onChange={e=>setBatRegionKm(e.target.value)} placeholder={lang==='pl'?'Promień km (opcj.)':'Radius km (opt.)'} style={{width:120,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'5px 8px',fontSize:12,fontFamily:FB}}/>
+        <input value={batRegionLat} onChange={e=>setBatRegionLat(e.target.value)} placeholder="lat" style={{width:100,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'5px 8px',fontSize:12,fontFamily:FB}}/>
+        <input value={batRegionLng} onChange={e=>setBatRegionLng(e.target.value)} placeholder="lng" style={{width:100,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:7,padding:'5px 8px',fontSize:12,fontFamily:FB}}/>
       </div>
       <div style={{display:'flex',gap:8}}>
         <button onClick={save} disabled={!batTitle.trim()} style={{background:batTitle.trim()?C.am:C.dim,color:batTitle.trim()?'#000':C.mu,border:'none',borderRadius:7,padding:'7px 16px',cursor:batTitle.trim()?'pointer':'default',fontWeight:700,fontSize:13,fontFamily:FB}}>{saved?'✓ Zapisano':'Zapisz wyzwanie'}</button>
@@ -66,7 +95,9 @@ function BattleAdminTab({C,lang}){
 
 /* ── ADMIN VIEW (inline tab) ───────────────────────────────── */
 export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser}){
-  const [tab,setTab]=useState('u');const [users,setUsers]=useState([]);const [pubR,setPubR]=useState(pub||[]);const [codes,setCodes]=useState([]);const [newCode,setNewCode]=useState('');const [ld,setLd]=useState(true);const [reports,setReports]=useState([]);const [mods,setMods]=useState([]);
+  const [tab,setTab]=useState('u');const [users,setUsers]=useState([]);const [pubR,setPubR]=useState(pub||[]);const [ld,setLd]=useState(true);const [reports,setReports]=useState([]);const [mods,setMods]=useState([]);
+  const [adminSort,setAdminSort]=useState({sort:'created_at',dir:'desc'});
+  const [auditRows,setAuditRows]=useState([]);
   const [userSearch,setUserSearch]=useState('');
   const [detailUser,setDetailUser]=useState(null);
   const [detailMeta,setDetailMeta]=useState(null);
@@ -85,9 +116,18 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
   const [reportReply,setReportReply]=useState('');
   const reportThreadEndRef=useRef(null);
   useEffect(()=>{(async()=>{
-    setUsers(await getAllUsers());
-    setPubR(await getPublicRecipes());
-    setCodes(await getInviteCodes());
+    setLd(true);
+    try{
+      setUsers(await getAllUsers(adminSort));
+      setPubR(await getPublicRecipes());
+    }catch(e){
+      const msg=String(e?.message||e||'');
+      setAdminMsg({type:'err',text:lang==='pl'?`Błąd wczytywania listy (sprawdź migracje / uprawnienia admina): ${msg}`:`Load failed (check migrations / admin permissions): ${msg}`});
+      setUsers([]);
+      setPubR([]);
+    }finally{
+      setLd(false);
+    }
     try{setMods(await getModerators());}catch{setMods((()=>{try{return JSON.parse(localStorage.getItem('kai_moderators')||'[]');}catch{return[];}})());}
     try{
       const rs=await getReportsApi();
@@ -96,12 +136,16 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
     }catch{
       setReports(getReportsLocal());
     }
-    setLd(false);
-  })();},[]);
+  })();},[adminSort,lang]);
+  useEffect(()=>{(async()=>{
+    if(tab!=='log')return;
+    const rows=await getAdminAuditLog(100);
+    setAuditRows(rows||[]);
+  })();},[tab]);
   useEffect(()=>{
     if(detailMeta)setDetailJson(JSON.stringify(detailMeta,null,2));
   },[detailMeta]);
-  const tglBan=async u=>{await setBanStatus(u.id,!u.isBanned);setUsers(await getAllUsers());};
+  const tglBan=async u=>{await setBanStatus(u.id,!u.isBanned);try{await adminLogAction('ban_toggle',u.id,{banned:!u.isBanned});}catch{void 0;}setUsers(await getAllUsers(adminSort));};
   const loadUserDetail=async u=>{
     if(!u?.id)return;
     setDetailUser(u);
@@ -136,6 +180,7 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
     if(!detailUser?.id||!pid)return;
     try{
       await grantUserPerk(detailUser.id,pid,'admin');
+      try{await adminLogAction('grant_perk',detailUser.id,{perkId:pid});}catch{void 0;}
       setDetailPerks(await getUserPerks(detailUser.id));
       setGrantPick('');
       setAdminMsg({type:'ok',text:lang==='pl'?`Nadano perk ${pid}.`:`Granted perk ${pid}.`});
@@ -147,6 +192,7 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
     if(!detailUser?.id||!pid)return;
     try{
       await revokeUserPerk(detailUser.id,pid);
+      try{await adminLogAction('revoke_perk',detailUser.id,{perkId:pid});}catch{void 0;}
       setDetailPerks(await getUserPerks(detailUser.id));
       setAdminMsg({type:'ok',text:lang==='pl'?`Usunięto perk ${pid}.`:`Removed perk ${pid}.`});
     }catch(e){
@@ -156,7 +202,8 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
   const setTierU=async(u,tier)=>{
     try{
       await setUserTier(u.id,tier);
-      const refreshed=await getAllUsers();
+      try{await adminLogAction('set_tier',u.id,{tier});}catch{void 0;}
+      const refreshed=await getAllUsers(adminSort);
       setUsers(refreshed);
       setAdminMsg({type:'ok',text:lang==='pl'?`Ustawiono tier "${tier}" dla ${u.username}.`:`Tier "${tier}" set for ${u.username}.`});
     }catch(e){
@@ -165,7 +212,14 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
     }
   };
   const dlPub=async id=>{if(!window.confirm(t.cP))return;await adminDeleteRecipe(id);setPubR(pr=>pr.filter(r=>r.id!==id));if(setPub)setPub(pr=>pr.filter(r=>r.id!==id));if(onRef)onRef();};
-  const genCode=async()=>{const code=await generateInviteCode(sess.id,sess.username);setCodes(await getInviteCodes());setNewCode(code);};
+  const downloadUsersCsv=()=>{
+    const rows=filteredUsers;
+    const headers=['id','username','email','tier','isAdmin','isBanned','newsletter','streak','totalCooked','perkCount','discoverable','createdAt'];
+    const esc=(v)=>{const s=String(v??'');return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;};
+    const lines=[headers.join(','),...rows.map(u=>headers.map(h=>esc(u[h])).join(','))];
+    const blob=new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='kuchniai-users.csv';a.click();URL.revokeObjectURL(a.href);
+  };
   const tierColors={'free':C.mu,'newsletter':C.bl,'basic':C.gr,'premium':C.am,'pro':C.pu,'family':'#c084fc'};
   const toggleMod=async id=>{
     const enable=!mods.includes(id);
@@ -310,7 +364,18 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
     if(!q)return users;
     return users.filter(u=>String(u.username||'').toLowerCase().includes(q)||String(u.email||'').toLowerCase().includes(q));
   },[users,userSearch]);
-  const tabs=[['u',`${t.uTb} (${users.length})`],['p',`${t.pTb} (${pubR.length})`],['mod','🛡️ Moderatorzy'],['rep','🚩 Zgłoszenia'],['bat','⚔️ Battles'],['nearby','📍 Kucharze w okolicy']];
+  const healthHints=useMemo(()=>{
+    const hints=[];
+    for(const u of users||[]){
+      if(u.tier==='newsletter'&&!u.newsletter)hints.push({key:`nl-${u.id}`,text:lang==='pl'?`${u.username}: tier newsletter bez flagi newsletter`:`${u.username}: newsletter tier without newsletter flag`});
+    }
+    for(const u of users||[]){
+      const pubCount=pubR.filter(r=>r.authorId===u.id).length;
+      if((u.streak||0)>30&&pubCount===0)hints.push({key:`st-${u.id}`,text:lang==='pl'?`${u.username}: streak ${u.streak}, brak publicznych przepisów`:`${u.username}: streak ${u.streak}, no public recipes`});
+    }
+    return hints.slice(0,24);
+  },[users,pubR,lang]);
+  const tabs=[['u',`${t.uTb} (${users.length})`],['p',`${t.pTb} (${pubR.length})`],['mod','🛡️ Moderatorzy'],['rep','🚩 Zgłoszenia'],['bat','⚔️ Battles'],['nearby','📍 Kucharze w okolicy'],['log',lang==='pl'?'📋 Audit / zdrowie':'📋 Audit / health']];
   const userTierOptions=sess?.isAdmin?['free','newsletter','basic','premium','pro','family']:['free','newsletter','basic','premium','pro'];
   return(<div style={{flex:1,overflowY:'auto',padding:20,color:C.tx}}>
     <h2 style={{fontFamily:FT,fontSize:20,color:C.am,marginBottom:16}}>{t.aT}</h2>
@@ -320,8 +385,18 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
     {!!adminMsg?.text&&<div style={{marginBottom:10,fontSize:12,borderRadius:8,padding:'7px 10px',background:adminMsg.type==='err'?`${C.rd}12`:`${C.gr}12`,color:adminMsg.type==='err'?C.rd:C.gr,border:`1px solid ${(adminMsg.type==='err'?C.rd:C.gr)}33`}}>{adminMsg.text}</div>}
     {ld?<div style={{textAlign:'center',color:C.mu,padding:18}}>⏳</div>
     :tab==='u'?<div>
-        <div style={{marginBottom:10}}>
-          <input value={userSearch} onChange={e=>setUserSearch(e.target.value)} placeholder={lang==='pl'?'Szukaj po nicku lub e-mailu…':'Search by nickname or email…'} style={{width:'100%',maxWidth:420,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'8px 10px',fontSize:13,fontFamily:FB,outline:'none'}}/>
+        <div style={{marginBottom:10,display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
+          <input value={userSearch} onChange={e=>setUserSearch(e.target.value)} placeholder={lang==='pl'?'Szukaj po nicku lub e-mailu…':'Search by nickname or email…'} style={{flex:1,minWidth:200,maxWidth:420,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'8px 10px',fontSize:13,fontFamily:FB,outline:'none'}}/>
+          <select value={`${adminSort.sort}:${adminSort.dir}`} onChange={e=>{const[v,d]=e.target.value.split(':');setAdminSort({sort:v,dir:d});}} style={{background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'6px 10px',fontSize:12,fontFamily:FB}}>
+            <option value="created_at:desc">{lang==='pl'?'Data ↓':'Created ↓'}</option>
+            <option value="created_at:asc">{lang==='pl'?'Data ↑':'Created ↑'}</option>
+            <option value="username:asc">{lang==='pl'?'Nick A–Z':'Nick A–Z'}</option>
+            <option value="username:desc">{lang==='pl'?'Nick Z–A':'Nick Z–A'}</option>
+            <option value="streak:desc">{lang==='pl'?'Streak ↓':'Streak ↓'}</option>
+            <option value="perk_count:desc">{lang==='pl'?'Perki ↓':'Perks ↓'}</option>
+            <option value="last_sign_in:desc">{lang==='pl'?'Ostatnie logowanie ↓':'Last sign-in ↓'}</option>
+          </select>
+          <button type="button" onClick={downloadUsersCsv} style={{background:`${C.gr}18`,color:C.gr,border:`1px solid ${C.gr}44`,borderRadius:8,padding:'8px 12px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:700}}>CSV</button>
         </div>
         {filteredUsers.map(u=><div key={u.id} style={{display:'flex',alignItems:'center',gap:8,padding:'7px 9px',background:C.dim,borderRadius:7,marginBottom:5}}>
         <div style={{flex:1}}>
@@ -329,7 +404,7 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
           {u.isAdmin&&<span style={{marginLeft:5,fontSize:10,color:C.am,fontWeight:700}}>ADMIN</span>}
           {u.tier==='family'&&!u.isAdmin&&<span style={{marginLeft:5,fontSize:10,color:'#c084fc',fontWeight:700}}>FAMILY</span>}
           {u.isBanned&&<span style={{marginLeft:5,fontSize:10,color:C.rd}}>{t.bnd}</span>}
-          <div style={{fontSize:10,color:C.mu,marginTop:1}}>{u.email||'—'}</div>
+          <div style={{fontSize:10,color:C.mu,marginTop:1}}>{u.email||'—'} · str:{u.streak ?? 0} · perks:{u.perkCount ?? 0}</div>
         </div>
         <button type="button" onClick={()=>loadUserDetail(u)} style={{background:`${C.bl}18`,color:C.bl,border:`1px solid ${C.bl}44`,borderRadius:6,padding:'4px 9px',cursor:'pointer',fontSize:11,fontFamily:FB,flexShrink:0}}>{lang==='pl'?'Profil':'Profile'}</button>
         <select value={u.tier||'free'} onChange={e=>setTierU(u,e.target.value)} style={{background:C.inp,color:tierColors[u.tier||'free'],border:`1px solid ${C.bd}`,borderRadius:6,padding:'4px 7px',fontSize:11,fontFamily:FB,cursor:'pointer'}}>
@@ -407,38 +482,24 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
       </div>);})}
     </div>)
     :tab==='bat'?<BattleAdminTab C={C} lang={lang}/>
-    :tab==='nearby'?(<div style={{padding:'12px 0'}}>
-      <div style={{background:`${C.bl}12`,border:`1px dashed ${C.bl}44`,borderRadius:12,padding:'28px 20px',textAlign:'center'}}>
-        <div style={{fontSize:48,marginBottom:12}}>📍</div>
-        <div style={{fontFamily:FT,fontSize:18,color:C.tx,marginBottom:8}}>Kucharze w Twojej okolicy</div>
-        <div style={{fontSize:13,color:C.mu,marginBottom:16,lineHeight:1.7}}>
-          Funkcja w przygotowaniu 🚀<br/>
-          Będziesz mógł odkrywać kucharzy w promieniu <strong style={{color:C.tx}}>1–500 km</strong> od Ciebie.<br/>
-          Wymaga zgody użytkownika na udostępnienie lokalizacji.
-        </div>
-        <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:10,color:C.mu,fontSize:12}}>
-          <span>1 km</span>
-          <input type="range" min={1} max={500} defaultValue={50} disabled style={{width:140,accentColor:C.am,opacity:0.4}}/>
-          <span>500 km</span>
-        </div>
-        <div style={{marginTop:10,fontSize:11,color:C.mu,opacity:0.6}}>Suwak dystansu – wkrótce aktywny</div>
-      </div>
-    </div>)
-    :tab==='f'?(<div>
-        <div style={{marginBottom:14}}>
-          <Lb C={C} ch={t.famCode}/>
-          <div style={{display:'flex',gap:8,marginBottom:8}}>
-            <button onClick={genCode} style={{background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}44`,borderRadius:7,padding:'7px 14px',cursor:'pointer',fontSize:13,fontFamily:FB,fontWeight:600}}>{t.codeGen}</button>
-            {newCode&&<div style={{background:C.dim,border:`1px solid ${C.rd}44`,borderRadius:7,padding:'7px 12px',color:C.tx,fontWeight:700,fontSize:15,letterSpacing:'0.1em'}}>{newCode}</div>}
+    :tab==='nearby'?<div style={{padding:'4px 0'}}><NearbyDiscoveryPanel C={C} lang={lang} sess={sess}/></div>
+    :tab==='log'?<div>
+        <div style={{fontWeight:700,color:C.am,fontSize:13,marginBottom:10}}>{lang==='pl'?'Heurystyki (zdrowie)':'Health heuristics'}</div>
+        {healthHints.length===0?<div style={{color:C.mu,fontSize:12,marginBottom:16}}>{lang==='pl'?'Brak ostrzeżeń z prostych reguł.':'No simple-rule warnings.'}</div>:(
+          <div style={{display:'flex',flexDirection:'column',gap:6,marginBottom:20}}>
+            {healthHints.map(h=><div key={h.key} style={{fontSize:12,color:C.am,background:`${C.am}10`,border:`1px solid ${C.am}33`,borderRadius:8,padding:'8px 10px'}}>{h.text}</div>)}
           </div>
-          {codes.slice(0,5).map(c=><div key={c.code} style={{display:'flex',justifyContent:'space-between',padding:'5px 8px',background:C.dim,borderRadius:6,marginBottom:4,fontSize:12}}>
-            <span style={{color:C.tx,fontWeight:700}}>{c.code}</span>
-            <span style={{color:C.mu}}>{c.createdAt?.slice(0,10)}</span>
-          </div>)}
-        </div>
-        <Dv C={C}/>
-          <div style={{color:C.mu,fontSize:12,lineHeight:1.6}}>Ustaw tier <strong style={{color:'#c084fc'}}>Rodzina 🔒</strong> tylko dla prywatnych kont rodzinnych. Tę rolę może nadać wyłącznie administrator.</div>
-      </div>):null}
+        )}
+        <div style={{fontWeight:700,color:C.tx,fontSize:13,marginBottom:8}}>{lang==='pl'?'Ostatnie akcje admina':'Recent admin actions'}</div>
+        {auditRows.length===0?<div style={{color:C.mu,fontSize:12}}>—</div>:(
+          <div style={{display:'flex',flexDirection:'column',gap:5,maxHeight:360,overflowY:'auto'}}>
+            {auditRows.map(a=><div key={a.id} style={{fontSize:11,color:C.tx,background:C.dim,borderRadius:6,padding:'6px 8px'}}>
+              <span style={{color:C.mu}}>{new Date(a.createdAt).toLocaleString()}</span> · <strong>{a.action}</strong>
+              {a.targetUserId?<span style={{color:C.mu}}> · {String(a.targetUserId).slice(0,8)}…</span>:null}
+            </div>)}
+          </div>
+        )}
+      </div>:null}
     {activeReport&&<Mdl C={C} o={()=>{setActiveReport(null);setReportReply('');setReportThreadErr('');}} ti={`🚩 Zgłoszenie: ${activeReport.type}`} mW={760}>
       <div style={{padding:'12px 14px',display:'flex',flexDirection:'column',gap:10}}>
         {(()=>{const sla=getRepSlaMeta(activeReport);return(<div style={{fontSize:11,color:sla.color,background:`${sla.color}14`,border:`1px solid ${sla.color}33`,borderRadius:7,padding:'6px 9px',fontWeight:700}}>⏱ SLA: {sla.label}{sla.isUrgent?' — Wymaga pilnej reakcji admina':''}</div>);})()}

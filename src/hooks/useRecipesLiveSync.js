@@ -13,6 +13,8 @@ const log = createObservabilityLogger('live.recipes');
 export function useRecipesLiveSync({ appReady, userId, setPriv, setPub }) {
   const timerRef = useRef(null);
   const inFlightRef = useRef(false);
+  /** If refresh() was skipped while another run held the lock, run again after it finishes (Strict Mode / rapid userId change). */
+  const pendingRefreshRef = useRef(false);
   const lastSignalAtRef = useRef(0);
   const lastChannelStatusRef = useRef('');
 
@@ -22,7 +24,10 @@ export function useRecipesLiveSync({ appReady, userId, setPriv, setPub }) {
     let cancelled = false;
 
     const refresh = async () => {
-      if (inFlightRef.current) return;
+      if (inFlightRef.current) {
+        pendingRefreshRef.current = true;
+        return;
+      }
       inFlightRef.current = true;
       try {
         const [pub, priv] = await Promise.all([
@@ -37,6 +42,10 @@ export function useRecipesLiveSync({ appReady, userId, setPriv, setPub }) {
         /* keep existing UI state on transient network failures */
       } finally {
         inFlightRef.current = false;
+        if (pendingRefreshRef.current) {
+          pendingRefreshRef.current = false;
+          void refresh();
+        }
       }
     };
 
@@ -146,6 +155,9 @@ export function useRecipesLiveSync({ appReady, userId, setPriv, setPub }) {
       }
     };
     window.addEventListener('storage', onStorage);
+
+    // Refetch when session changes (login/logout/switch): in-memory `pub` must match anon vs auth + DB themes.
+    void refresh();
 
     return () => {
       cancelled = true;

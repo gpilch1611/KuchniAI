@@ -4,13 +4,15 @@ import { gId } from "../utils/coreHelpers.js";
 import { getGam, saveGam } from "../lib/gamState.js";
 import { getBattle, getBattleSubs, saveBattleSubs } from "../lib/battleLocal.js";
 import { getBattleSubmissions, submitToBattle, voteBattleSubmission } from "../services/recipes.js";
+import { discoverableFlags } from "../services/profile.js";
 
 const BATTLE_HINT_KEY = "kai_battle_hint_seen";
 
 export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
   const pl = lang === "pl";
-  const [battle] = useState(getBattle);
+  const battle = getBattle();
   const [subs, setSubs] = useState([]);
+  const [discMap, setDiscMap] = useState(() => new Map());
   const [, setSubsLoading] = useState(true);
   const [battleMsg, setBattleMsg] = useState(null);
   const mySub = subs.find((s) => s.userId === sess?.id);
@@ -36,6 +38,24 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
         setSubsLoading(false);
       });
   }, []);
+  useEffect(() => {
+    if (!battle?.regionalOnly || subs.length === 0) {
+      setDiscMap(new Map());
+      return undefined;
+    }
+    const ids = [...new Set(subs.map((s) => s.userId).filter(Boolean))];
+    let alive = true;
+    discoverableFlags(ids)
+      .then((m) => {
+        if (alive) setDiscMap(m);
+      })
+      .catch(() => {
+        if (alive) setDiscMap(new Map());
+      });
+    return () => {
+      alive = false;
+    };
+  }, [battle?.regionalOnly, subs]);
   const vote = async (subId) => {
     if (!sess) return;
     try {
@@ -94,6 +114,7 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
     });
   };
   const sorted = [...subs].sort((a, b) => (b.votes?.length || 0) - (a.votes?.length || 0));
+  const rankedSubs = battle?.regionalOnly ? sorted.filter((s) => discMap.get(s.userId) !== false) : sorted;
   return (
     <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px", color: C.tx, maxWidth: 700, margin: "0 auto", width: "100%" }}>
       <h2 style={{ fontFamily: FT, fontSize: 22, color: C.am, marginBottom: 4 }}>
@@ -178,6 +199,11 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
                 </div>
                 <div style={{ fontFamily: FT, fontSize: 20, color: C.tx, marginBottom: 6 }}>{battle.title}</div>
                 {battle.desc && <div style={{ fontSize: 13, color: C.mu, lineHeight: 1.6 }}>{battle.desc}</div>}
+                {battle.regionalOnly && (
+                  <div style={{ fontSize: 11, color: C.bl, marginTop: 8 }}>
+                    {pl ? "Widok regionalny: ukryci użytkownicy bez odkrywania." : "Regional view: hides chefs who opted out of discovery."}
+                  </div>
+                )}
               </div>
               {battle.endDate && (
                 <div
@@ -238,12 +264,12 @@ export default function RecipeBattlesView({ C, lang, sess, priv, pub }) {
               </div>
             )}
           </div>
-          {sorted.length > 0 && (
+          {rankedSubs.length > 0 && (
             <div>
               <div style={{ color: C.mu, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 10 }}>
-                {pl ? "Wyniki" : "Submissions"} ({sorted.length})
+                {pl ? "Wyniki" : "Submissions"} ({rankedSubs.length})
               </div>
-              {sorted.map((s, i) => {
+              {rankedSubs.map((s, i) => {
                 const hasVoted = (s.votes || []).includes(sess?.id);
                 return (
                   <div

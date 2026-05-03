@@ -30,7 +30,9 @@ export const PROF_DEFAULT={
   profileMilestone:'',
   showcaseSlotsBonus:0,
   proIntro:'',
-  socialLinks:{instagram:'',tiktok:'',website:''},
+  privacy:{ignoreFriendInvites:false,ignoreDmFromStrangers:false},
+  notifications:{comments:true,dm:true,battle:true,groups:true},
+  socialLinks:{instagram:'',tiktok:'',website:'',youtube:'',facebook:'',x:''},
   pinnedBadges:[],
   unlockedBadges:[],
   unlockedFrames:[],
@@ -42,31 +44,52 @@ export const PROF_DEFAULT={
 
 export const normalizeProfileMeta=raw=>{
   const r=raw&&typeof raw==='object'?raw:{};
-  const safePinned=Array.isArray(r.pinnedBadges)?r.pinnedBadges.slice(0,3):[];
-  const safeFeatured=Array.isArray(r.featuredRecipeIds)?r.featuredRecipeIds.slice(0,6):[];
-  const safePublicCollections=Array.isArray(r.publicCollections)?r.publicCollections.slice(0,3):[];
-  const safeSocialRaw=r.socialLinks&&typeof r.socialLinks==='object'?r.socialLinks:{};
+  const rClean={...r};
+  delete rClean.displayName;
+  delete rClean.chefLevel;
+  delete rClean.heroLayout;
+  const safePinned=Array.isArray(rClean.pinnedBadges)?rClean.pinnedBadges.slice(0,3):[];
+  const safeFeatured=Array.isArray(rClean.featuredRecipeIds)?rClean.featuredRecipeIds.slice(0,5):[];
+  const safePublicCollections=Array.isArray(rClean.publicCollections)?rClean.publicCollections.slice(0,5):[];
+  const safeSocialRaw=rClean.socialLinks&&typeof rClean.socialLinks==='object'?rClean.socialLinks:{};
   const safeSocial={
     instagram:String(safeSocialRaw.instagram||'').trim().slice(0,64),
     tiktok:String(safeSocialRaw.tiktok||'').trim().slice(0,64),
     website:String(safeSocialRaw.website||'').trim().slice(0,140),
+    youtube:String(safeSocialRaw.youtube||'').trim().slice(0,140),
+    facebook:String(safeSocialRaw.facebook||'').trim().slice(0,140),
+    x:String(safeSocialRaw.x||'').trim().slice(0,140),
   };
-  const safePresenceRaw=String(r.presenceStatus||'online').trim().toLowerCase();
+  const safePresenceRaw=String(rClean.presenceStatus||'online').trim().toLowerCase();
   const safePresence=['online','looking_for_team','busy','offline'].includes(safePresenceRaw)?safePresenceRaw:'online';
-  return{
+  const prSrc=rClean.privacy&&typeof rClean.privacy==='object'?rClean.privacy:{};
+  const nSrc=rClean.notifications&&typeof rClean.notifications==='object'?rClean.notifications:{};
+  const out={
     ...PROF_DEFAULT,
-    ...r,
+    ...rClean,
     pinnedBadges:safePinned,
     featuredRecipeIds:safeFeatured,
     publicCollections:safePublicCollections,
     socialLinks:safeSocial,
     presenceStatus:safePresence,
-    profileTag:String(r.profileTag||'').trim().slice(0,28),
-    lookingFor:String(r.lookingFor||'').trim().slice(0,72),
-    profileMilestone:String(r.profileMilestone||'').trim().slice(0,72),
+    profileTag:String(rClean.profileTag||'').trim().slice(0,28),
+    lookingFor:String(rClean.lookingFor||'').trim().slice(0,72),
+    profileMilestone:String(rClean.profileMilestone||'').trim().slice(0,72),
+    privacy:{
+      ignoreFriendInvites:!!prSrc.ignoreFriendInvites,
+      ignoreDmFromStrangers:!!prSrc.ignoreDmFromStrangers,
+    },
+    notifications:{
+      comments:!!(nSrc.comments??PROF_DEFAULT.notifications.comments),
+      dm:!!(nSrc.dm??PROF_DEFAULT.notifications.dm),
+      battle:!!(nSrc.battle??PROF_DEFAULT.notifications.battle),
+      groups:!!(nSrc.groups??PROF_DEFAULT.notifications.groups),
+    },
     // Backward compatibility: legacy nickColor key.
-    color:r.color||r.nickColor||PROF_DEFAULT.color,
+    color:rClean.color||rClean.nickColor||PROF_DEFAULT.color,
   };
+  delete out.heroLayout;
+  return out;
 };
 
 export const getProfileFrameCatalog=()=>[

@@ -1,0 +1,163 @@
+/* Shared profile frame + nickname animations (ProfileHeroCard, recipe cards). Imported once from main.jsx */
+
+@keyframes profileHeroIn {
+  0% {
+    opacity: 0.86;
+    transform: translateY(8px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes profileHeroFrameEmber {
+  0%,
+  100% {
+    filter: brightness(1) drop-shadow(0 0 6px rgba(248, 113, 113, 0.35));
+  }
+  50% {
+    filter: brightness(1.02) drop-shadow(0 0 18px rgba(248, 113, 113, 0.55));
+  }
+}
+
+@keyframes profileHeroFrameNeon {
+  0%,
+  100% {
+    filter: brightness(1) drop-shadow(0 0 8px rgba(34, 211, 238, 0.4));
+  }
+  50% {
+    filter: brightness(1.03) drop-shadow(0 0 22px rgba(34, 211, 238, 0.65));
+  }
+}
+
+@keyframes profileHeroFrameAurora {
+  0%,
+  100% {
+    filter: brightness(1) drop-shadow(0 0 10px rgba(167, 139, 250, 0.35)) drop-shadow(0 0 18px rgba(52, 211, 153, 0.2));
+  }
+  50% {
+    filter: brightness(1.02) drop-shadow(0 0 20px rgba(192, 132, 252, 0.5)) drop-shadow(0 0 14px rgba(56, 189, 248, 0.25));
+  }
+}
+
+@keyframes profileHeroFrameChrono {
+  0%,
+  100% {
+    filter: brightness(1) drop-shadow(0 0 10px rgba(250, 204, 21, 0.35));
+  }
+  50% {
+    filter: brightness(1.04) drop-shadow(0 0 24px rgba(253, 224, 71, 0.55));
+  }
+}
+
+@keyframes profileHeroFrameSapphire {
+  0%,
+  100% {
+    filter: brightness(1) drop-shadow(0 0 10px rgba(59, 130, 246, 0.4));
+  }
+  50% {
+    filter: brightness(1.03) drop-shadow(0 0 22px rgba(96, 165, 250, 0.6));
+  }
+}
+
+@keyframes profileHeroFrameHolo {
+  0% {
+    filter: drop-shadow(0 0 14px rgba(244, 114, 182, 0.45)) drop-shadow(0 0 18px rgba(59, 130, 246, 0.35));
+  }
+  33% {
+    filter: drop-shadow(0 0 16px rgba(52, 211, 153, 0.5)) drop-shadow(0 0 20px rgba(167, 139, 250, 0.4));
+  }
+  66% {
+    filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.45)) drop-shadow(0 0 16px rgba(236, 72, 153, 0.4));
+  }
+  100% {
+    filter: drop-shadow(0 0 14px rgba(244, 114, 182, 0.45)) drop-shadow(0 0 18px rgba(59, 130, 246, 0.35));
+  }
+}
+
+@keyframes profileHeroFrameRose {
+  0%,
+  100% {
+    filter: brightness(1) drop-shadow(0 0 8px rgba(251, 113, 133, 0.4));
+  }
+  50% {
+    filter: brightness(1.02) drop-shadow(0 0 20px rgba(251, 113, 133, 0.58));
+  }
+}
+
+@keyframes rainbow {
+  0% {
+    color: #f87171;
+  }
+  25% {
+    color: #f59e0b;
+  }
+  50% {
+    color: #4ade80;
+  }
+  75% {
+    color: #60a5fa;
+  }
+  100% {
+    color: #f87171;
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes fireNick {
+  0% {
+    color: #e05500;
+    text-shadow: 0 0 3px #ff6600;
+  }
+  100% {
+    color: #f59e0b;
+    text-shadow: 0 0 5px #ff880055;
+  }
+}
+
+@keyframes galaxyNick {
+  0% {
+    color: #c084fc;
+    text-shadow: 0 0 3px #7c3aed55;
+  }
+  50% {
+    color: #818cf8;
+    text-shadow: 0 0 3px #4338ca55;
+  }
+  100% {
+    color: #c084fc;
+    text-shadow: 0 0 3px #7c3aed55;
+  }
+}
+
+.profile-edit-preview-rail {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.profile-edit-preview-rail::-webkit-scrollbar {
+  width: 6px;
+}
+
+.profile-edit-preview-rail::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.profile-edit-preview-rail::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.38);
+  border-radius: 999px;
+}
+
+.profile-edit-preview-rail::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}

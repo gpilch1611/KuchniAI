@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BADGES } from "../constants.js";
 import { getStreakLeaderboard } from "../services/profile.js";
 import {
@@ -12,6 +12,55 @@ import {
   getTabButtonStyle,
 } from "../utils/coreHelpers.js";
 import { getGam } from "../lib/gamState.js";
+import { getAuthorCardChrome, pickAuthorCardMeta } from "../lib/authorCardChrome.js";
+import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion.js";
+
+function mergeRankingRowChrome(C, rowMeta, index, reducedMotion) {
+  const medal = getRankingMedalStyle(C, index);
+  const picked =
+    rowMeta?.authorCardMeta != null ? pickAuthorCardMeta(rowMeta.authorCardMeta) : null;
+  const hasChrome = Boolean(picked?.profileTheme && picked.profileTheme !== "none");
+  if (!hasChrome) {
+    return { rowStyle: medal, chrome: null };
+  }
+  const chrome = getAuthorCardChrome({ profileMeta: picked, C, density: "feed", reducedMotion });
+  const rowStyle = {
+    marginBottom: medal.marginBottom,
+    padding: medal.padding,
+    ...chrome.shell,
+    position: "relative",
+    overflow: "hidden",
+  };
+  return { rowStyle, chrome };
+}
+
+/** Ranking row: medal placement + optional author card theme from `pub`. */
+function RankingChromeRow({ C, index, rowMeta, reducedMotion, children }) {
+  const { rowStyle, chrome } = mergeRankingRowChrome(C, rowMeta, index, reducedMotion);
+  const br = rowStyle.borderRadius != null ? rowStyle.borderRadius : 8;
+  if (!chrome) {
+    return <div style={rowStyle}>{typeof children === "function" ? children(null) : children}</div>;
+  }
+  return (
+    <div style={rowStyle}>
+      {chrome.shellOverlay && <div style={{ ...chrome.shellOverlay, borderRadius: br }} aria-hidden />}
+      {chrome.glossOverlay && <div style={{ ...chrome.glossOverlay, borderRadius: br }} aria-hidden />}
+      <div
+        style={{
+          position: "relative",
+          zIndex: 1,
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          width: "100%",
+          minWidth: 0,
+        }}
+      >
+        {typeof children === "function" ? children(chrome) : children}
+      </div>
+    </div>
+  );
+}
 
 const LEAGUES = [
   { id: "diamond", icon: "💎", name: { pl: "Diament", en: "Diamond" }, color: "#00d4ff", min: 100 },
@@ -23,6 +72,7 @@ const LEAGUES = [
 
 export default function RankingsView({ C, pub, lang }) {
   const pl = lang === "pl";
+  const reducedMotion = usePrefersReducedMotion();
   const [tab, setTab] = useState("recipes");
   const [streakBoard, setStreakBoard] = useState([]);
   useEffect(() => {
@@ -44,6 +94,17 @@ export default function RankingsView({ C, pub, lang }) {
     ...a,
     league: a.league || getLeagueForLikes(0, LEAGUES),
   }));
+  const authorCardMetaByAuthorId = useMemo(() => {
+    const m = new Map();
+    for (const r of pub || []) {
+      const id = r?.authorId;
+      if (!id || r?.authorCardMeta == null) continue;
+      const picked = pickAuthorCardMeta(r.authorCardMeta);
+      if (!picked?.profileTheme || picked.profileTheme === "none") continue;
+      if (!m.has(id)) m.set(id, r.authorCardMeta);
+    }
+    return m;
+  }, [pub]);
   const medal = ["🥇", "🥈", "🥉"];
   return (
     <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px", color: C.tx }}>
@@ -81,37 +142,41 @@ export default function RankingsView({ C, pub, lang }) {
             <div style={{ color: C.mu, textAlign: "center", padding: 24 }}>{pl ? "Brak danych" : "No data"}</div>
           ) : (
             topRecipes.map((r, i) => (
-              <div key={r.id} style={getRankingMedalStyle(C, i)}>
-                <span style={{ fontSize: 18, minWidth: 24 }}>{medal[i] || `${i + 1}.`}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontWeight: 600,
-                      fontSize: 13,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {r.title}
-                  </div>
-                  <div style={{ fontSize: 11, color: C.mu }}>
-                    👤{r.authorName} · {Object.keys(r.ratings || {}).length} {pl ? "ocen" : "ratings"}
-                  </div>
-                </div>
-                <span
-                  style={{
-                    background: C.am,
-                    color: "#000",
-                    borderRadius: 6,
-                    padding: "3px 8px",
-                    fontWeight: 800,
-                    fontSize: 13,
-                  }}
-                >
-                  ★{avgR(r.ratings)}
-                </span>
-              </div>
+              <RankingChromeRow key={r.id} C={C} index={i} rowMeta={r} reducedMotion={reducedMotion}>
+                {(ch) => (
+                  <>
+                    <span style={{ fontSize: 18, minWidth: 24 }}>{medal[i] || `${i + 1}.`}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontWeight: 600,
+                          fontSize: 13,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          ...(ch?.title || { color: C.tx }),
+                        }}
+                      >
+                        {r.title}
+                      </div>
+                      <div style={{ fontSize: 11, color: ch?.tagMuted ?? C.mu }}>
+                        👤{r.authorName} · {Object.keys(r.ratings || {}).length} {pl ? "ocen" : "ratings"}
+                      </div>
+                    </div>
+                    <span
+                      style={{
+                        borderRadius: 6,
+                        padding: "3px 8px",
+                        fontWeight: 800,
+                        fontSize: 13,
+                        ...(ch?.ratingBadge || { background: C.am, color: "#000" }),
+                      }}
+                    >
+                      ★{avgR(r.ratings)}
+                    </span>
+                  </>
+                )}
+              </RankingChromeRow>
             ))
           )}
         </div>
@@ -121,31 +186,39 @@ export default function RankingsView({ C, pub, lang }) {
           <div style={{ color: C.mu, fontSize: 11, marginBottom: 12 }}>
             {pl ? "Autorzy z największą liczbą polubień" : "Authors sorted by total likes"}
           </div>
-          {authors.map((a, i) => (
-            <div key={a.id} style={getRankingMedalStyle(C, i)}>
-              <span style={{ fontSize: 18, minWidth: 24 }}>{medal[i] || `${i + 1}.`}</span>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{a.name}</div>
-                <div style={{ fontSize: 11, color: C.mu }}>
-                  📖 {a.recipes} {pl ? "przepisów" : "recipes"} · ❤️ {a.likes}
-                </div>
-              </div>
-              {a.ratings.length > 0 && (
-                <span
-                  style={{
-                    background: `${C.bl}22`,
-                    color: C.bl,
-                    borderRadius: 6,
-                    padding: "3px 8px",
-                    fontSize: 11,
-                    fontWeight: 600,
-                  }}
-                >
-                  ★{(a.ratings.reduce((s, v) => s + v, 0) / a.ratings.length).toFixed(1)}
-                </span>
-              )}
-            </div>
-          ))}
+          {authors.map((a, i) => {
+            const ac = authorCardMetaByAuthorId.get(a.id);
+            const rowMeta = ac ? { authorCardMeta: ac } : {};
+            return (
+              <RankingChromeRow key={a.id} C={C} index={i} rowMeta={rowMeta} reducedMotion={reducedMotion}>
+                {(ch) => (
+                  <>
+                    <span style={{ fontSize: 18, minWidth: 24 }}>{medal[i] || `${i + 1}.`}</span>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13, ...(ch?.title || { color: C.tx }) }}>{a.name}</div>
+                      <div style={{ fontSize: 11, color: ch?.tagMuted ?? C.mu }}>
+                        📖 {a.recipes} {pl ? "przepisów" : "recipes"} · ❤️ {a.likes}
+                      </div>
+                    </div>
+                    {a.ratings.length > 0 && (
+                      <span
+                        style={{
+                          background: ch ? `${ch.tagMeat || C.bl}33` : `${C.bl}22`,
+                          color: ch?.tagMeat || C.bl,
+                          borderRadius: 6,
+                          padding: "3px 8px",
+                          fontSize: 11,
+                          fontWeight: 600,
+                        }}
+                      >
+                        ★{(a.ratings.reduce((s, v) => s + v, 0) / a.ratings.length).toFixed(1)}
+                      </span>
+                    )}
+                  </>
+                )}
+              </RankingChromeRow>
+            );
+          })}
         </div>
       )}
       {tab === "likes" && (
@@ -156,35 +229,40 @@ export default function RankingsView({ C, pub, lang }) {
           {topLikes
             .filter((r) => (r.likes?.length || 0) > 0)
             .map((r, i) => (
-              <div key={r.id} style={getRankingMedalStyle(C, i)}>
-                <span style={{ fontSize: 18, minWidth: 24 }}>{medal[i] || `${i + 1}.`}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontWeight: 600,
-                      fontSize: 13,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {r.title}
-                  </div>
-                  <div style={{ fontSize: 11, color: C.mu }}>👤{r.authorName}</div>
-                </div>
-                <span
-                  style={{
-                    background: `${C.rd}22`,
-                    color: C.rd,
-                    borderRadius: 6,
-                    padding: "3px 8px",
-                    fontWeight: 800,
-                    fontSize: 13,
-                  }}
-                >
-                  ❤️{r.likes.length}
-                </span>
-              </div>
+              <RankingChromeRow key={r.id} C={C} index={i} rowMeta={r} reducedMotion={reducedMotion}>
+                {(ch) => (
+                  <>
+                    <span style={{ fontSize: 18, minWidth: 24 }}>{medal[i] || `${i + 1}.`}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontWeight: 600,
+                          fontSize: 13,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          ...(ch?.title || { color: C.tx }),
+                        }}
+                      >
+                        {r.title}
+                      </div>
+                      <div style={{ fontSize: 11, color: ch?.tagMuted ?? C.mu }}>👤{r.authorName}</div>
+                    </div>
+                    <span
+                      style={{
+                        background: `${C.rd}22`,
+                        color: C.rd,
+                        borderRadius: 6,
+                        padding: "3px 8px",
+                        fontWeight: 800,
+                        fontSize: 13,
+                      }}
+                    >
+                      ❤️{r.likes.length}
+                    </span>
+                  </>
+                )}
+              </RankingChromeRow>
             ))}
         </div>
       )}
@@ -299,39 +377,37 @@ export default function RankingsView({ C, pub, lang }) {
           {leagueAuthors.length === 0 ? (
             <div style={{ color: C.mu, textAlign: "center", padding: 24 }}>{pl ? "Brak danych" : "No data"}</div>
           ) : (
-            leagueAuthors.map((a, i) => (
-              <div
-                key={a.id}
-                style={{
-                  background: i === 0 ? `${a.league.color}18` : C.dim,
-                  border: `1px solid ${i === 0 ? `${a.league.color}44` : C.bd}`,
-                  borderRadius: 8,
-                  padding: "9px 12px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  marginBottom: 5,
-                }}
-              >
-                <span style={{ fontSize: 18, minWidth: 24 }}>{a.league.icon}</span>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{a.name}</div>
-                  <div style={{ fontSize: 11, color: C.mu }}>{a.league.name[lang] || a.league.name.pl}</div>
-                </div>
-                <span
-                  style={{
-                    background: `${C.rd}22`,
-                    color: C.rd,
-                    borderRadius: 6,
-                    padding: "3px 8px",
-                    fontWeight: 800,
-                    fontSize: 13,
-                  }}
-                >
-                  ❤️{a.likes}
-                </span>
-              </div>
-            ))
+            leagueAuthors.map((a, i) => {
+              const ac = authorCardMetaByAuthorId.get(a.id);
+              const rowMeta = ac ? { authorCardMeta: ac } : {};
+              return (
+                <RankingChromeRow key={a.id} C={C} index={i} rowMeta={rowMeta} reducedMotion={reducedMotion}>
+                  {(ch) => (
+                    <>
+                      <span style={{ fontSize: 18, minWidth: 24 }}>{a.league.icon}</span>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 600, fontSize: 13, ...(ch?.title || { color: C.tx }) }}>{a.name}</div>
+                        <div style={{ fontSize: 11, color: ch?.tagMuted ?? C.mu }}>
+                          {a.league.name[lang] || a.league.name.pl}
+                        </div>
+                      </div>
+                      <span
+                        style={{
+                          background: `${C.rd}22`,
+                          color: C.rd,
+                          borderRadius: 6,
+                          padding: "3px 8px",
+                          fontWeight: 800,
+                          fontSize: 13,
+                        }}
+                      >
+                        ❤️{a.likes}
+                      </span>
+                    </>
+                  )}
+                </RankingChromeRow>
+              );
+            })
           )}
         </div>
       )}

@@ -54,8 +54,11 @@ export default function PerkShopMdl({
     showcase_plus: "Showcase+ ⭐",
     emblem_season: "Season Emblem 🍃",
     th_mist: "Morning mist 🌫️",
-    app_twilight: "App theme: Deep sea 🌊",
-    app_dawn: "App theme: Mist paper 📄",
+    app_twilight: "App theme: Royal violet 💜",
+    app_dawn: "App theme: Velvet rose 🌸",
+    app_heritage: "App theme: Heritage oak 🪵",
+    app_aurora: "App theme: Aurora teal 🌊",
+    app_graphite: "App theme: Graphite mist ⬛",
   };
   const PERK_DESC_EN = {
     av_chef2: "Exclusive chef avatar",
@@ -88,8 +91,11 @@ export default function PerkShopMdl({
     showcase_plus: "Unlock +2 showcase slots",
     emblem_season: "Seasonal emblem next to nickname",
     th_mist: "Morning mist 🌫️",
-    app_twilight: "Dark navy-cyan full-app palette",
-    app_dawn: "Cool light gray-green paper palette",
+    app_twilight: "Deeper lavender fields, stronger borders — premium light palette",
+    app_dawn: "Warmer rose wash with higher contrast — premium light palette",
+    app_heritage: "Warm parchment and bronze accents for the whole app",
+    app_aurora: "Cool teal and crisp surfaces for the whole app",
+    app_graphite: "Cool grey steel tones with clear structure for the whole app",
   };
   const PKG_NAME_EN = {
     pkg_zloty_kucharz: "Golden Chef 👑",

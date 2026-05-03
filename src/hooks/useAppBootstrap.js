@@ -18,6 +18,8 @@ import {
 
 } from '../lib/api.js';
 
+import { debugAgentLog } from '../lib/debugAgentLog.js';
+import { patchOwnRecipesAuthorCardMeta } from '../lib/patchPubAuthorCardMeta.js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
 
 import { refreshMyCommentsCount } from './useNotificationsState.js';
@@ -68,18 +70,27 @@ export function useAppBootstrap(config) {
 
         config.archiveDayNut();
 
-        const pubR = await withTimeout(
-          getPublicRecipes(),
-          BOOT_TIMEOUT_MS.publicFeed,
-          'publicFeed'
-        );
-
-        if (!alive) return;
-
-        config.setPub(pubR);
-        config.setBootStatus?.((prev) => ({ ...(prev || {}), publicFeed: 'ok' }));
-
-
+        /** Restore JWT into the Supabase client before the first public feed (authorCardMeta + RLS depend on role). */
+        let prePubSess = null;
+        if (isSupabaseConfigured) {
+          try {
+            const { data } = await supabase.auth.getSession();
+            prePubSess = data?.session ?? null;
+          } catch {
+            /* ignore */
+          }
+        }
+        // #region agent log
+        debugAgentLog({
+          location: 'useAppBootstrap.js',
+          message: 'pre_pub_session',
+          data: {
+            hasJwt: !!prePubSess?.access_token,
+            uid: prePubSess?.user?.id ? String(prePubSess.user.id).slice(0, 8) : '',
+          },
+          hypothesisId: 'H_boot_order',
+        });
+        // #endregion
 
         const sessionUser = await withTimeout(
           getCurrentUser(),
@@ -89,18 +100,44 @@ export function useAppBootstrap(config) {
 
         if (!alive) return;
 
+        if (sessionUser) {
+          config.setSess(sessionUser);
+          config.setBootStatus?.((prev) => ({ ...(prev || {}), session: 'ok', userData: 'loading' }));
+        } else {
+          config.setSess(false);
+          config.setBootStatus?.((prev) => ({ ...(prev || {}), session: 'guest', userData: 'idle' }));
+        }
 
+        config.setBootStatus?.((prev) => ({ ...(prev || {}), publicFeed: 'loading' }));
+
+        const pubR = await withTimeout(
+          getPublicRecipes(),
+          BOOT_TIMEOUT_MS.publicFeed,
+          'publicFeed'
+        );
+
+        if (!alive) return;
+
+        config.setPub(pubR);
+        // #region agent log
+        if (pubR?.length) {
+          const s0 = pubR[0];
+          debugAgentLog({ location: 'useAppBootstrap.js', message: 'pub_loaded', data: { pubN: pubR.length, t0: s0?.authorCardMeta?.profileTheme, aid0: s0?.authorId }, hypothesisId: 'H5' });
+        }
+        // #endregion
+        config.setBootStatus?.((prev) => ({ ...(prev || {}), publicFeed: 'ok' }));
 
         if (sessionUser) {
-          config.setBootStatus?.((prev) => ({ ...(prev || {}), session: 'ok', userData: 'loading' }));
 
-          await withTimeout(
+          const mergedProf = await withTimeout(
             config.syncProfileMetaToLocal(sessionUser.id),
             BOOT_TIMEOUT_MS.profileSync,
             'profileSync'
           );
 
           if (!alive) return;
+
+          patchOwnRecipesAuthorCardMeta(config.setPub, sessionUser.id, mergedProf || {});
 
 
 
@@ -152,8 +189,6 @@ export function useAppBootstrap(config) {
 
           }
 
-          config.setSess(sessionUser);
-
           config.setView('my');
 
 
@@ -187,11 +222,6 @@ export function useAppBootstrap(config) {
 
           config.setNc(notificationsCount);
           config.setBootStatus?.((prev) => ({ ...(prev || {}), userData: 'ok' }));
-
-        } else {
-
-          config.setSess(false);
-          config.setBootStatus?.((prev) => ({ ...(prev || {}), session: 'guest', userData: 'idle' }));
 
         }
 

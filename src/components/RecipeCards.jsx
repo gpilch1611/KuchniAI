@@ -1,8 +1,10 @@
 /* ── KAFELKI I WIERSZE PRZEPISÓW ────────────────────────────── */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Tag, AdInline } from './ui.jsx';
 import { FT, ME } from '../constants.js';
 import { avgR } from '../utils.js';
+import { getAuthorCardChrome, pickAuthorCardMeta } from '../lib/authorCardChrome.js';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion.js';
 
 /* pasek makro (kcal + białko/węgle/tłuszcze) */
 export function MacCard({C,r,t}){
@@ -43,11 +45,27 @@ export function SvcSlider({C,t,base,svc,onChange}){
 }
 
 /* wiersz przepisu (widok listy) */
-export function RRow({C,t,r,lang,active,isPub,idx,showAd,dark,onClick,onViewUser,getRecipeTitleForLang}){
+export function RRow({C,t,r,lang,active,isPub,idx,showAd,dark,onClick,onViewUser,getRecipeTitleForLang,themeDensity='feed'}){
   const [hov,setHov]=useState(false);
   const [focus,setFocus]=useState(false);
+  const reducedMotion=usePrefersReducedMotion();
+  const chrome=useMemo(()=>{
+    if(!isPub||!r.authorCardMeta)return null;
+    const picked=pickAuthorCardMeta(r.authorCardMeta);
+    return getAuthorCardChrome({profileMeta:picked,C,density:themeDensity,reducedMotion});
+  },[isPub,r.authorCardMeta,C,reducedMotion,themeDensity]);
+  const accent=chrome?.rowAccentBorder||C.am;
   const rating=isPub?avgR(r.ratings):r.rating;
   const recipeTitle=getRecipeTitleForLang?getRecipeTitleForLang(r,lang):r.title;
+  const titleStyle={
+    fontWeight:600,
+    fontSize:13,
+    marginBottom:1,
+    overflow:'hidden',
+    textOverflow:'ellipsis',
+    whiteSpace:'nowrap',
+    ...(active?{color:C.am}:chrome?.title?{...chrome.title}:{color:C.tx}),
+  };
   return(<>
     {showAd&&idx>0&&idx%6===0&&<AdInline C={C} dark={dark}/>}
     <div
@@ -60,13 +78,13 @@ export function RRow({C,t,r,lang,active,isPub,idx,showAd,dark,onClick,onViewUser
       onBlur={()=>setFocus(false)}
       onMouseEnter={()=>setHov(true)}
       onMouseLeave={()=>setHov(false)}
-      style={{display:'flex',gap:9,padding:'9px 12px',cursor:'pointer',background:active?`${C.am}10`:hov?C.hov:'transparent',borderLeft:`3px solid ${active?C.am:hov?C.am+'44':'transparent'}`,borderBottom:`1px solid ${C.bd}`,transition:'all .12s',boxShadow:focus?`inset 0 0 0 2px ${C.am}44`:'none'}}
+      style={{display:'flex',gap:9,padding:'9px 12px',cursor:'pointer',background:active?`${C.am}10`:hov?C.hov:'transparent',borderLeft:`3px solid ${active?accent:hov?(chrome?accent:C.am+'44'):'transparent'}`,borderBottom:`1px solid ${C.bd}`,transition:'all .12s',boxShadow:focus?`inset 0 0 0 2px ${C.am}44`:'none'}}
     >
       <div style={{width:54,height:54,borderRadius:9,overflow:'hidden',flexShrink:0,background:C.dim,display:'flex',alignItems:'center',justifyContent:'center',border:`1px solid ${C.bd}`}}>
         {r.photo?<img src={r.photo} alt={recipeTitle} loading="lazy" decoding="async" style={{width:'100%',height:'100%',objectFit:'cover'}}/>:<span style={{fontSize:22}}>{ME[r.meatType]||'🍽️'}</span>}
       </div>
       <div style={{flex:1,minWidth:0}}>
-        <div style={{fontWeight:600,fontSize:13,marginBottom:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:active?C.am:C.tx}}>{recipeTitle}</div>
+        <div style={titleStyle}>{recipeTitle}</div>
         {isPub&&(
           <button type="button" onClick={e=>{e.stopPropagation();onViewUser&&onViewUser({id:r.authorId,username:r.authorName});}}
             onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.stopPropagation();}}}
@@ -75,11 +93,11 @@ export function RRow({C,t,r,lang,active,isPub,idx,showAd,dark,onClick,onViewUser
           </button>
         )}
         <div style={{display:'flex',gap:3,flexWrap:'wrap',alignItems:'center'}}>
-          <Tag c={C.am} sm>⏱{r.timeMinutes}{t.min}</Tag>
-          <Tag c={C.bl} sm>{t[r.meatType]||r.meatType}</Tag>
-          {r.calories&&<Tag c={C.mu} sm>{r.calories}{t.kcal}</Tag>}
+          <Tag c={chrome?.tagTime||C.am} sm>⏱{r.timeMinutes}{t.min}</Tag>
+          <Tag c={chrome?.tagMeat||C.bl} sm>{t[r.meatType]||r.meatType}</Tag>
+          {r.calories&&<Tag c={chrome?.tagMuted||C.mu} sm>{r.calories}{t.kcal}</Tag>}
           {isPub&&r.likes?.length>0&&<Tag c={C.rd} sm>❤️{r.likes.length}</Tag>}
-          {rating!=null&&<span style={{marginLeft:'auto',background:C.am,color:'#000',borderRadius:5,padding:'1px 6px',fontSize:11,fontWeight:800}}>★{rating}</span>}
+          {rating!=null&&<span style={{marginLeft:'auto',...chrome?.ratingBadge,background:chrome?.ratingBadge?.background||C.am,color:chrome?.ratingBadge?.color||'#000'}}>★{rating}</span>}
         </div>
         {r.tags?.length>0&&<div style={{fontSize:10,color:C.pu,marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.tags.slice(0,3).join(' ')}</div>}
       </div>
@@ -88,11 +106,48 @@ export function RRow({C,t,r,lang,active,isPub,idx,showAd,dark,onClick,onViewUser
 }
 
 /* kafelek przepisu (widok siatki) */
-export function RCard({C,t,r,lang,isPub,idx,showAd,dark,onClick,onViewUser,getRecipeTitleForLang}){
+export function RCard({C,t,r,lang,isPub,idx,showAd,dark,onClick,onViewUser,getRecipeTitleForLang,themeDensity='feed'}){
   const [hov,setHov]=useState(false);
   const [focus,setFocus]=useState(false);
+  const reducedMotion=usePrefersReducedMotion();
+  const chrome=useMemo(()=>{
+    if(!isPub||!r.authorCardMeta)return null;
+    const picked=pickAuthorCardMeta(r.authorCardMeta);
+    return getAuthorCardChrome({profileMeta:picked,C,density:themeDensity,reducedMotion});
+  },[isPub,r.authorCardMeta,C,reducedMotion,themeDensity]);
   const rating=isPub?avgR(r.ratings):r.rating;
   const recipeTitle=getRecipeTitleForLang?getRecipeTitleForLang(r,lang):r.title;
+  const boxShadow=focus
+    ?`0 0 0 2px ${C.am}44`
+    :hov
+      ?chrome
+        ?`${chrome.shell.boxShadow}, 0 10px 26px rgba(0,0,0,0.22)`
+        :'0 8px 24px rgba(0,0,0,0.18)'
+      :chrome?.shell.boxShadow||'none';
+  const outerStyle=chrome
+    ?{
+        ...chrome.shell,
+        cursor:'pointer',
+        transition:'all .18s',
+        transform:hov?'translateY(-3px)':'none',
+        boxShadow,
+        display:'flex',
+        flexDirection:'column',
+      }
+    :{
+        background:C.card,
+        border:`1px solid ${hov?C.am+'66':C.am+'40'}`,
+        borderRadius:12,
+        cursor:'pointer',
+        overflow:'hidden',
+        transition:'all .18s',
+        transform:hov?'translateY(-3px)':'none',
+        boxShadow,
+        display:'flex',
+        flexDirection:'column',
+        position:'relative',
+      };
+  const titleLineStyle={fontFamily:FT,fontWeight:600,fontSize:13,lineHeight:1.3,overflow:'hidden',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',...(chrome?.title||{color:C.am})};
   return(<>
     {showAd&&idx>0&&idx%12===0&&<AdInline C={C} dark={dark}/>}
     <div
@@ -105,17 +160,20 @@ export function RCard({C,t,r,lang,isPub,idx,showAd,dark,onClick,onViewUser,getRe
       onBlur={()=>setFocus(false)}
       onMouseEnter={()=>setHov(true)}
       onMouseLeave={()=>setHov(false)}
-      style={{background:C.card,border:`1px solid ${hov?C.am+'66':C.bd}`,borderRadius:12,cursor:'pointer',overflow:'hidden',transition:'all .18s',transform:hov?'translateY(-3px)':'none',boxShadow:focus?`0 0 0 2px ${C.am}44`:(hov?'0 8px 24px rgba(0,0,0,0.18)':'none'),display:'flex',flexDirection:'column'}}
+      style={outerStyle}
     >
-      <div style={{height:140,background:C.dim,display:'flex',alignItems:'center',justifyContent:'center',overflow:'hidden',flexShrink:0,position:'relative'}}>
+      {chrome?.shellOverlay?<div style={chrome.shellOverlay} aria-hidden/>:null}
+      {chrome?.glossOverlay?<div style={chrome.glossOverlay} aria-hidden/>:null}
+      <div style={{position:'relative',zIndex:1,display:'flex',flexDirection:'column',flex:1,minHeight:0}}>
+      <div style={{height:140,background:chrome?.mediaAreaBg||C.dim,display:'flex',alignItems:'center',justifyContent:'center',overflow:'hidden',flexShrink:0,position:'relative'}}>
         {r.photo
           ?<><img src={r.photo} alt={recipeTitle} loading="lazy" decoding="async" style={{width:'100%',height:'100%',objectFit:'cover'}}/><div style={{position:'absolute',bottom:0,left:0,right:0,height:48,background:'linear-gradient(to top,rgba(0,0,0,0.55),transparent)'}}/></>
           :<span style={{fontSize:48,opacity:0.85}}>{ME[r.meatType]||'🍽️'}</span>}
-        {rating!=null&&<span style={{position:'absolute',top:7,right:7,background:C.am,color:'#000',borderRadius:6,padding:'2px 6px',fontSize:11,fontWeight:800,boxShadow:'0 2px 6px rgba(0,0,0,0.3)'}}>★{rating}</span>}
+        {rating!=null&&<span style={{position:'absolute',top:7,right:7,...chrome?.ratingBadge,background:chrome?.ratingBadge?.background||C.am,color:chrome?.ratingBadge?.color||'#000'}}>★{rating}</span>}
         {isPub&&r.likes?.length>0&&<span style={{position:'absolute',top:7,left:7,background:'rgba(0,0,0,0.55)',color:'#fff',borderRadius:6,padding:'2px 6px',fontSize:10}}>❤️{r.likes.length}</span>}
       </div>
       <div style={{padding:'10px 12px',flex:1,display:'flex',flexDirection:'column',gap:3}}>
-        <div style={{fontFamily:FT,fontWeight:600,fontSize:13,lineHeight:1.3,color:C.tx,overflow:'hidden',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical'}}>{recipeTitle}</div>
+        <div style={titleLineStyle}>{recipeTitle}</div>
         {isPub&&(
           <button type="button" onClick={e=>{e.stopPropagation();onViewUser&&onViewUser({id:r.authorId,username:r.authorName});}}
             onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.stopPropagation();}}}
@@ -125,10 +183,11 @@ export function RCard({C,t,r,lang,isPub,idx,showAd,dark,onClick,onViewUser,getRe
         )}
         {r.tags?.length>0&&<div style={{fontSize:10,color:C.pu,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.tags.slice(0,3).join(' ')}</div>}
         <div style={{display:'flex',gap:3,flexWrap:'wrap',marginTop:'auto',paddingTop:6}}>
-          <Tag c={C.am} sm>⏱{r.timeMinutes}{t.min}</Tag>
-          <Tag c={C.bl} sm>{t[r.meatType]||r.meatType}</Tag>
-          {r.calories&&<Tag c={C.mu} sm>{r.calories}{t.kcal}</Tag>}
+          <Tag c={chrome?.tagTime||C.am} sm>⏱{r.timeMinutes}{t.min}</Tag>
+          <Tag c={chrome?.tagMeat||C.bl} sm>{t[r.meatType]||r.meatType}</Tag>
+          {r.calories&&<Tag c={chrome?.tagMuted||C.mu} sm>{r.calories}{t.kcal}</Tag>}
         </div>
+      </div>
       </div>
     </div>
   </>);

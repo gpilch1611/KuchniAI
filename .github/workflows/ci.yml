@@ -28,6 +28,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Typecheck
+        run: npm run typecheck
+
       - name: Install Playwright browsers
         run: npx playwright install chromium --with-deps
 
@@ -35,6 +38,7 @@ jobs:
         run: npm run test -- --run
 
       # Without secrets, playwright.config skips tests/e2e/live-sync (those tests need a real login).
+      # Set repository Secrets E2E_USERNAME + E2E_PASSWORD — see docs/DEPLOY.md §6.
       - name: E2E tests
         env:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}

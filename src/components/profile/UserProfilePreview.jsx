@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FB, LEAGUES, LAYOUT, ME, TIERS } from "../../constants.js";
+import { FB, LAYOUT, TIERS } from "../../constants.js";
 import { getScopedProfApp, saveScopedProfApp } from "../../lib/profileAppScopedStorage.js";
 import {
   getProfileMeta,
@@ -7,9 +7,15 @@ import {
   setModerator,
   updateFollowRelation,
 } from "../../services/profile.js";
-import { createReport } from "../../services/social.js";
+import {
+  createReport,
+  getFriendStatusWith,
+  respondFriendRequest,
+  sendFriendRequest,
+} from "../../services/social.js";
 import { getReportsLocal, saveReportsLocal } from "../../lib/reportsLocal.js";
-import { gId, getLeagueForLikes, normalizeProfileMeta } from "../../utils/coreHelpers.js";
+import { gId, normalizeProfileMeta } from "../../utils/coreHelpers.js";
+import { debugAgentLog } from "../../lib/debugAgentLog.js";
 import ProfileHeroCard from "./ProfileHeroCard.jsx";
 
 /** Light popup when clicking user nick / avatar. */
@@ -81,6 +87,9 @@ export default function UserProfilePreview({
             }),
           );
         } else {
+          // #region agent log
+          debugAgentLog({ location: 'UserProfilePreview.jsx:getProfileMeta', message: 'other_user', data: { uid, sessId: sess?.id, theme: remote.profileTheme, keyCount: Object.keys(raw || {}).length }, hypothesisId: 'H3' });
+          // #endregion
           setRemProf(remote);
         }
       })
@@ -94,7 +103,6 @@ export default function UserProfilePreview({
       mounted = false;
     };
   }, [uid, pl, sess?.id]);
-  const league = getLeagueForLikes(totalLikes, LEAGUES);
   const isMe = sess?.id === uid;
   const mods = () => {
     try {
@@ -107,8 +115,31 @@ export default function UserProfilePreview({
   const viewerIsAdmin = !!sess?.isAdmin;
   const targetIsAdmin = !!remProf?.isAdmin;
   const [followBusy, setFollowBusy] = useState(false);
+  const [friendStatus, setFriendStatus] = useState({
+    outgoing_pending: false,
+    incoming_pending: false,
+    friends: false,
+  });
+  const [friendBusy, setFriendBusy] = useState(false);
   const isFollowing = Array.isArray(remProf?.followers) ? remProf.followers.includes(sess?.id) : false;
-  const followerCount = (remProf?.followers || []).length;
+
+  useEffect(() => {
+    if (!sess?.id || !uid || sess.id === uid) {
+      setFriendStatus({ outgoing_pending: false, incoming_pending: false, friends: false });
+      return undefined;
+    }
+    let mounted = true;
+    getFriendStatusWith(uid)
+      .then((s) => {
+        if (mounted) setFriendStatus(s);
+      })
+      .catch(() => {
+        if (mounted) setFriendStatus({ outgoing_pending: false, incoming_pending: false, friends: false });
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [sess?.id, uid]);
   const toggleFollow = async () => {
     if (!sess?.id || !uid || sess.id === uid || followBusy) return;
     setFollowBusy(true);
@@ -141,6 +172,197 @@ export default function UserProfilePreview({
       setFollowBusy(false);
     }
   };
+
+  const onSendFriend = async () => {
+    if (!sess?.id || !uid || friendBusy || isMe) return;
+    setFriendBusy(true);
+    try {
+      await sendFriendRequest(uid);
+      setFriendStatus((prev) => ({ ...prev, outgoing_pending: true }));
+      setProfileMsg({ type: "ok", text: pl ? "Zaproszenie wysłane." : "Friend request sent." });
+    } catch (e) {
+      const c = e?.code;
+      if (c === "friend_blocked")
+        setProfileMsg({ type: "warn", text: pl ? "Nie możesz wysłać zaproszenia (blokada)." : "Cannot send request (blocked)." });
+      else if (c === "already_friends")
+        setProfileMsg({ type: "ok", text: pl ? "Już jesteście znajomymi." : "Already friends." });
+      else if (c === "incoming_pending_respond_first")
+        setProfileMsg({
+          type: "warn",
+          text: pl
+            ? "Ta osoba zaprosiła Cię wcześniej — zaakceptuj lub odrzuć zaproszenie."
+            : "They already sent you a request — accept or decline first.",
+        });
+      else setProfileMsg({ type: "warn", text: pl ? "Nie udało się wysłać zaproszenia." : "Could not send friend request." });
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const onRespondFriend = async (accept) => {
+    if (!sess?.id || !uid || friendBusy || isMe) return;
+    setFriendBusy(true);
+    try {
+      await respondFriendRequest(uid, accept);
+      setFriendStatus({
+        outgoing_pending: false,
+        incoming_pending: false,
+        friends: !!accept,
+      });
+      setProfileMsg({
+        type: "ok",
+        text: accept ? (pl ? "Jesteście teraz znajomymi!" : "You are now friends.") : pl ? "Zaproszenie odrzucone." : "Request declined.",
+      });
+    } catch {
+      setProfileMsg({ type: "warn", text: pl ? "Nie udało się przetworzyć zaproszenia." : "Could not process friend request." });
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const profileHeroActions =
+    sess && !isMe ? (
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%", alignItems: "stretch" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "center" }}>
+          <button
+            type="button"
+            onClick={toggleFollow}
+            disabled={followBusy}
+            style={{
+              flex: "1 1 120px",
+              minWidth: 0,
+              background: isFollowing ? `${C.gr}14` : `${C.am}16`,
+              color: isFollowing ? C.gr : C.am,
+              border: `1px solid ${isFollowing ? C.gr + "44" : C.am + "44"}`,
+              borderRadius: 8,
+              padding: "6px",
+              cursor: followBusy ? "not-allowed" : "pointer",
+              fontSize: 12,
+              fontFamily: FB,
+              fontWeight: 700,
+              opacity: followBusy ? 0.7 : 1,
+            }}
+          >
+            {followBusy ? (pl ? "…" : "…") : isFollowing ? (pl ? "✓ Obserwujesz" : "✓ Following") : pl ? "＋ Obserwuj" : "＋ Follow"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onOpenDMUser &&
+                onOpenDMUser({
+                  id: uid,
+                  username,
+                  starterText: pl
+                    ? "Hej! Wpadłem na Twój profil i chętnie pogadam o przepisach 👋"
+                    : "Hey! I found your profile and would love to chat about recipes 👋",
+                });
+              setProfileMsg({ type: "ok", text: pl ? "Otwieram rozmowę PW." : "Opening DM." });
+            }}
+            style={{
+              flex: "1 1 120px",
+              minWidth: 0,
+              background: `${C.bl}14`,
+              color: C.bl,
+              border: `1px solid ${C.bl}33`,
+              borderRadius: 8,
+              padding: "6px",
+              cursor: "pointer",
+              fontSize: 12,
+              fontFamily: FB,
+              fontWeight: 600,
+            }}
+          >
+            {pl ? "✉️ PW" : "✉️ DM"}
+          </button>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "center" }}>
+          {friendStatus.friends ? (
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                fontFamily: FB,
+                color: C.gr,
+                padding: "6px 10px",
+                borderRadius: 8,
+                border: `1px solid ${C.gr}44`,
+                background: `${C.gr}14`,
+                textAlign: "center",
+                width: "100%",
+              }}
+            >
+              {pl ? "Znajomi" : "Friends"}
+            </span>
+          ) : friendStatus.incoming_pending ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onRespondFriend(true)}
+                disabled={friendBusy}
+                style={{
+                  flex: 1,
+                  background: `${C.gr}18`,
+                  color: C.gr,
+                  border: `1px solid ${C.gr}44`,
+                  borderRadius: 8,
+                  padding: "6px",
+                  cursor: friendBusy ? "not-allowed" : "pointer",
+                  fontWeight: 700,
+                  fontSize: 12,
+                  fontFamily: FB,
+                }}
+              >
+                {friendBusy ? "…" : pl ? "✓ Akceptuj" : "✓ Accept"}
+              </button>
+              <button
+                type="button"
+                onClick={() => onRespondFriend(false)}
+                disabled={friendBusy}
+                style={{
+                  flex: 1,
+                  background: `${C.mu}18`,
+                  color: C.mu,
+                  border: `1px solid ${C.bd}`,
+                  borderRadius: 8,
+                  padding: "6px",
+                  cursor: friendBusy ? "not-allowed" : "pointer",
+                  fontWeight: 700,
+                  fontSize: 12,
+                  fontFamily: FB,
+                }}
+              >
+                {pl ? "Odrzuć" : "Decline"}
+              </button>
+            </>
+          ) : friendStatus.outgoing_pending ? (
+            <span style={{ fontSize: 12, fontWeight: 600, fontFamily: FB, color: C.mu, padding: "6px", textAlign: "center", width: "100%" }}>
+              {pl ? "Zaproszenie wysłane" : "Request pending"}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onSendFriend}
+              disabled={friendBusy}
+              style={{
+                width: "100%",
+                background: `${C.pu}18`,
+                color: C.pu,
+                border: `1px solid ${C.pu}44`,
+                borderRadius: 8,
+                padding: "6px",
+                cursor: friendBusy ? "not-allowed" : "pointer",
+                fontWeight: 700,
+                fontSize: 12,
+                fontFamily: FB,
+              }}
+            >
+              {friendBusy ? "…" : pl ? "＋ Znajomy" : "＋ Add friend"}
+            </button>
+          )}
+        </div>
+      </div>
+    ) : null;
+
   const doReport = async () => {
     if (reported) return;
     const payload = {
@@ -185,9 +407,6 @@ export default function UserProfilePreview({
     });
 
   const backdropBg = "rgba(0,0,0,0.76)";
-  const metaNorm = normalizeProfileMeta(remProf || {});
-  const bioText = (metaNorm.bio || "").trim();
-  const introText = (metaNorm.proIntro || "").trim();
 
   return (
     <div
@@ -274,92 +493,10 @@ export default function UserProfilePreview({
             isAdmin={targetIsAdmin}
             isModerator={mods().includes(uid)}
             isFamily={remoteTier === "family"}
+            followerCount={(remProf?.followers || []).length}
             stats={{ recipes: userPub.length, likes: totalLikes, rating: avgRating || "—" }}
+            heroActions={profileHeroActions}
           />
-        )}
-        {!remLoading && !remErr && (introText || bioText) && (
-          <div
-            style={{
-              marginTop: 12,
-              padding: "10px 12px",
-              background: C.dim,
-              borderRadius: 10,
-              border: `1px solid ${C.bd}`,
-            }}
-          >
-            {introText ? (
-              <div style={{ fontSize: 11, color: C.am, fontWeight: 700, marginBottom: bioText ? 6 : 0, fontFamily: FB }}>{introText}</div>
-            ) : null}
-            {bioText ? (
-              <div style={{ fontSize: 12, color: C.tx, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: FB }}>{bioText}</div>
-            ) : null}
-          </div>
-        )}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexWrap: "wrap",
-            gap: 8,
-            margin: "8px 0 12px",
-            padding: 0,
-            background: "transparent",
-            borderRadius: 0,
-            border: "none",
-          }}
-        >
-          <div style={{ fontSize: 12, color: league.color, fontWeight: 600 }}>
-            {league.icon} {league.name[lang] || league.name.pl}
-          </div>
-          {!isMe && (
-            <span style={{ fontSize: 10, background: `${C.bl}18`, color: C.bl, borderRadius: 4, padding: "1px 6px", fontWeight: 700 }}>
-              👥 {followerCount}
-            </span>
-          )}
-          {targetIsAdmin && (
-            <span style={{ fontSize: 10, background: `${C.rd}22`, color: C.rd, borderRadius: 4, padding: "1px 6px", fontWeight: 700 }}>ADMIN</span>
-          )}
-          {remoteTier === "family" && !targetIsAdmin && (
-            <span style={{ fontSize: 10, background: "#c084fc22", color: "#c084fc", borderRadius: 4, padding: "1px 6px", fontWeight: 700 }}>FAMILY</span>
-          )}
-          {remoteTier !== "family" && !targetIsAdmin && mods().includes(uid) && (
-            <span style={{ fontSize: 10, background: `${C.am}22`, color: C.am, borderRadius: 4, padding: "1px 6px", fontWeight: 700 }}>MOD</span>
-          )}
-        </div>
-        {userPub.slice(0, 3).map((r) => (
-          <div
-            key={r.id}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 7,
-              padding: "5px 8px",
-              background: C.dim,
-              borderRadius: 7,
-              marginBottom: 4,
-              border: `1px solid ${C.bd}`,
-            }}
-          >
-            <span style={{ fontSize: 15 }}>{ME[r.meatType] || "🍽️"}</span>
-            <span style={{ fontSize: 12, color: C.tx, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.title}</span>
-            <span style={{ fontSize: 10, color: C.mu }}>❤️{r.likes?.length || 0}</span>
-          </div>
-        ))}
-        {!userPub.length && (
-          <div
-            style={{
-              fontSize: 12,
-              color: C.mu,
-              textAlign: "center",
-              padding: "8px 0 2px",
-              background: "transparent",
-              borderRadius: 0,
-              border: "none",
-            }}
-          >
-            {pl ? "Brak publicznych przepisów." : "No public recipes yet."}
-          </div>
         )}
         <button
           onClick={() => onViewFull && onViewFull()}
@@ -396,52 +533,6 @@ export default function UserProfilePreview({
                 {profileMsg.text}
               </div>
             )}
-            <button
-              onClick={toggleFollow}
-              disabled={followBusy}
-              style={{
-                width: "100%",
-                background: isFollowing ? `${C.gr}14` : `${C.am}16`,
-                color: isFollowing ? C.gr : C.am,
-                border: `1px solid ${isFollowing ? C.gr + "44" : C.am + "44"}`,
-                borderRadius: 8,
-                padding: "6px",
-                cursor: followBusy ? "not-allowed" : "pointer",
-                fontSize: 12,
-                fontFamily: FB,
-                fontWeight: 700,
-                opacity: followBusy ? 0.7 : 1,
-              }}
-            >
-              {followBusy ? (pl ? "Zapisywanie..." : "Saving...") : isFollowing ? (pl ? "✓ Obserwujesz" : "✓ Following") : pl ? "＋ Obserwuj" : "＋ Follow"}
-            </button>
-            <button
-              onClick={() => {
-                onOpenDMUser &&
-                  onOpenDMUser({
-                    id: uid,
-                    username,
-                    starterText: pl
-                      ? "Hej! Wpadłem na Twój profil i chętnie pogadam o przepisach 👋"
-                      : "Hey! I found your profile and would love to chat about recipes 👋",
-                  });
-                setProfileMsg({ type: "ok", text: pl ? "Otwieram rozmowę PW." : "Opening DM." });
-              }}
-              style={{
-                width: "100%",
-                background: `${C.bl}14`,
-                color: C.bl,
-                border: `1px solid ${C.bl}33`,
-                borderRadius: 8,
-                padding: "6px",
-                cursor: "pointer",
-                fontSize: 12,
-                fontFamily: FB,
-                fontWeight: 600,
-              }}
-            >
-              {pl ? "✉️ Napisz PW" : "✉️ Send DM"}
-            </button>
             {!viewerIsMod && (
               <button
                 onClick={doReport}
