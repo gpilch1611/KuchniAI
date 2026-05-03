@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { FB, LEAGUES, LAYOUT, ME, TIERS } from "../../constants.js";
 import { getScopedProfApp, saveScopedProfApp } from "../../lib/profileAppScopedStorage.js";
 import {
@@ -10,7 +10,6 @@ import {
 import { createReport } from "../../services/social.js";
 import { getReportsLocal, saveReportsLocal } from "../../lib/reportsLocal.js";
 import { gId, getLeagueForLikes, normalizeProfileMeta } from "../../utils/coreHelpers.js";
-import { getProfileShellChrome } from "../../lib/profileShellChrome.js";
 import ProfileHeroCard from "./ProfileHeroCard.jsx";
 
 /** Light popup when clicking user nick / avatar. */
@@ -110,8 +109,6 @@ export default function UserProfilePreview({
   const [followBusy, setFollowBusy] = useState(false);
   const isFollowing = Array.isArray(remProf?.followers) ? remProf.followers.includes(sess?.id) : false;
   const followerCount = (remProf?.followers || []).length;
-  const shell = useMemo(() => getProfileShellChrome(normalizeProfileMeta(remProf || {}), C), [remProf, C]);
-
   const toggleFollow = async () => {
     if (!sess?.id || !uid || sess.id === uid || followBusy) return;
     setFollowBusy(true);
@@ -187,9 +184,7 @@ export default function UserProfilePreview({
       text: pl ? `Wyrzucono ${username} z czatu (lokalnie).` : `Kicked ${username} from chat (local).`,
     });
 
-  const backdropBg = shell.hasTheme
-    ? `linear-gradient(rgba(0,0,0,0.72), rgba(0,0,0,0.88)), ${shell.pageTintSoft}`
-    : "rgba(0,0,0,0.76)";
+  const backdropBg = "rgba(0,0,0,0.76)";
   const metaNorm = normalizeProfileMeta(remProf || {});
   const bioText = (metaNorm.bio || "").trim();
   const introText = (metaNorm.proIntro || "").trim();
@@ -216,15 +211,15 @@ export default function UserProfilePreview({
           top: "50%",
           left: "50%",
           transform: "translate(-50%,-50%)",
-          background: shell.modalPanelBg,
-          border: shell.modalPanelBorder,
+          background: C.card,
+          border: `1px solid ${C.bd}`,
           borderRadius: 16,
           padding: "16px",
           width: 420,
           maxWidth: "min(92vw, calc(100% - 24px))",
           maxHeight: "min(86vh, calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px))",
           overflowY: "auto",
-          boxShadow: shell.modalPanelShadow,
+          boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
           zIndex: LAYOUT.profileOverlayZ + 1,
           WebkitOverflowScrolling: "touch",
         }}
@@ -287,9 +282,9 @@ export default function UserProfilePreview({
             style={{
               marginTop: 12,
               padding: "10px 12px",
-              background: shell.surfaceMuted,
+              background: C.dim,
               borderRadius: 10,
-              border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+              border: `1px solid ${C.bd}`,
             }}
           >
             {introText ? (
@@ -308,10 +303,10 @@ export default function UserProfilePreview({
             flexWrap: "wrap",
             gap: 8,
             margin: "8px 0 12px",
-            padding: shell.hasTheme ? "8px 10px" : 0,
-            background: shell.hasTheme ? shell.surfaceMuted : "transparent",
-            borderRadius: shell.hasTheme ? 10 : 0,
-            border: shell.hasTheme ? `1px solid ${shell.accentBorder}` : "none",
+            padding: 0,
+            background: "transparent",
+            borderRadius: 0,
+            border: "none",
           }}
         >
           <div style={{ fontSize: 12, color: league.color, fontWeight: 600 }}>
@@ -340,10 +335,10 @@ export default function UserProfilePreview({
               alignItems: "center",
               gap: 7,
               padding: "5px 8px",
-              background: shell.surfaceMuted,
+              background: C.dim,
               borderRadius: 7,
               marginBottom: 4,
-              border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+              border: `1px solid ${C.bd}`,
             }}
           >
             <span style={{ fontSize: 15 }}>{ME[r.meatType] || "🍽️"}</span>
@@ -357,10 +352,10 @@ export default function UserProfilePreview({
               fontSize: 12,
               color: C.mu,
               textAlign: "center",
-              padding: shell.hasTheme ? "10px 8px" : "8px 0 2px",
-              background: shell.hasTheme ? shell.surfaceMuted : "transparent",
-              borderRadius: shell.hasTheme ? 8 : 0,
-              border: shell.hasTheme ? `1px dashed ${shell.accentBorder}` : "none",
+              padding: "8px 0 2px",
+              background: "transparent",
+              borderRadius: 0,
+              border: "none",
             }}
           >
             {pl ? "Brak publicznych przepisów." : "No public recipes yet."}
@@ -372,9 +367,9 @@ export default function UserProfilePreview({
           style={{
             width: "100%",
             marginTop: 10,
-            background: uid ? shell.primaryCtaBg : C.dim,
+            background: uid ? `${C.am}18` : C.dim,
             color: uid ? C.am : C.mu,
-            border: uid ? shell.primaryCtaBorder : `1px solid ${C.bd}`,
+            border: uid ? `1px solid ${C.am}44` : `1px solid ${C.bd}`,
             borderRadius: 9,
             padding: "8px",
             cursor: uid ? "pointer" : "not-allowed",

@@ -51,6 +51,8 @@ Wszystko uruchamiasz tak: `npm run nazwa` (spacja po `run`).
 
 **Typowy dzień:** `npm install` (jak trzeba) → `npm run dev` → praca w Cursorze → czasem `npm run build`, żeby złapać błędy.
 
+**Playwright i kont testowy:** zmienne `E2E_USERNAME` / `E2E_PASSWORD` ustaw lokalnie (np. w `.env.e2e` lub `.env.local` — nie commituj wartości) albo w GitHub → Settings → Secrets dla CI. Bez nich **są pomijane** testy w `tests/e2e/live-sync/**` oraz testy wymagające logowania (`auth-signed-in-smoke.spec.js` — wtedy `skip`). Opcjonalnie `E2E_WRONG_PASSWORD` uruchamia test negatywny logowania (`auth-login-negative.spec.js`).
+
 ---
 
 ## 4. Git (wersje kodu, GitHub)

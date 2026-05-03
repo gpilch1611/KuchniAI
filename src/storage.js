@@ -219,7 +219,7 @@ export const getOnboarded = () => localStorage.getItem(ONBOARD_KEY) === '1';
 export const setOnboarded = () => localStorage.setItem(ONBOARD_KEY, '1');
 
 /* ── motyw aplikacji ── */
-import { THEME_PALETTES } from './constants.js';
+import { THEME_PALETTES } from './app/themeConfig.js';
 export const getAppTheme = () => {
   const t = localStorage.getItem(APP_THEME_KEY) || 'dark';
   return THEME_PALETTES[t] ? t : 'dark';

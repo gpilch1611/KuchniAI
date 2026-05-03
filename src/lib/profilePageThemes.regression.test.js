@@ -10,6 +10,7 @@ describe("profilePageThemes", () => {
     expect(getProfileThemeMeta(undefined).name).toBe(PROF_PAGE_THEMES.none.name);
     expect(getProfileThemeMeta("bogus___").icon).toBe(PROF_PAGE_THEMES.none.icon);
     expect(getProfileThemeMeta("ocean").icon).toBe("🌊");
+    expect(getProfileThemeMeta("mist").tier).toBe("premium");
   });
 
   it("normalizeExtUrl adds https for bare host", () => {

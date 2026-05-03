@@ -16,6 +16,7 @@ export {
   setModerator,
   getUserPerks,
   grantUserPerk,
+  revokeUserPerk,
   generateInviteCode,
   getInviteCodes,
   updateUsername,

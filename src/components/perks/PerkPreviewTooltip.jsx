@@ -1,3 +1,4 @@
+import { THEME_PALETTES } from "../../app/themeConfig.js";
 import { PROF_PAGE_THEMES } from "../../lib/profilePageThemes.js";
 
 /** Small preview card for selected perk in the perk shop. */
@@ -215,6 +216,28 @@ export default function PerkPreviewTooltip({ C, perk, sess }) {
           Chef {perk.icon}
         </div>
         <div style={{ fontSize: 10, color: C.mu }}>{perk.name}</div>
+      </div>
+    );
+  }
+  if (perk.effect === "app_theme") {
+    const pal = THEME_PALETTES[perk.value] || THEME_PALETTES.dark;
+    return (
+      <div
+        style={{
+          background: C.card,
+          border: `1px solid ${C.bd}`,
+          borderRadius: 10,
+          padding: "10px 12px",
+          minWidth: 140,
+          boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
+        }}
+      >
+        <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", marginBottom: 6 }}>
+          {["bg", "card", "am", "bl"].map((k) => (
+            <div key={k} style={{ flex: 1, height: 22, background: pal[k] }} />
+          ))}
+        </div>
+        <div style={{ fontSize: 10, color: C.tx, fontWeight: 600 }}>{perk.name}</div>
       </div>
     );
   }

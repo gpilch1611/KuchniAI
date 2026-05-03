@@ -878,6 +878,15 @@ export async function grantUserPerk(userId, perkId, source = 'manual') {
   return true;
 }
 
+export async function revokeUserPerk(userId, perkId) {
+  const { error } = await supabase.from('user_perks').delete().eq('user_id', userId).eq('perk_id', perkId);
+  if (error) {
+    if (isMissingTableError(error)) return false;
+    throw error;
+  }
+  return true;
+}
+
 export async function generateInviteCode(adminId, adminName) {
   const code = 'FAM-' + Math.random().toString(36).slice(2, 8).toUpperCase();
   await supabase.from('invite_codes').insert({

@@ -1,7 +1,5 @@
 import { Suspense, useMemo } from "react";
-import { getProfileShellChrome } from "../lib/profileShellChrome.js";
-import { getScopedProfApp } from "../lib/profileAppScopedStorage.js";
-import { normalizeProfileMeta } from "../utils/coreHelpers.js";
+import { getShop } from "../lib/scopedShopStorage.js";
 
 export default function AppViewport({
   state,
@@ -10,14 +8,13 @@ export default function AppViewport({
   actions,
   components,
 }) {
-  const { view, sess, showProfileAdmin } = state;
+  const { view, sess } = state;
   const { C, t, lang, setLang, appTheme, isMobile, dark, ss2 } = ui;
   const { pub, priv, favs, aiHist, tl, sel, selId, selT, disp, base, bootKey, discoverTab, shopList, followingIds=[] } = data;
   const {
     openSelection,
     setView,
     setShowPerkShop,
-    setShowProfileAdmin,
     setShowAdd,
     setShowReport,
     setCookRecipe,
@@ -46,8 +43,6 @@ export default function AppViewport({
     onDragOverRecipe,
     onDropRecipe,
     clearDragOverRecipe,
-    refPub,
-    openDMWithUser,
     getRecipeTitleForLang,
     onThemeChange,
     onSessionChange,
@@ -60,7 +55,6 @@ export default function AppViewport({
   } = actions;
   const {
     ProfileView,
-    AdminView,
     RankingsView,
     CommunityView,
     MainRecipePanel,
@@ -73,41 +67,23 @@ export default function AppViewport({
     FABBtn,
   } = components;
 
-  const profileAdmin = {
-    isAdmin: !!sess?.isAdmin,
-    onOpenAdminPanel: () => setShowProfileAdmin((s) => !s),
-    embeddedAdminView: showProfileAdmin ? (
-      <Suspense fallback={viewFallback}>
-        <AdminView C={C} t={t} lang={lang} sess={sess} pub={pub} setPub={setPub} onRef={refPub} onOpenDMUser={openDMWithUser} />
-      </Suspense>
-    ) : null,
-  };
   const viewFallback = (
     <div style={{ padding: 24, textAlign: "center", color: C.mu, fontSize: 13, flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
       {lang === "pl" ? "Ładowanie…" : "Loading…"}
     </div>
   );
 
-  const ambientShell = useMemo(() => {
-    if (!sess?.id) return null;
-    const sh = getProfileShellChrome(normalizeProfileMeta(getScopedProfApp(sess.id) || {}), C);
-    return sh.hasTheme ? sh : null;
-  }, [sess?.id, C]);
-
   const ambientWrapStyle = useMemo(
-    () =>
-      ambientShell
-        ? {
-            flex: 1,
-            minHeight: 0,
-            overflow: "hidden",
-            display: "flex",
-            flexDirection: "column",
-            background: ambientShell.pageTintSoft,
-            boxShadow: `inset 0 1px 0 0 ${ambientShell.accentBorder}40`,
-          }
-        : { flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column" },
-    [ambientShell],
+    () => ({
+      flex: 1,
+      minHeight: 0,
+      overflow: "hidden",
+      display: "flex",
+      flexDirection: "column",
+      background: C.bg,
+      boxShadow: `inset 0 1px 0 0 ${C.bd}55`,
+    }),
+    [C.bg, C.bd],
   );
 
   const sectionAd = sess && tl.ads ? (
@@ -125,7 +101,14 @@ export default function AppViewport({
         <ProfileView
           key={bootKey}
           ui={{ C, t, lang, setLang, appTheme }}
-          data={{ sess, pub, priv, favs, shopList }}
+          data={{
+            sess,
+            pub,
+            priv,
+            favs,
+            shopList,
+            shopSnapshot: getShop(sess?.id || ""),
+          }}
           actions={{
             onSelRecipe: (r, type) => {
               openSelection(r.id, type);
@@ -142,7 +125,6 @@ export default function AppViewport({
             onShopPreviewPackageChange,
             clearShopPreview,
           }}
-          admin={profileAdmin}
         />
       ) : view === "rank" ? (
         <div style={ambientWrapStyle}>

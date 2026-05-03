@@ -89,7 +89,7 @@ export default function MainRecipePanel({
               </button>);})}
             </div>}
           </div>
-          {filtersActive&&<Btn C={C} o={resetDiscoverFilters} bg={C.dim} fg={C.am} ch={t.homeClearFilters} s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.am}44`,fontSize:11,flexShrink:0,padding:'6px 12px'}} />}
+          {filtersActive&&<Btn C={C} o={resetDiscoverFilters} bg={C.dim} fg={C.tx} ch={t.homeClearFilters} s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.am}2a`,fontSize:11,flexShrink:0,padding:'6px 12px'}} />}
           <select value={sort} onChange={e=>setSort(e.target.value)} style={ss2}>
             <option value="new">{t.sNew}</option>
             {(isPublicView||isFavoritesView)?<><option value="rat">{t.sRat}</option><option value="pop">{t.sPop}</option><option value="dis">{t.sDis}</option></>:<><option value="rat">{t.sRat}</option><option value="tim">{t.sTim}</option><option value="unr">{t.sUnr}</option></>}
@@ -97,13 +97,13 @@ export default function MainRecipePanel({
           <select value={fM} onChange={e=>setFM(e.target.value)} style={ss2}><option value="all">{t.fAll}</option>{['chicken','beef','pork','fish','shrimp','eggs','tofu','other'].map(m=><option key={m} value={m}>{t[m]}</option>)}</select>
           <select value={fF} onChange={e=>setFF(e.target.value)} style={ss2}><option value="all">{t.fAll}</option>{['spicy','sweet','savory','mixed'].map(f=><option key={f} value={f}>{t[f]}</option>)}</select>
           <span style={{color:C.mu,fontSize:TYPO.xs,marginLeft:'auto',whiteSpace:'nowrap'}}>{displayedRecipes.length}/{baseRecipes.length} {t.rCnt}</span>
-          {sess&&tl.ads&&<Btn C={C} o={()=>setShowSub(true)} bg={`${C.am}18`} fg={C.am} ch={lang==='pl'?'↑ Basic (bez reklam)':'↑ Basic (no ads)'} s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.am}33`,borderRadius:5,padding:'3px 8px',fontSize:11,flexShrink:0,lineHeight:1.25}} />}
+          {sess&&tl.ads&&<Btn C={C} o={()=>setShowSub(true)} bg={`${C.am}0c`} fg={C.mu} ch={lang==='pl'?'↑ Basic (bez reklam)':'↑ Basic (no ads)'} s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.am}22`,borderRadius:5,padding:'3px 8px',fontSize:11,flexShrink:0,lineHeight:1.25}} />}
         </div>);
         const discoverTabsEl=isPublicView&&sess?(
           <div style={{display:'flex',gap:6,padding:isMobile?'8px 12px':'10px 14px',borderBottom:`1px solid ${C.bd}`,background:C.card}}>
-            <Btn C={C} o={()=>setDiscoverTab('recipes')} bg={discoverTab==='recipes'?`${C.am}22`:C.dim} fg={discoverTab==='recipes'?C.am:C.mu} ch={lang==='pl'?'Przepisy':'Recipes'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='recipes'?C.am+'55':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:700}} />
-            <Btn C={C} o={()=>setDiscoverTab('following')} bg={discoverTab==='following'?`${C.am}22`:C.dim} fg={discoverTab==='following'?C.am:C.mu} ch={lang==='pl'?'👥 Obserwowani':'👥 Following'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='following'?C.am+'55':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:700}} />
-            <Btn C={C} o={()=>setDiscoverTab('battles')} bg={discoverTab==='battles'?`${C.am}22`:C.dim} fg={discoverTab==='battles'?C.am:C.mu} ch={lang==='pl'?'⚔️ Pojedynki':'⚔️ Battles'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='battles'?C.am+'55':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:700}} />
+            <Btn C={C} o={()=>setDiscoverTab('recipes')} bg={discoverTab==='recipes'?`${C.am}12`:C.dim} fg={discoverTab==='recipes'?C.tx:C.mu} ch={lang==='pl'?'Przepisy':'Recipes'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='recipes'?C.am+'38':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:600}} />
+            <Btn C={C} o={()=>setDiscoverTab('following')} bg={discoverTab==='following'?`${C.am}12`:C.dim} fg={discoverTab==='following'?C.tx:C.mu} ch={lang==='pl'?'👥 Obserwowani':'👥 Following'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='following'?C.am+'38':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:600}} />
+            <Btn C={C} o={()=>setDiscoverTab('battles')} bg={discoverTab==='battles'?`${C.am}12`:C.dim} fg={discoverTab==='battles'?C.tx:C.mu} ch={lang==='pl'?'⚔️ Pojedynki':'⚔️ Battles'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${discoverTab==='battles'?C.am+'38':C.bd}`,borderRadius:9,padding:'7px 12px',fontSize:12,fontWeight:600}} />
           </div>
         ):null;
         const discoverFollowingActive=isPublicView&&discoverTab==='following';
@@ -125,8 +125,8 @@ export default function MainRecipePanel({
             <span style={{fontFamily:FT,fontSize:20,color:C.tx}}>{lang==='pl'?'Dodaj swój pierwszy przepis!':'Add your first recipe!'}</span>
             <span style={{fontSize:13,maxWidth:300,lineHeight:1.6}}>{lang==='pl'?'Wygeneruj z AI lub dodaj ręcznie.':'Generate with AI or add manually.'}</span>
             <div style={{display:'flex',gap:10,marginTop:6}}>
-              <Btn C={C} o={()=>{setShowAdd(true);}} bg={C.am} fg="#000" ch={t.addAI} s={{...BUTTON_PRESETS.normal,fontSize:14,padding:'12px 20px',borderRadius:9}} />
-              <Btn C={C} o={()=>{setShowAdd(true);}} bg={`${C.bl}22`} fg={C.bl} ch={t.addM} s={{...BUTTON_PRESETS.normal,fontSize:14,padding:'12px 20px',borderRadius:9,border:`1px solid ${C.bl}44`}} />
+              <Btn C={C} o={()=>{setShowAdd(true);}} bg={`${C.am}55`} fg={C.tx} ch={t.addAI} s={{...BUTTON_PRESETS.normal,fontSize:14,padding:'12px 20px',borderRadius:9,border:`1px solid ${C.am}33`}} />
+              <Btn C={C} o={()=>{setShowAdd(true);}} bg={`${C.bl}14`} fg={C.tx} ch={t.addM} s={{...BUTTON_PRESETS.normal,fontSize:14,padding:'12px 20px',borderRadius:9,border:`1px solid ${C.bl}33`}} />
             </div>
           </div>
         ):activeGridRecipes.length===0?(
@@ -139,9 +139,9 @@ export default function MainRecipePanel({
             </span>
             {discoverFollowingActive&&<span style={{fontSize:12,color:C.mu,opacity:0.9,maxWidth:280,lineHeight:1.6}}>{lang==='pl'?'Obserwuj twórców z poziomu podglądu profilu, aby budować własny feed.':'Follow creators from profile preview to build your own feed.'}</span>}
             {!discoverFollowingActive&&baseRecipes.length>0&&activeGridRecipes.length===0&&<span style={{fontSize:12,color:C.mu,opacity:0.8,maxWidth:260,lineHeight:1.6}}>{lang==='pl'?'Spróbuj wyczyścić filtry lub zmienić wyszukiwanie.':'Try clearing filters or changing your search.'}</span>}
-            {String(srch||'').trim()&&activeGridRecipes.length===0&&<Btn C={C} o={()=>setSrch('')} bg={C.dim} fg={C.am} ch={t.clearSearch} s={{...BUTTON_PRESETS.normal,marginTop:4,border:`1px solid ${C.am}44`,fontSize:12,padding:'8px 16px'}} />}
-            {filtersActive&&activeGridRecipes.length===0&&baseRecipes.length>0&&<Btn C={C} o={resetDiscoverFilters} bg={C.dim} fg={C.am} ch={t.homeClearFilters} s={{...BUTTON_PRESETS.normal,marginTop:4,border:`1px solid ${C.am}44`,fontSize:12,padding:'8px 16px'}} />}
-            {!sess&&<><span style={{fontSize:13,maxWidth:260,lineHeight:1.6}}>{t.welS}</span><Btn C={C} o={()=>setShowAuth('register')} bg={C.am} fg="#000" ch={t.reg} s={{...BUTTON_PRESETS.normal,marginTop:6,fontSize:13,padding:'9px 18px'}} /></>}
+            {String(srch||'').trim()&&activeGridRecipes.length===0&&<Btn C={C} o={()=>setSrch('')} bg={C.dim} fg={C.tx} ch={t.clearSearch} s={{...BUTTON_PRESETS.normal,marginTop:4,border:`1px solid ${C.am}2a`,fontSize:12,padding:'8px 16px'}} />}
+            {filtersActive&&activeGridRecipes.length===0&&baseRecipes.length>0&&<Btn C={C} o={resetDiscoverFilters} bg={C.dim} fg={C.tx} ch={t.homeClearFilters} s={{...BUTTON_PRESETS.normal,marginTop:4,border:`1px solid ${C.am}2a`,fontSize:12,padding:'8px 16px'}} />}
+            {!sess&&<><span style={{fontSize:13,maxWidth:260,lineHeight:1.6}}>{t.welS}</span><Btn C={C} o={()=>setShowAuth('register')} bg={`${C.am}4d`} fg={C.tx} ch={t.reg} s={{...BUTTON_PRESETS.normal,marginTop:6,fontSize:13,padding:'9px 18px',border:`1px solid ${C.am}33`}} /></>}
           </div>
         ):(
           <div style={{display:'grid',gridTemplateColumns:gridTpl,gap:12}} onDragLeave={clearDragOverRecipe}>
@@ -153,7 +153,7 @@ export default function MainRecipePanel({
                   onDragStart={isDraggable?e=>onDragStartRecipe(e,r.id):undefined}
                   onDragOver={isDraggable?e=>onDragOverRecipe(e,r.id):undefined}
                   onDrop={isDraggable?e=>onDropRecipe(e,r.id):undefined}
-                  style={{outline:isOver?`2px dashed ${C.am}`:'none',borderRadius:12,transition:'outline 0.1s',cursor:isDraggable?'grab':'default'}}>
+                  style={{outline:isOver?`1px dashed ${C.am}66`:'none',borderRadius:12,transition:'outline 0.1s',cursor:isDraggable?'grab':'default'}}>
                   <RCard C={C} t={t} r={r} lang={lang} isPub={isPublicView||isFavoritesView} idx={i} showAd={showAds} dark={dark} onClick={()=>openSelection(r.id,isPublicView||isFavoritesView?'pub':'pr')} onViewUser={(isPublicView||isFavoritesView)?u=>setViewingUser(u):null} getRecipeTitleForLang={getRecipeTitleForLang}/>
                 </div>
               );
@@ -165,7 +165,7 @@ export default function MainRecipePanel({
         const softAdStrip=showAds&&sess?(
           <div style={{background:C.dim,border:`1px dashed ${C.bd}`,borderRadius:10,padding:'8px 10px',marginBottom:10,display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
             <span style={{fontSize:11,color:C.mu}}>{lang==='pl'?'Wspierane miejsce - plan Basic usuwa reklamy.':'Sponsored spot - Basic plan removes ads.'}</span>
-            <Btn C={C} o={()=>setShowSub(true)} bg={`${C.am}18`} fg={C.am} ch={lang==='pl'?'Bez reklam':'No ads'} s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.am}44`,fontSize:11,padding:'4px 8px'}} />
+            <Btn C={C} o={()=>setShowSub(true)} bg={`${C.am}0c`} fg={C.mu} ch={lang==='pl'?'Bez reklam':'No ads'} s={{...BUTTON_PRESETS.compact,border:`1px solid ${C.am}22`,fontSize:11,padding:'4px 8px'}} />
           </div>
         ):null;
         const feedBlock=(<>
@@ -228,7 +228,7 @@ export default function MainRecipePanel({
             </div>}
             <div style={{flex:1,overflowY:'auto',overflowX:'hidden',minWidth:0,minHeight:0,maxHeight:'100%',WebkitOverflowScrolling:'touch'}}>
               {isMobile&&<div style={{padding:'8px 10px',borderBottom:`1px solid ${C.bd}`,display:'flex',justifyContent:'flex-start'}}>
-                <Btn C={C} o={resetSelection} bg={C.dim} fg={C.am} ch={lang==='pl'?'← Wróć do listy':'← Back to list'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${C.am}44`,fontSize:12,padding:'6px 10px'}} />
+                <Btn C={C} o={resetSelection} bg={C.dim} fg={C.tx} ch={lang==='pl'?'← Wróć do listy':'← Back to list'} s={{...BUTTON_PRESETS.normal,border:`1px solid ${C.am}2a`,fontSize:12,padding:'6px 10px'}} />
               </div>}
               {selectedRecipe&&selectedType==='pub'&&<PubD C={C} t={t} r={selectedRecipe} lang={lang} sess={sess} favs={favs} showAds={showAds} onUpd={p=>updPub(selectedRecipe.id,p)} onFav={()=>tglFav(selectedRecipe.id)} onAdmDel={async()=>{await adminDeleteRecipe(selectedRecipe.id);setPub(ps=>ps.filter(r=>r.id!==selectedRecipe.id));resetSelection();}} onProf={id=>{const ar=pub.find(r=>r.authorId===id);setViewingUser({id,username:ar?.authorName||'?'});}} onReport={r=>setShowReport(r)} onUpgrade={()=>setShowSub(true)} onCook={()=>setCookRecipe(selectedRecipe)} inShop={inShop(selectedRecipe)} onShop={()=>toggleShop(selectedRecipe)} pub={pub}/>}
               {selectedRecipe&&selectedType==='pr'&&<PrivD C={C} t={t} r={selectedRecipe} lang={lang} onUpd={p=>updPr(selectedRecipe.id,p)} onDel={()=>delPr(selectedRecipe.id)} onShr={()=>doShr(selectedRecipe)} onUns={()=>doUns(selectedRecipe)} onCook={()=>setCookRecipe(selectedRecipe)} inShop={inShop(selectedRecipe)} onShop={()=>toggleShop(selectedRecipe)} sessId={sess?.id}/>}
@@ -249,9 +249,9 @@ export default function MainRecipePanel({
                     <div style={{display:'flex',flexDirection:'column',gap:6}}>
                       {followingActivity.map(r=>{
                         const isNew=(r._ts||0)>followingLastSeen;
-                        return(<button key={`act-${r.id}`} onClick={()=>openSelection(r.id,'pub')} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,background:C.dim,border:`1px solid ${isNew?C.am+'66':C.bd}`,borderRadius:8,padding:'7px 9px',cursor:'pointer',textAlign:'left'}}>
+                        return(<button key={`act-${r.id}`} onClick={()=>openSelection(r.id,'pub')} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,background:C.dim,border:`1px solid ${isNew?C.am+'40':C.bd}`,borderRadius:8,padding:'7px 9px',cursor:'pointer',textAlign:'left'}}>
                           <span style={{fontSize:12,color:C.tx,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{getRecipeTitleForLang(r,lang)}</span>
-                          <span style={{fontSize:10,color:isNew?C.am:C.mu,flexShrink:0}}>{isNew?(lang==='pl'?'NOWE':'NEW'):new Date(r._ts||0).toLocaleDateString()}</span>
+                          <span style={{fontSize:10,color:C.mu,fontWeight:isNew?600:400,flexShrink:0}}>{isNew?(lang==='pl'?'NOWE':'NEW'):new Date(r._ts||0).toLocaleDateString()}</span>
                         </button>);
                       })}
                     </div>

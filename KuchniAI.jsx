@@ -10,6 +10,9 @@ import {
   LEAGUES,
 } from "./src/constants.js";
 import { TIERS, THEME_META, DK, LT, THEME_PALETTES } from "./src/app/themeConfig.js";
+import { appThemeIsDarkFamily, getUnlockedAppThemeIds } from "./src/lib/appThemeUnlock.js";
+import { sanitizeProfileMetaForStorage } from "./src/lib/sanitizeProfileMeta.js";
+import { getTierBenefitSummary, pickTierPreviewAppPaletteId } from "./src/lib/tierBenefits.js";
 
 import {
   signUp,
@@ -58,7 +61,6 @@ import {
 import { getPublicProfilesByUsernames, uploadRecipePhoto } from "./src/lib/api.js";
 import { getRecipeTitleForLang } from "./src/lib/getRecipeTitleForLang.js";
 import { PROF_PAGE_THEMES, normalizeExtUrl } from "./src/lib/profilePageThemes.js";
-import { getProfileShellChrome } from "./src/lib/profileShellChrome.js";
 import { getScopedProfApp, saveScopedProfApp as saveProfApp } from "./src/lib/profileAppScopedStorage.js";
 import { buyPerk, getShop, hasScopedPerk as hasPerk, saveShop } from "./src/lib/scopedShopStorage.js";
 
@@ -115,6 +117,7 @@ import { useNotificationsState, refreshMyCommentsCount } from "./src/hooks/useNo
 import { useUnifiedModalState } from "./src/hooks/useUnifiedModalState.js";
 
 import ModalHost from "./src/components/ModalHost.jsx";
+import AppThemePickerContent from "./src/components/AppThemePickerContent.jsx";
 import MainRecipePanel from "./src/components/MainRecipePanel.jsx";
 import { RCard, RRow } from "./src/components/RecipeCards.jsx";
 import HeaderBar from "./src/components/HeaderBar.jsx";
@@ -1473,6 +1476,7 @@ function FABBtn({C,t,onClick}){
 
   return(
     <div onMouseDown={onDown} onTouchStart={onDown}
+      data-testid="e2e-fab-add"
       style={{position:'fixed',left:pos.x,top:pos.y,zIndex:999,
         background:C.am,color:'#000',borderRadius:'50%',width:sz,height:sz,
         display:'flex',alignItems:'center',justifyContent:'center',fontSize:26,
@@ -1734,15 +1738,25 @@ function GenMdl({C,t,lang,sess,onCl,onDn,onUpgrade,category}){
 function SubMdl({C,t,lang,sess,onCl,onUpgraded,embedded,onShellToast}){
   const [busy,setBusy]=useState(null);
   const [err,setErr]=useState('');
+  const [previewTier,setPreviewTier]=useState('basic');
   const pl=lang==='pl';
   const cur=getTier(sess);
   const canSwitchToNewsletter=cur==='free'&&!sess?.newsletter;
+  const cosmeticLines=tid=>{
+    const b=getTierBenefitSummary(tid);
+    return[
+      pl?`Motyw aplikacji: ${b.appThemeIds.length} palet (w tym dark/light)`:`App theme palettes: ${b.appThemeIds.length} (incl. dark/light)`,
+      pl?`Tła karty profilu: ${b.profileBgCount} dostępnych`:`Profile hero backgrounds: ${b.profileBgCount} unlocked`,
+      pl?`Ramki profilu (plan+darmowe): ${b.frameCountIncluded}`:`Profile frames (plan+free): ${b.frameCountIncluded}`,
+      pl?`Sloty badge na profilu: ${b.badgeSlots}`:`Profile badge slots: ${b.badgeSlots}`,
+    ];
+  };
   const plans=[
-    {id:'free',name:t.subFree,price:'0',year:'0',features:[pl?'1 AI/dzień':'1 AI/day',pl?'5 ulubionych':'5 favorites',pl?'Reklamy':'Ads'],color:C.mu,tier:'free'},
-    {id:'newsletter',name:t.subNL,price:'0',year:'0',features:[pl?'2 AI/dzień':'2 AI/day',pl?'10 ulubionych':'10 favorites',pl?'Planer + Cele':'Planner + Goals','Newsletter'],color:C.bl,tier:'newsletter'},
-    {id:'basic',name:t.subBasic,price:'9 zł',year:'89 zł',features:[pl?'5 AI/dzień (1/h)':'5 AI/day (1/h)',pl?'25 ulubionych':'25 favorites',pl?'Planer + Cele':'Planner + Goals',pl?'Bez reklam':'No ads'],color:C.gr,best:false,tier:'basic'},
-    {id:'premium',name:t.subPrem,price:'19 zł',year:'189 zł',features:[pl?'12 AI/dzień':'12 AI/day',pl?'Nielimitowane':'Unlimited',pl?'Bez reklam':'No ads','Export PDF',pl?'Grupy do 500':'Groups up to 500'],color:C.am,best:true,tier:'premium'},
-    {id:'pro',name:t.subPro,price:'35 zł',year:'349 zł',features:[pl?'25+ AI (priorytet)':'25+ AI (priority)',pl?'Nielimitowane':'Unlimited',pl?'Bez reklam':'No ads',pl?'Grupy bez limitu':'Unlimited groups',pl?'3 badge\'e na profilu':'3 profile badges'],color:C.pu,best:true,tier:'pro'},
+    {id:'free',name:t.subFree,price:'0',year:'0',features:[pl?'1 AI/dzień':'1 AI/day',pl?'5 ulubionych':'5 favorites',pl?'Reklamy':'Ads',...cosmeticLines('free')],color:C.mu,tier:'free'},
+    {id:'newsletter',name:t.subNL,price:'0',year:'0',features:[pl?'2 AI/dzień':'2 AI/day',pl?'10 ulubionych':'10 favorites',pl?'Planer + Cele':'Planner + Goals','Newsletter',...cosmeticLines('newsletter')],color:C.bl,tier:'newsletter'},
+    {id:'basic',name:t.subBasic,price:'9 zł',year:'89 zł',features:[pl?'5 AI/dzień (1/h)':'5 AI/day (1/h)',pl?'25 ulubionych':'25 favorites',pl?'Planer + Cele':'Planner + Goals',pl?'Bez reklam':'No ads',...cosmeticLines('basic')],color:C.gr,best:false,tier:'basic'},
+    {id:'premium',name:t.subPrem,price:'19 zł',year:'189 zł',features:[pl?'12 AI/dzień':'12 AI/day',pl?'Nielimitowane':'Unlimited',pl?'Bez reklam':'No ads','Export PDF',pl?'Grupy do 500':'Groups up to 500',...cosmeticLines('premium')],color:C.am,best:true,tier:'premium'},
+    {id:'pro',name:t.subPro,price:'35 zł',year:'349 zł',features:[pl?'25+ AI (priorytet)':'25+ AI (priority)',pl?'Nielimitowane':'Unlimited',pl?'Bez reklam':'No ads',pl?'Grupy bez limitu':'Unlimited groups',pl?'3 badge\'e na profilu':'3 profile badges',...cosmeticLines('pro')],color:C.pu,best:true,tier:'pro'},
   ];
   const doNewsletterOptIn=async()=>{
     if(!canSwitchToNewsletter||busy)return;
@@ -1801,9 +1815,59 @@ function SubMdl({C,t,lang,sess,onCl,onUpgraded,embedded,onShellToast}){
       </div>);})}
     </div>
     {err&&<div style={{color:C.rd,fontSize:12,textAlign:'center',padding:'8px',background:`${C.rd}12`,border:`1px solid ${C.rd}33`,borderRadius:7,marginBottom:8}}>{err}</div>}
+    <div style={{marginTop:14,paddingTop:12,borderTop:`1px solid ${C.bd}`}}>
+      <div style={{fontSize:11,color:C.mu,marginBottom:8,textTransform:'uppercase',letterSpacing:'0.06em',fontWeight:800}}>{pl?'Podgląd (nie zapisuje się)':'Live preview (not saved)'}</div>
+      <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:10}}>
+        {['basic','premium','pro'].map(tid=>(
+          <button key={tid} type="button" onClick={()=>setPreviewTier(tid)} style={{background:previewTier===tid?`${C.am}22`:C.dim,color:previewTier===tid?C.am:C.mu,border:`1px solid ${previewTier===tid?C.am+'55':C.bd}`,borderRadius:8,padding:'5px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:600}}>
+            {TIERS[tid]?.label||tid}
+          </button>
+        ))}
+      </div>
+      {(()=>{
+        const sum=getTierBenefitSummary(previewTier);
+        const appId=pickTierPreviewAppPaletteId(previewTier,sum.appThemeIds);
+        const pal=THEME_PALETTES[appId]||THEME_PALETTES.light;
+        const palProLight=THEME_PALETTES.champagne;
+        const palProDark=THEME_PALETTES.pro_ink;
+        const demo=normalizeProfileMeta({
+          profileTheme:previewTier==='pro'?'chefroyale':previewTier==='premium'?'mist':'ocean',
+          frameStyle:previewTier==='pro'?'chrono_gold':previewTier==='premium'?'rose_luxe':'chef_bronze',
+          accentStyle:'none',
+          profileEmblem:'none',
+          animation:'glow',
+          color:pal.am,
+        });
+        return(
+          <div style={{display:'flex',flexDirection:'column',gap:10}}>
+            <div style={{fontSize:10,color:C.mu}}>{pl?'Pasek: kolory aplikacji dla tego planu (nie mylić z tłem profilu).':'Bar: app colors for this tier (not the profile hero background).'}</div>
+            {previewTier==='pro'&&sum.appThemeIds.includes('champagne')&&sum.appThemeIds.includes('pro_ink')?(
+              <div style={{display:'flex',flexDirection:'column',gap:6}}>
+                <div style={{fontSize:10,color:C.mu}}>{pl?'PRO — jasny':'PRO — light'}</div>
+                <div style={{display:'flex',borderRadius:10,overflow:'hidden',border:`1px solid ${palProLight.bd}`}}>
+                  {['bg','card','am','bl'].map(k=><div key={k} style={{flex:1,height:26,background:palProLight[k]}}/>)}
+                </div>
+                <div style={{fontSize:10,color:C.mu}}>{pl?'PRO — ciemny':'PRO — dark'}</div>
+                <div style={{display:'flex',borderRadius:10,overflow:'hidden',border:`1px solid ${palProDark.bd}`}}>
+                  {['bg','card','am','bl'].map(k=><div key={k} style={{flex:1,height:26,background:palProDark[k]}}/>)}
+                </div>
+              </div>
+            ):(
+              <div style={{display:'flex',borderRadius:10,overflow:'hidden',border:`1px solid ${pal.bd}`}}>
+                {['bg','card','am','bl'].map(k=><div key={k} style={{flex:1,height:28,background:pal[k]}}/>)}
+              </div>
+            )}
+            <div style={{fontSize:10,color:C.mu}}>{pl?'Karta: przykładowy wygląd profilu na tym planie.':'Card: sample profile look on this tier.'}</div>
+            <div style={{borderRadius:12,overflow:'hidden',border:`1px solid ${C.bd}`,background:C.card}}>
+              <ProfileHeroCard C={{...C,...pal}} lang={lang} username="Chef Demo" profile={demo} compact tierLabel={TIERS[previewTier]?.label} tierColor={TIERS[previewTier]?.color} stats={{recipes:12,likes:48,rating:'4.8'}}/>
+            </div>
+          </div>
+        );
+      })()}
+    </div>
     <div style={{color:C.mu,fontSize:11,textAlign:'center',padding:'8px',background:C.dim,borderRadius:7}}>{pl?'Płatności przechodzą przez Stripe checkout.':'Payments are handled via Stripe checkout.'}</div>
   </div>);
-  return embedded?inner:<Mdl C={C} o={onCl} ti={t.subTitle} mW={680}>{inner}</Mdl>;
+  return embedded?inner:<Mdl C={C} o={onCl} ti={t.subTitle} mW={720}>{inner}</Mdl>;
 }
 
 
@@ -1853,9 +1917,9 @@ function UnifiedShopMdl({C,t,lang,sess,onClose,onBought,onUpgraded,onShellToast,
 /* ── PROFILE VIEW ───────────────────────────────────────────── */
 const PROF_AVATAR_OPTIONS=['👨‍🍳','👩‍🍳','🧑‍🍳','🍳','🥗','🍕','🍜','🍱','🥩','🥞','🥪','🥘','🫕','🍲','🧆','🥧','🍰','🧁','🍩','🎂'];
 const PROF_COLORS=['#f59e0b','#4ade80','#60a5fa','#a78bfa','#f87171','#fb923c','#34d399','#e879f9','#ffffff','#facc15'];
-function ProfileView({ui,data,actions,admin}){
+function ProfileView({ ui, data, actions }) {
   const { C, t, lang, setLang, appTheme } = ui;
-  const { sess, pub, priv, shopList } = data;
+  const { sess, pub, priv, shopList, shopSnapshot = {} } = data;
   const {
     onThemeChange,
     onShowPerkShop,
@@ -1869,7 +1933,6 @@ function ProfileView({ui,data,actions,admin}){
     onShopPreviewPackageChange,
     clearShopPreview,
   } = actions;
-  const { isAdmin, onOpenAdminPanel, embeddedAdminView } = admin;
   const [prof,setProf]=useState(()=>normalizeProfileMeta(getProfApp(sess?.id)));
   const [bioTmp,setBioTmp]=useState(prof.bio||'');
   const [proIntroTmp,setProIntroTmp]=useState(prof.proIntro||'');
@@ -1899,6 +1962,7 @@ function ProfileView({ui,data,actions,admin}){
   const [activeMainTool,setActiveMainTool]=useState(null);
   const [isMobileProfile,setIsMobileProfile]=useState(()=>typeof window!=='undefined'&&window.innerWidth<BREAKPOINTS.md);
   const [isEditingProfile,setIsEditingProfile]=useState(false);
+  const [profileAppThemeOpen,setProfileAppThemeOpen]=useState(false);
   const profileRootRef=useRef(null);
   useEffect(()=>{
     const onResize=()=>setIsMobileProfile(window.innerWidth<BREAKPOINTS.md);
@@ -1927,7 +1991,7 @@ function ProfileView({ui,data,actions,admin}){
     })();
   },[sess?.id]);
   const save=async(p)=>{
-    const np=normalizeProfileMeta({...prof,...p});
+    const np=sanitizeProfileMetaForStorage({...prof,...p});
     saveProfApp(np,sess?.id);
     setProf(np);
     setSaveErr('');
@@ -2058,7 +2122,6 @@ function ProfileView({ui,data,actions,admin}){
     :shopPreviewPerkId
       ?applyShopPreviewPerk(livePreviewProfileBase,shopPreviewPerkId)
       :livePreviewProfileBase;
-  const profileShellChrome=useMemo(()=>getProfileShellChrome(livePreviewProfile,C),[livePreviewProfile,C]);
   const maxFeaturedSlots=3+Math.max(0,Number(profileMeta.showcaseSlotsBonus||0));
   const firstUnlockedFrame=(profileMeta.unlockedFrames||[])[0]||'none';
   const firstUnlockedAccent=(profileMeta.unlockedAccents||[])[0]||'none';
@@ -2134,7 +2197,7 @@ function ProfileView({ui,data,actions,admin}){
   return(<div ref={profileRootRef} style={{flex:1,minHeight:0,overflow:'hidden',WebkitOverflowScrolling:'touch',display:'flex',flexDirection:'column',gap:0,color:C.tx}} onScroll={isMobileProfile?logProfileScroll:undefined}>
     <style>{`@keyframes rainbow{0%{color:#f87171}25%{color:#f59e0b}50%{color:#4ade80}75%{color:#60a5fa}100%{color:#f87171}}@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}@keyframes fireNick{0%{color:#e05500;text-shadow:0 0 3px #ff6600}100%{color:#f59e0b;text-shadow:0 0 5px #ff880055}}@keyframes galaxyNick{0%{color:#c084fc;text-shadow:0 0 3px #7c3aed55}50%{color:#818cf8;text-shadow:0 0 3px #4338ca55}100%{color:#c084fc;text-shadow:0 0 3px #7c3aed55}}@keyframes profileHeroIn{0%{opacity:.86;transform:translateY(8px) scale(.99)}100%{opacity:1;transform:translateY(0) scale(1)}}.profile-edit-preview-rail{scrollbar-width:thin;scrollbar-color:rgba(148,163,184,0.45) transparent}.profile-edit-preview-rail::-webkit-scrollbar{width:6px}.profile-edit-preview-rail::-webkit-scrollbar-track{background:transparent}.profile-edit-preview-rail::-webkit-scrollbar-thumb{background:rgba(148,163,184,0.38);border-radius:999px}.profile-edit-preview-rail::-webkit-scrollbar-thumb:hover{background:rgba(148,163,184,0.55)}`}</style>
     {/* RIGHT MAIN */}
-    <div style={{flex:1,minHeight:0,overflowY:'auto',padding:isMobileProfile?'14px 12px':'20px 24px',display:'grid',gridAutoRows:'max-content',alignContent:'start',gap:20,background:profileShellChrome.pageTintSoft}}>
+    <div style={{flex:1,minHeight:0,overflowY:'auto',padding:isMobileProfile?'14px 12px':'20px 24px',display:'grid',gridAutoRows:'max-content',alignContent:'start',gap:20,background:C.bg}}>
       {(!isEditingProfile||isMobileProfile)&&(
       <div style={{position:isEditingProfile?'sticky':'relative',top:isEditingProfile?stickyTopOffset:undefined,zIndex:isEditingProfile?26:1,background:isEditingProfile?C.bg:'transparent',paddingTop:isEditingProfile?2:0,paddingBottom:isEditingProfile?4:0}}>
         <ProfileHeroCard C={C} lang={lang} username={sess?.username||'Chef'} profile={livePreviewProfile} tierLabel={tier==='family'?'':TIERS[tier]?.label} tierColor={TIERS[tier]?.color} isAdmin={!!sess?.isAdmin} isModerator={isSelfModerator} isFamily={tier==='family'} streak={heroStreak} seasonRankLabel={heroSeasonRankLabel} groupNames={myJoinedGroupNames} onRecipesClick={()=>setActiveMainTool('showcase')} stats={{recipes:priv.length,likes:totalLikes,rating:avgRating||'—'}}/>
@@ -2154,7 +2217,7 @@ function ProfileView({ui,data,actions,admin}){
         </div>
       </div>}
       {!isEditingProfile&&<div style={{display:'flex',flexDirection:'column',gap:10}}>
-        <div style={{background:profileShellChrome.surfaceCard,border:`1px solid ${profileShellChrome.hasTheme?profileShellChrome.accentBorder:C.bd}`,borderRadius:12,padding:'10px 12px'}}>
+        <div style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:12,padding:'10px 12px'}}>
           <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:8}}>
             <div style={{fontWeight:700,fontSize:13,color:C.tx}}>📧 {lang==='pl'?'Klub KuchniAI':'KuchniAI Club'}</div>
             <span style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:11,color:sess?.newsletter?C.gr:C.mu,fontWeight:700,background:sess?.newsletter?`${C.gr}16`:C.dim,border:`1px solid ${sess?.newsletter?C.gr+'44':C.bd}`,borderRadius:999,padding:'3px 8px'}}>{sess?.newsletter?(lang==='pl'?'Aktywny':'Active'):(lang==='pl'?'Nieaktywny':'Inactive')}</span>
@@ -2165,9 +2228,78 @@ function ProfileView({ui,data,actions,admin}){
             :<button disabled={newsletterBusy} onClick={()=>setNewsletterDialogMode('disable')} style={{width:'100%',background:newsletterBusy?C.dim:`${C.rd}12`,color:newsletterBusy?C.mu:C.rd,border:`1px solid ${C.rd}44`,borderRadius:10,padding:'8px 11px',cursor:newsletterBusy?'not-allowed':'pointer',fontSize:12,fontWeight:700,fontFamily:FB}}>{newsletterBusy?(lang==='pl'?'Wyłączanie...':'Disabling...'):(lang==='pl'?'Wyłącz klub':'Disable club')}</button>}
           {!!newsletterMsg&&<div style={{fontSize:11,color:newsletterMsg.startsWith('✅')?C.gr:C.rd,marginTop:7}}>{newsletterMsg}</div>}
         </div>
-        <button onClick={()=>openProfileEditor('identity')} style={{alignSelf:'flex-start',background:`${C.bl}16`,color:C.bl,border:`1px solid ${C.bl}44`,borderRadius:9,padding:'8px 12px',cursor:'pointer',fontSize:12,fontWeight:700,fontFamily:FB}}>
-          🎨 {lang==='pl'?'Edycja profilu':'Edit profile'}
-        </button>
+        <div
+          id="app-theme-section"
+          data-testid="app-theme-section"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: profileAppThemeOpen ? 8 : 0,
+          }}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <button
+              type="button"
+              onClick={() => openProfileEditor("identity")}
+              style={{
+                alignSelf: "flex-start",
+                background: `${C.bl}16`,
+                color: C.bl,
+                border: `1px solid ${C.bl}44`,
+                borderRadius: 9,
+                padding: "8px 12px",
+                cursor: "pointer",
+                fontSize: 12,
+                fontWeight: 700,
+                fontFamily: FB,
+              }}
+            >
+              {lang === "pl" ? "Edycja profilu" : "Edit profile"}
+            </button>
+            <button
+              type="button"
+              data-testid="app-theme-profile-toggle"
+              onClick={() => setProfileAppThemeOpen((o) => !o)}
+              aria-expanded={profileAppThemeOpen}
+              style={{
+                alignSelf: "flex-start",
+                background: C.dim,
+                color: C.tx,
+                border: `1px solid ${C.bd}`,
+                borderRadius: 9,
+                padding: "8px 12px",
+                cursor: "pointer",
+                fontSize: 12,
+                fontWeight: 700,
+                fontFamily: FB,
+              }}
+            >
+              {lang === "pl" ? "Motyw aplikacji" : "App theme"}{" "}
+              <span style={{ opacity: 0.85 }}>{profileAppThemeOpen ? "▴" : "▾"}</span>
+            </button>
+          </div>
+          {profileAppThemeOpen && (
+            <div
+              style={{
+                background: C.card,
+                border: `1px solid ${C.bd}`,
+                borderRadius: 12,
+                padding: "10px 12px",
+              }}
+            >
+              <AppThemePickerContent
+                C={C}
+                lang={lang}
+                tier={tier}
+                shopSnapshot={shopSnapshot}
+                appTheme={appTheme}
+                variant="compact"
+                onPick={(id) => onThemeChange && onThemeChange(id)}
+                contentTestId="app-theme-section-content"
+              />
+            </div>
+          )}
+        </div>
         <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
           {[
             {id:'showcase',icon:'⭐',label:lang==='pl'?'Showcase':'Showcase'},
@@ -2180,18 +2312,18 @@ function ProfileView({ui,data,actions,admin}){
             <button
               key={tool.id}
               onClick={()=>setActiveMainTool(cur=>cur===tool.id?null:tool.id)}
-              style={{background:activeMainTool===tool.id?`${C.am}20`:(profileShellChrome.hasTheme?profileShellChrome.surfaceMuted:C.dim),color:activeMainTool===tool.id?C.am:C.tx,border:`1px solid ${activeMainTool===tool.id?C.am+'55':(profileShellChrome.hasTheme?profileShellChrome.accentBorder:C.bd)}`,borderRadius:9,padding:'8px 11px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:700}}
+              style={{background:activeMainTool===tool.id?`${C.am}20`:C.dim,color:activeMainTool===tool.id?C.am:C.tx,border:`1px solid ${activeMainTool===tool.id?C.am+'55':C.bd}`,borderRadius:9,padding:'8px 11px',cursor:'pointer',fontSize:12,fontFamily:FB,fontWeight:700}}
             >
               {tool.icon} {tool.label}
             </button>
           ))}
         </div>
-        {activeMainTool==='showcase'&&<div style={{background:profileShellChrome.surfaceCard,border:`1px solid ${profileShellChrome.hasTheme?profileShellChrome.accentBorder:C.bd}`,borderRadius:12,padding:'10px 12px'}}>
+        {activeMainTool==='showcase'&&<div style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:12,padding:'10px 12px'}}>
           <Lb C={C} ch={lang==='pl'?'Showcase przepisów':'Recipe showcase'}/>
           {myPub.length===0
             ?<div style={{fontSize:12,color:C.mu}}>{lang==='pl'?'Brak publicznych przepisów.':'No public recipes yet.'}</div>
             :<div style={{display:'grid',gridTemplateColumns:isMobileProfile?'1fr':`repeat(2,minmax(0,1fr))`,gap:8}}>
-              {myPub.map(r=><button key={r.id} onClick={()=>onSelRecipe&&onSelRecipe(r,'pub')} style={{background:profileShellChrome.hasTheme?profileShellChrome.surfaceMuted:C.dim,border:`1px solid ${profileShellChrome.hasTheme?profileShellChrome.accentBorder:C.bd}`,borderRadius:9,padding:'8px',cursor:'pointer',textAlign:'left'}}>
+              {myPub.map(r=><button key={r.id} onClick={()=>onSelRecipe&&onSelRecipe(r,'pub')} style={{background:C.dim,border:`1px solid ${C.bd}`,borderRadius:9,padding:'8px',cursor:'pointer',textAlign:'left'}}>
                 <div style={{fontSize:12,color:C.tx,fontWeight:700,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{getRecipeTitleForLang(r,lang)}</div>
                 <div style={{fontSize:10,color:C.mu,marginTop:4}}>❤️ {r.likes?.length||0} · ★ {avgR(r.ratings)||'—'}</div>
               </button>)}
@@ -2202,28 +2334,17 @@ function ProfileView({ui,data,actions,admin}){
         {activeMainTool==='diet'&&<DietPrefsMdl embedded C={C} t={t} lang={lang} onClose={()=>setActiveMainTool(null)}/>}
         {activeMainTool==='goals'&&<NutritionGoalsMdl embedded C={C} t={t} onClose={()=>setActiveMainTool(null)}/>}
         {activeMainTool==='achievements'&&<GamMdl embedded C={C} t={t} sess={sess} pub={pub} onClose={()=>setActiveMainTool(null)}/>}
-        <div style={{background:profileShellChrome.surfaceCard,border:`1px solid ${profileShellChrome.hasTheme?profileShellChrome.accentBorder:C.bd}`,borderRadius:12,padding:'10px 12px'}}>
+        <div style={{background:C.card,border:`1px solid ${C.bd}`,borderRadius:12,padding:'10px 12px'}}>
           <Lb C={C} ch={lang==='pl'?'Publiczne kolekcje':'Public collections'}/>
           {(profileMeta.publicCollections||[]).length===0
             ?<div style={{fontSize:12,color:C.mu}}>{lang==='pl'?'Brak publicznych kolekcji.':'No public collections yet.'}</div>
             :<div style={{display:'flex',flexDirection:'column',gap:6}}>
-              {(profileMeta.publicCollections||[]).map(col=><div key={col.id||col.name} style={{fontSize:12,color:C.tx,background:profileShellChrome.hasTheme?profileShellChrome.surfaceMuted:C.dim,border:`1px solid ${profileShellChrome.hasTheme?profileShellChrome.accentBorder:C.bd}`,borderRadius:8,padding:'6px 8px'}}>🌍 {col.name} · {(col.recipeIds||[]).length}</div>)}
+              {(profileMeta.publicCollections||[]).map(col=><div key={col.id||col.name} style={{fontSize:12,color:C.tx,background:C.dim,border:`1px solid ${C.bd}`,borderRadius:8,padding:'6px 8px'}}>🌍 {col.name} · {(col.recipeIds||[]).length}</div>)}
             </div>}
         </div>
       </div>}
-      
-      {isAdmin&&embeddedAdminView&&<div onClick={()=>onOpenAdminPanel&&onOpenAdminPanel()} style={{position:'fixed',inset:0,zIndex:2000,background:'rgba(0,0,0,0.74)',backdropFilter:'blur(3px)'}}>
-        <div onClick={e=>e.stopPropagation()} style={{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:'min(980px,94vw)',maxHeight:'86vh',overflow:'auto',background:C.card,border:`1px solid ${C.bd}`,borderRadius:14,padding:12}}>
-          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
-            <div style={{fontWeight:700,color:C.tx}}>{lang==='pl'?'Panel administratora':'Administrator panel'}</div>
-            <button onClick={()=>onOpenAdminPanel&&onOpenAdminPanel()} style={{borderRadius:8,border:`1px solid ${C.bd}`,background:C.dim,color:C.tx,padding:'4px 8px',cursor:'pointer'}}>✕</button>
-          </div>
-          {embeddedAdminView}
-        </div>
-      </div>}
-    
-    
-    {isEditingProfile&&(
+
+    {isEditingProfile && (
       <div style={{display:'flex',flexDirection:isMobileProfile?'column':'row',gap:isMobileProfile?16:22,alignItems:'stretch',width:'100%',minWidth:0}}>
         {!isMobileProfile&&(
         <aside className="profile-edit-preview-rail" style={{width:328,flexShrink:0,position:'sticky',top:stickyTopOffset,alignSelf:'flex-start',zIndex:12,maxHeight:'min(620px,calc(100vh - 48px))',overflowY:'auto',overscrollBehavior:'contain'}}>
@@ -2329,9 +2450,11 @@ function ProfileView({ui,data,actions,admin}){
           </div>}
           
           {editTab==='visuals'&&<div style={{display:'flex',flexDirection:'column',gap:10,...tabPaneFx}}>
+          <div style={{fontSize:12,fontWeight:700,color:C.tx}}>{lang==='pl'?'Nick i kolory':'Nickname & colors'}</div>
           <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Kolor':'Color'}</div><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{PROF_COLORS.map(c=><button key={c} onClick={()=>setTmpColor(c)} style={{width:26,height:26,borderRadius:'50%',background:c,border:`3px solid ${tmpColor===c?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===c?`0 0 8px ${c}`:'none'}} title={c}/>)}{PERKS.filter(p=>p.effect==='nick_color'&&(superUnlock||hasPerk(p.id))).map(p=><button key={p.id} onClick={()=>setTmpColor(p.value)} style={{width:26,height:26,borderRadius:'50%',background:p.value,border:`3px solid ${tmpColor===p.value?C.tx:C.bd}`,cursor:'pointer',padding:0,boxSizing:'border-box',boxShadow:tmpColor===p.value?`0 0 8px ${p.value}`:'none'}} title={p.name}/>)}</div></div>
           <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Animacja':'Animation'}</div><div style={{display:'flex',gap:5,flexWrap:'wrap'}}>{(()=>{const ba=[{id:'none',label:'brak'},{id:'glow',label:'glow'},{id:'rainbow',label:'rainbow'},{id:'pulse',label:'pulse'}];const pa=[{id:'fire',label:'🔥 fire',perkId:'nick_fire_anim'},{id:'galaxy',label:'🌌 galaxy',perkId:'nick_galaxy'}];const all=[...ba,...pa.filter(p=>superUnlock||hasPerk(p.perkId))];const locked=pa.filter(p=>!(superUnlock||hasPerk(p.perkId)));return(<>{all.map(a=><button key={a.id} onClick={()=>setTmpAnim(a.id)} style={{background:tmpAnim===a.id?`${C.am}22`:C.dim,color:tmpAnim===a.id?C.am:C.mu,border:`1px solid ${tmpAnim===a.id?C.am+'66':C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,fontWeight:tmpAnim===a.id?700:400}}>{a.label}</button>)}{locked.map(a=><button key={a.id} onClick={()=>{onShowPerkShop&&onShowPerkShop();}} style={{background:C.dim,color:C.bd,border:`1px dashed ${C.bd}`,borderRadius:6,padding:'4px 10px',cursor:'pointer',fontSize:11,fontFamily:FB,opacity:0.5}}>{a.label} 🔒</button>)}</>);})()}</div></div>
-          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Tło profilu':'Profile background'}</div><div style={{display:'flex',flexWrap:'wrap',gap:8}}>{Object.entries(PROF_PAGE_THEMES).map(([id,meta])=>{const tr={free:0,newsletter:1,basic:2,premium:3,pro:4,family:5};const ur=tr[tier]||0;const rr=tr[meta.tier||'free']||0;const owned=meta.free||ur>=rr||hasPerk('th_'+id);const active=tmpBg===id;return(<button key={id} onClick={()=>{if(!owned){onShellToast?.({type:'warn',text:lang==='pl'?`Wymagany plan ${meta.tier}`:`Requires ${meta.tier} plan`});return;}setTmpBg(id);}} title={meta.name+(owned?'':` (${meta.tier})`)} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,background:active?`${C.am}22`:C.dim,border:`2px solid ${active?C.am:owned?C.bd:'#333'}`,borderRadius:8,padding:'6px 8px',cursor:owned?'pointer':'not-allowed',opacity:owned?1:0.45,minWidth:52}}><span style={{fontSize:20}}>{meta.icon}</span><span style={{fontSize:9,color:active?C.am:C.mu,maxWidth:52,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{meta.name.split(' ')[0]}</span></button>);})}</div></div>
+          <div style={{fontSize:12,fontWeight:700,color:C.tx,marginTop:4}}>{lang==='pl'?'Tło i ramka karty profilu':'Profile card background & frame'}</div>
+          <div><div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Tło profilu':'Profile background'}</div><div style={{display:'flex',flexWrap:'wrap',gap:8}}>{Object.entries(PROF_PAGE_THEMES).map(([id,meta])=>{const tr={free:0,newsletter:1,basic:2,premium:3,pro:4,family:5};const ur=tr[tier]||0;const rr=tr[meta.tier||'free']||0;const owned=meta.free||ur>=rr||hasPerk('th_'+id);const active=tmpBg===id;return(<button key={id} onClick={()=>{if(!owned){onShellToast?.({type:'warn',text:lang==='pl'?`Wymagany plan ${meta.tier}`:`Requires ${meta.tier} plan`});return;}setTmpBg(id);}} title={owned?meta.name:(hasPerk('th_'+id)?(lang==='pl'?`${meta.name} (sklep)`:`${meta.name} (shop)`):(lang==='pl'?`${meta.name} — wymaga planu ${meta.tier||''}`:`${meta.name} — needs ${meta.tier||'plan'}`))} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:3,background:active?`${C.am}22`:C.dim,border:`2px solid ${active?C.am:owned?C.bd:'#333'}`,borderRadius:8,padding:'6px 8px',cursor:owned?'pointer':'not-allowed',opacity:owned?1:0.45,minWidth:52}}><span style={{fontSize:20}}>{meta.icon}</span><span style={{fontSize:9,color:active?C.am:C.mu,maxWidth:52,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{meta.name.split(' ')[0]}</span></button>);})}</div></div>
           <div>
             <div style={{fontSize:11,color:C.mu,marginBottom:6,textTransform:'uppercase',letterSpacing:'0.08em'}}>{lang==='pl'?'Ramka profilu':'Profile frame'}</div>
             <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
@@ -2693,6 +2816,14 @@ export default function App(){
   const manDone=async r=>{const rec={...r,rating:null,notes:'',isPublished:false};await addPr(rec);setShowMan(false);};
 
   const tier=getTier(sess);const tl=tierOf(tier,TIERS);
+  useEffect(()=>{
+    const snap=getShop(sess?.id||"");
+    const unlocked=getUnlockedAppThemeIds(tier,snap);
+    if(!unlocked.includes(appTheme)){
+      setAppTheme("dark");
+      setAppTheme2("dark");
+    }
+  },[tier,sess?.id,appTheme,perkShopKey]);
   const iP=view==='dis';const iFv=false;
   const {
     fM,setFM,
@@ -2718,8 +2849,8 @@ export default function App(){
   const leafDepth=useOverlayDepth();
   const shellBlocked=useMemo(()=>{
     if(leafDepth>0)return true;
-    return !!(cookRecipe||viewingUserFull||viewingUser||showReport||showOnboard||showPerkShop||showUnifiedShop||showSub||showUpgrade||showShop||showHist||showNotif||showNut||showCols||showPlan||showDiet||showGam||showAI||showMan||showAdd||showAuth);
-  },[leafDepth,cookRecipe,viewingUserFull,viewingUser,showReport,showOnboard,showPerkShop,showUnifiedShop,showSub,showUpgrade,showShop,showHist,showNotif,showNut,showCols,showPlan,showDiet,showGam,showAI,showMan,showAdd,showAuth]);
+    return !!(cookRecipe||viewingUserFull||viewingUser||showReport||showOnboard||showPerkShop||showUnifiedShop||showSub||showUpgrade||showShop||showHist||showNotif||showNut||showCols||showPlan||showDiet||showGam||showAI||showMan||showAdd||showAuth||showProfileAdmin);
+  },[leafDepth,cookRecipe,viewingUserFull,viewingUser,showReport,showOnboard,showPerkShop,showUnifiedShop,showSub,showUpgrade,showShop,showHist,showNotif,showNut,showCols,showPlan,showDiet,showGam,showAI,showMan,showAdd,showAuth,showProfileAdmin]);
 
   useEscapeCloseStack({
     cookRecipe,setCookRecipe,
@@ -2746,6 +2877,7 @@ export default function App(){
     setManCategory,
     showAdd,setShowAdd,
     showAuth,setShowAuth,
+    showProfileAdmin,setShowProfileAdmin,
   });
 
   const mobileBottomInset=isMobile?`calc(${LAYOUT.navMobileHeight}px + env(safe-area-inset-bottom) + 8px)`:0;
@@ -2762,19 +2894,22 @@ export default function App(){
       style={{fontFamily:FB,background:C.bg,color:C.tx,minHeight:'100vh',height:'100dvh',display:'flex',flexDirection:'column',fontSize:14,overflow:'hidden'}}
     >
       <HeaderBar
-        ui={{ C, t, FT, FB, lang, isMobile, appTheme, dark, themePalettes: THEME_PALETTES }}
+        ui={{ C, t, FT, FB, lang, isMobile, appTheme, dark, themePalettes: THEME_PALETTES, themeIsDark: appThemeIsDarkFamily(appTheme) }}
         session={{ sess, tier, nc, shopList, TIERS }}
         actions={{
           onGoHome: ()=>{setView('dis');resetSelection();setSrch('');},
           onOpenUnifiedShop: ()=>setShowUnifiedShop(true),
           onOpenNotif: ()=>setShowNotif(true),
           onOpenShop: ()=>setShowShop(true),
+          onOpenAdmin: sess?.isAdmin ? ()=>setShowProfileAdmin(true) : undefined,
           onToggleTheme: ()=>{
-            const isDark=appTheme==='dark'||(!THEME_PALETTES[appTheme]&&dark);
-            const next=isDark?'light':'dark';
+            const snap=getShop(sess?.id||'');
+            const unlocked=getUnlockedAppThemeIds(tier,snap);
+            const idx=Math.max(0,unlocked.indexOf(appTheme));
+            const next=unlocked[(idx+1)%unlocked.length]||'dark';
             setAppTheme(next);
             setAppTheme2(next);
-            setDark(!isDark);
+            setDark(appThemeIsDarkFamily(next));
           },
           onToggleLang: ()=>setLang(l=>l==='pl'?'en':'pl'),
           onLogout: doOut,
@@ -2818,7 +2953,7 @@ export default function App(){
       )}
 
       <AppViewport
-        state={{ view, sess, showProfileAdmin }}
+        state={{ view, sess }}
         ui={{ C, t, lang, setLang, appTheme, isMobile, dark, ss2, FT, FB }}
         data={{
           pub, priv, favs, aiHist, tl, sel, selId, selT, disp, base, bootKey: perkShopKey, discoverTab, shopList,
@@ -2826,16 +2961,42 @@ export default function App(){
           srch, srchFocused, searchSuggestions, filtersActive, resetDiscoverFilters, sort, fM, fF, dragOverId,
         }}
         actions={{
-          openSelection, setView, setShowPerkShop, setShowProfileAdmin, setShowAdd, setShowReport, setCookRecipe, setViewingUser,
+          openSelection, setView, setShowPerkShop, setShowAdd, setShowReport, setCookRecipe, setViewingUser,
           setShowAuth, setShowSub, setShowHist, setSrchFocused, resetSelection, setSort, setFM, setFF, setSrch, setDiscoverTab,
           tglFav, inShop, toggleShop, updPr, delPr, doShr, doUns, updPub, setPub, adminDeleteRecipe,
           onDragStartRecipe, onDragOverRecipe, onDropRecipe, clearDragOverRecipe, refPub, openDMWithUser,
-          getRecipeTitleForLang, onThemeChange: id=>{setAppTheme(id);setAppTheme2(id);}, onAddPlannedToShopping: addPlannedToShopping,
+          getRecipeTitleForLang,
+          onThemeChange: id=>{setAppTheme(id);setAppTheme2(id);setDark(appThemeIsDarkFamily(id));},
+          onAddPlannedToShopping: addPlannedToShopping,
           onSessionChange: setSess, onShellToast: setShellToast,
-          shopPreviewPerkId, shopPreviewPackageId, onShopPreviewPerkChange, onShopPreviewPackageChange, clearShopPreview,
+          shopPreviewPerkId, shopPreviewPackageId,           onShopPreviewPerkChange, onShopPreviewPackageChange, clearShopPreview,
         }}
-        components={{ ProfileView, AdminView, RankingsView, CommunityView, MainRecipePanel, HomeFeed, RCard, RRow, PubD, PrivD, RecipeBattlesView, FABBtn }}
+        components={{ ProfileView, RankingsView, CommunityView, MainRecipePanel, HomeFeed, RCard, RRow, PubD, PrivD, RecipeBattlesView, FABBtn }}
       />
+
+      {sess?.isAdmin&&showProfileAdmin&&(
+      <div
+        onClick={()=>setShowProfileAdmin(false)}
+        style={{position:'fixed',inset:0,zIndex:4500,background:'rgba(0,0,0,0.74)',backdropFilter:'blur(3px)'}}
+        role="presentation"
+      >
+        <div
+          onClick={e=>e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-label={lang==='pl'?'Panel administratora':'Administrator panel'}
+          style={{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:'min(980px,94vw)',maxHeight:'86vh',overflow:'auto',background:C.card,border:`1px solid ${C.bd}`,borderRadius:14,padding:12}}
+        >
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
+            <div style={{fontWeight:700,color:C.tx}}>{lang==='pl'?'Panel administratora':'Administrator panel'}</div>
+            <button type="button" onClick={()=>setShowProfileAdmin(false)} style={{borderRadius:8,border:`1px solid ${C.bd}`,background:C.dim,color:C.tx,padding:'4px 8px',cursor:'pointer'}}>✕</button>
+          </div>
+          <Suspense fallback={<div style={{padding:24,color:C.mu,fontFamily:FB}}>{lang==='pl'?'Ładowanie…':'Loading…'}</div>}>
+            <AdminView C={C} t={t} lang={lang} sess={sess} pub={pub} setPub={setPub} onRef={refPub} onOpenDMUser={openDMWithUser} />
+          </Suspense>
+        </div>
+      </div>
+      )}
 
       {sess&&tl.ads&&(
         <NewsletterBar

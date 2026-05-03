@@ -105,6 +105,7 @@ export default function FABBtn({C,t,onClick}){
 
   return(
     <div
+      data-testid="e2e-fab-add"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

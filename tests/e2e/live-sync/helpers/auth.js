@@ -1,14 +1,19 @@
-import { expect } from '../../live-sync/two-tab.fixture.js';
+import { expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   loginButton,
   loginSubmitButton,
+  logoutButton,
+  myTabButton,
   passwordInput,
   usernameInput,
 } from './selectors.js';
 import { waitForAppReady } from './waits.js';
+
+/** Desktop-only: header shows logout (see HeaderBar.jsx). */
+const DESKTOP_VIEWPORT_MIN_WIDTH = 900;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../../../');
@@ -59,7 +64,33 @@ function readCreds() {
   return { username, password };
 }
 
-async function hasSessionToken(page) {
+/** For negative E2E: valid username + intentionally wrong password (env / .env files). */
+export function getNegativeLoginCreds() {
+  const { username } = readCreds();
+  const fileEnv = readEnvFileValues();
+  const wrongPassword =
+    process.env.E2E_WRONG_PASSWORD || fileEnv.E2E_WRONG_PASSWORD || '';
+  if (!username || !wrongPassword) return null;
+  return { username, wrongPassword };
+}
+
+export function isE2EConfigured() {
+  const { username, password } = readCreds();
+  return Boolean(username && password);
+}
+
+/** Safe for logs — never includes password. */
+export function getE2EUsernameForLogging() {
+  const { username } = readCreds();
+  if (!username) return '(not set)';
+  if (username.includes('@')) {
+    const [u, d] = username.split('@');
+    return `${u.length ? `${u[0]}***` : '***'}@${d}`;
+  }
+  return username.length > 2 ? `${username.slice(0, 2)}***` : '***';
+}
+
+export async function hasSessionToken(page) {
   return page.evaluate(() => {
     try {
       const keys = Object.keys(localStorage || {});
@@ -109,18 +140,7 @@ async function fillFirstVisible(candidates, value) {
   return false;
 }
 
-export async function ensureLoggedIn(page) {
-  await waitForAppReady(page);
-  await dismissBlockingOverlays(page);
-  if (await hasSessionToken(page)) return;
-
-  const { username, password } = readCreds();
-  if (!username || !password) {
-    throw new Error(
-      'Missing E2E credentials. Set E2E_USERNAME/E2E_PASSWORD in shell, .env.local, or .env.e2e.',
-    );
-  }
-
+export async function fillAndSubmitLogin(page, username, password) {
   await loginButton(page).click();
   const usernameFilled = await fillFirstVisible(
     [
@@ -144,22 +164,82 @@ export async function ensureLoggedIn(page) {
   if (!passwordFilled) throw new Error('Could not find login password input in auth modal.');
 
   await loginSubmitButton(page).click();
-  await expect.poll(async () => hasSessionToken(page), {
-    message: 'Waiting for auth session token in localStorage',
-    timeout: 20_000,
-  }).toBe(true);
-  await dismissBlockingOverlays(page);
 }
 
-export async function ensureLoggedInBoth(pageA, pageB) {
-  await ensureLoggedIn(pageA);
+export const LOGIN_ERROR_TEXT_RX =
+  /Błędny email lub hasło\.|Wrong email or password\./i;
+
+async function waitForLoginOutcome(page, timeoutMs = 20_000) {
+  const errLine = page.getByText(LOGIN_ERROR_TEXT_RX);
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (await hasSessionToken(page)) return;
+    if (await errLine.isVisible().catch(() => false)) {
+      throw new Error(
+        'Login failed: invalid email or password. Check E2E_USERNAME / E2E_PASSWORD and Supabase auth.',
+      );
+    }
+    await page.waitForTimeout(200);
+  }
+  if (await hasSessionToken(page)) return;
+  throw new Error(
+    'Login timed out: no session token in localStorage. Check VITE_SUPABASE_* , network, and E2E credentials.',
+  );
+}
+
+/**
+ * Asserts session token and signed-in nav (Moje on all viewports; Wyloguj in header on desktop).
+ */
+export async function assertSignedIn(page, expectImpl = expect) {
+  await expectImpl
+    .poll(async () => hasSessionToken(page), {
+      message: 'Expected auth session token in localStorage',
+      timeout: 5_000,
+    })
+    .toBe(true);
+  await expectImpl(myTabButton(page)).toBeVisible({ timeout: 15_000 });
+  const vp = page.viewportSize();
+  const desktop = Boolean(vp && vp.width >= DESKTOP_VIEWPORT_MIN_WIDTH);
+  if (desktop) {
+    await expectImpl(logoutButton(page)).toBeVisible({ timeout: 12_000 });
+  }
+}
+
+export async function ensureLoggedIn(page, options = {}) {
+  const { verifyUi = true } = options;
+  await waitForAppReady(page);
+  await dismissBlockingOverlays(page);
+  if (await hasSessionToken(page)) {
+    if (verifyUi) await assertSignedIn(page);
+    return;
+  }
+
+  const { username, password } = readCreds();
+  if (!username || !password) {
+    throw new Error(
+      'Missing E2E credentials. Set E2E_USERNAME/E2E_PASSWORD in shell, .env.local, or .env.e2e.',
+    );
+  }
+
+  await fillAndSubmitLogin(page, username, password);
+  await waitForLoginOutcome(page, 20_000);
+  await dismissBlockingOverlays(page);
+  if (verifyUi) await assertSignedIn(page);
+}
+
+export async function ensureLoggedInBoth(pageA, pageB, options = {}) {
+  const { verifyUi = true } = options;
+  await ensureLoggedIn(pageA, { verifyUi });
   await dismissBlockingOverlays(pageA);
   await pageB.reload();
   await waitForAppReady(pageB);
   await dismissBlockingOverlays(pageB);
-  await expect.poll(async () => hasSessionToken(pageB), {
-    message: 'Waiting for second tab to reflect signed-in state',
-    timeout: 20_000,
-  }).toBe(true);
+  await expect
+    .poll(async () => hasSessionToken(pageB), {
+      message: 'Waiting for second tab to reflect signed-in state',
+      timeout: 20_000,
+    })
+    .toBe(true);
   await dismissBlockingOverlays(pageB);
+  if (verifyUi) await assertSignedIn(pageB);
 }

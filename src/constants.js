@@ -12,20 +12,6 @@ export const TIERS = {
   family:     { label: 'Family',     aiDay: 25,  favLim: 9999, ads: false, hourly: false, family: true,  planner: true,  color: '#c084fc',  groupMax: 9999 },
 };
 
-export const THEME_PALETTES = {
-  dark:  { bg: '#0f0f0f', card: '#181818', hov: '#1e1e1e', bd: '#252525', tx: '#ede8dd', mu: '#5a5248', dim: '#141414', inp: '#0d0d0d', am: '#f59e0b', gr: '#4ade80', rd: '#f87171', bl: '#60a5fa', pu: '#a78bfa' },
-  light: { bg: '#f4f1ec', card: '#ffffff', hov: '#ede9e3', bd: '#ddd8d0', tx: '#1c1917', mu: '#7a7268', dim: '#e8e3db', inp: '#ede9e3', am: '#d97706', gr: '#16a34a', rd: '#dc2626', bl: '#2563eb', pu: '#7c3aed' },
-};
-
-export const THEME_META = {
-  dark:  { name: 'Dark 🌙',  free: true, price: 0, tier: 'free' },
-  light: { name: 'Light ☀️', free: true, price: 0, tier: 'free' },
-};
-
-// aliasy dla wstecznej kompatybilności
-export const DK = THEME_PALETTES.dark;
-export const LT = THEME_PALETTES.light;
-
 // czcionki
 export const FT = "'Playfair Display',Georgia,serif";
 export const FB = "'DM Sans',system-ui,sans-serif";
@@ -119,6 +105,9 @@ export const PERKS = [
   { id: 'th_asian',       cat: 'theme',  name: 'Azjatycka 🍜',        desc: 'Neonowy azjatycki klimat',        price: 4,  icon: '🍜', effect: 'theme',        value: 'asian', limit: null },
   { id: 'th_desserts',    cat: 'theme',  name: 'Desery 🍰',           desc: 'Słodki różowy motyw',             price: 4,  icon: '🍰', effect: 'theme',        value: 'desserts', limit: null },
   { id: 'th_grill',       cat: 'theme',  name: 'Grill 🔥',            desc: 'Ogień i dym na czarnym',          price: 4,  icon: '🔥', effect: 'theme',        value: 'grill', limit: null },
+  { id: 'th_mist',        cat: 'theme',  name: 'Mgła poranna 🌫️',    desc: 'Delikatny, jasny mglisty gradient', price: 4, icon: '🌫️', effect: 'theme',        value: 'mist', limit: null },
+  { id: 'app_twilight',   cat: 'app_theme', name: 'Morze głębinowe (motyw apki) 🌊', desc: 'Ciemna paleta granatu i błękitu', price: 5, icon: '🌊', effect: 'app_theme', value: 'twilight', limit: null, rarity: 'epic' },
+  { id: 'app_dawn',       cat: 'app_theme', name: 'Papier mgły (motyw apki) 📄',     desc: 'Chłodny jasny szary z zielonym akcentem', price: 5, icon: '📄', effect: 'app_theme', value: 'dawn', limit: null, rarity: 'epic' },
   { id: 'badge_chef',     cat: 'badge',  name: 'Badge: Chef Pro 🍴',  desc: 'Ekskluzywny badge kucharza',      price: 4,  icon: '🍴', effect: 'badge_unlock', value: 'chef_pro', limit: null },
   { id: 'badge_foodie',   cat: 'badge',  name: 'Badge: Foodie 🌮',    desc: 'Badge smakosza',                  price: 3,  icon: '🌮', effect: 'badge_unlock', value: 'foodie', limit: null },
   { id: 'frame_gold',       cat: 'profile', name: 'Ramka Złota 🟨',       desc: 'Elegancka złota ramka profilu',    price: 5,  icon: '🟨', effect: 'profile_frame', value: 'gold', limit: null, rarity: 'epic' },

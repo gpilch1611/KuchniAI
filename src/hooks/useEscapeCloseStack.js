@@ -28,6 +28,7 @@ export function useEscapeCloseStack(config) {
       if (config.showAI) { e.preventDefault(); config.setShowAI(false); config.setAiCategory(null); return; }
       if (config.showMan) { e.preventDefault(); config.setShowMan(false); config.setManCategory(null); return; }
       if (config.showAdd) { e.preventDefault(); config.setShowAdd(false); return; }
+      if (config.showProfileAdmin) { e.preventDefault(); config.setShowProfileAdmin(false); return; }
       if (config.showAuth) { e.preventDefault(); config.setShowAuth(null); }
     };
 
@@ -56,6 +57,7 @@ export function useEscapeCloseStack(config) {
     config.showAI,
     config.showMan,
     config.showAdd,
+    config.showProfileAdmin,
     config.showAuth,
     config.setCookRecipe,
     config.setShowChatFloat,
@@ -80,6 +82,7 @@ export function useEscapeCloseStack(config) {
     config.setShowMan,
     config.setManCategory,
     config.setShowAdd,
+    config.setShowProfileAdmin,
     config.setShowAuth,
   ]);
 }

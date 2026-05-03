@@ -24,6 +24,7 @@ export default function DesktopTopNav({ ui, state, session, helpers, actions }) 
 
   return (
     <nav
+      data-testid="e2e-main-nav"
       aria-label={lang === "pl" ? "Główna nawigacja" : "Main navigation"}
       style={{
         background: C.card,
@@ -43,11 +44,14 @@ export default function DesktopTopNav({ ui, state, session, helpers, actions }) 
             : tabKey === "my"
               ? t.myT
               : `${item.icon} ${item.label}`;
+        const accent = tabKey === "prof" ? C.bl : C.am;
+        const active = view === tabKey;
         return (
         <button
           key={tabKey}
           type="button"
-          aria-current={view === tabKey ? "page" : undefined}
+          data-testid={tabKey === "my" ? "e2e-nav-my" : undefined}
+          aria-current={active ? "page" : undefined}
           aria-label={tabKey === "dis" || tabKey === "my" ? undefined : `${item.label}`}
           onClick={() => {
             const isViewChange = view !== tabKey;
@@ -62,11 +66,11 @@ export default function DesktopTopNav({ ui, state, session, helpers, actions }) 
             padding: "0 13px",
             background: "none",
             border: "none",
-            borderBottom: `2px solid ${view === tabKey ? (tabKey === "prof" ? C.bl : C.am) : "transparent"}`,
-            color: view === tabKey ? (tabKey === "prof" ? C.bl : C.am) : C.mu,
+            borderBottom: `1px solid ${active ? `${accent}4d` : "transparent"}`,
+            color: active ? C.tx : C.mu,
             cursor: "pointer",
             fontSize: TYPO.sm,
-            fontWeight: 600,
+            fontWeight: active ? 600 : 500,
             fontFamily: FB,
             minHeight: LAYOUT.touchTargetMin,
           }}

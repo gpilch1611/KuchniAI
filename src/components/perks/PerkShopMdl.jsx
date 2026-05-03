@@ -53,6 +53,9 @@ export default function PerkShopMdl({
     accent_arcane: "Accent: Arcane ✨",
     showcase_plus: "Showcase+ ⭐",
     emblem_season: "Season Emblem 🍃",
+    th_mist: "Morning mist 🌫️",
+    app_twilight: "App theme: Deep sea 🌊",
+    app_dawn: "App theme: Mist paper 📄",
   };
   const PERK_DESC_EN = {
     av_chef2: "Exclusive chef avatar",
@@ -84,6 +87,9 @@ export default function PerkShopMdl({
     accent_arcane: "Arcane premium accents",
     showcase_plus: "Unlock +2 showcase slots",
     emblem_season: "Seasonal emblem next to nickname",
+    th_mist: "Morning mist 🌫️",
+    app_twilight: "Dark navy-cyan full-app palette",
+    app_dawn: "Cool light gray-green paper palette",
   };
   const PKG_NAME_EN = {
     pkg_zloty_kucharz: "Golden Chef 👑",
@@ -108,6 +114,7 @@ export default function PerkShopMdl({
           ["theme", "🎨 Tematy"],
           ["badge", "🏅 Badge'e"],
           ["profile", "🛡️ Profil"],
+          ["app_theme", "🖥️ Motyw apki"],
         ]
       : [
           ["all", "🛒 All"],
@@ -116,6 +123,7 @@ export default function PerkShopMdl({
           ["theme", "🎨 Themes"],
           ["badge", "🏅 Badges"],
           ["profile", "🛡️ Profile"],
+          ["app_theme", "🖥️ App look"],
         ];
   const shopUi =
     lang === "pl"
@@ -181,6 +189,7 @@ export default function PerkShopMdl({
     if (perk.effect === "showcase_slots") return "showcase";
     if (perk.effect === "emblem_unlock") return "emblem";
     if (perk.effect === "theme") return "theme";
+    if (perk.effect === "app_theme") return "app_theme";
     if (perk.effect === "avatar") return "avatar";
     if (perk.effect === "nick_color" || perk.effect === "nick_anim" || perk.effect === "nick_animation") return "nick";
     if (perk.effect === "badge_unlock") return "badge";
@@ -198,6 +207,7 @@ export default function PerkShopMdl({
           nick: "Nick",
           badge: "Odznaka",
           misc: "Inne",
+          app_theme: "Motyw apki",
         }
       : {
           frame: "Frame",
@@ -209,6 +219,7 @@ export default function PerkShopMdl({
           nick: "Nickname",
           badge: "Badge",
           misc: "Other",
+          app_theme: "App theme",
         };
   const selectedIds = Object.values(selectedByCategory).filter(Boolean);
   const selectedPerks = selectedIds.map((id) => PERKS.find((p) => p.id === id)).filter(Boolean);
@@ -298,6 +309,8 @@ export default function PerkShopMdl({
         if (!prof.profileEmblem || prof.profileEmblem === "none") prof.profileEmblem = perk.value;
         saveProfApp(prof, sess.id);
         await updateProfileMeta(sess.id, prof).catch(() => {});
+      } else if (perk.effect === "app_theme") {
+        /* unlock tracked via user_perks + local shop; no profile_meta field required */
       }
       prof.purchasedPerks = purchasedPerks;
       saveProfApp(prof, sess.id);

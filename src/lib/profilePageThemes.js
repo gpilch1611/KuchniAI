@@ -229,6 +229,19 @@ export const PROF_PAGE_THEMES = {
       { e: "⛓️", t: "36%", l: "87%", fs: 18, op: 0.5, ro: 0 },
     ],
   },
+  mist: {
+    name: "Mgła poranna",
+    icon: "🌫️",
+    bg: "linear-gradient(165deg,#e8eef5,#dce7f0,#cfdcea)",
+    free: false,
+    tier: "premium",
+    decor: [
+      { e: "🌫️", t: "12%", l: "8%", fs: 22, op: 0.5, ro: 0 },
+      { e: "💧", t: "22%", r: "10%", fs: 18, op: 0.45, ro: -12 },
+      { e: "🌿", t: "62%", r: "6%", fs: 20, op: 0.42, ro: 8 },
+      { e: "☁️", t: "38%", l: "84%", fs: 24, op: 0.38, ro: -6 },
+    ],
+  },
 };
 
 /**

@@ -13,7 +13,15 @@ import {
   generateInviteCode,
   getModerators,
   setModerator,
+  getProfileMeta,
+  updateProfileMeta,
+  getUserPerks,
+  grantUserPerk,
+  revokeUserPerk,
 } from "../services/profile.js";
+import { PERKS } from "../constants.js";
+import { normalizeProfileMeta } from "../utils/coreHelpers.js";
+import { sanitizeProfileMetaForStorage } from "../lib/sanitizeProfileMeta.js";
 import { getPublicRecipes, adminDeleteRecipe, clearBattleSubmissions } from "../services/recipes.js";
 import {
   getDirectConversations,
@@ -59,6 +67,13 @@ function BattleAdminTab({C,lang}){
 /* ── ADMIN VIEW (inline tab) ───────────────────────────────── */
 export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser}){
   const [tab,setTab]=useState('u');const [users,setUsers]=useState([]);const [pubR,setPubR]=useState(pub||[]);const [codes,setCodes]=useState([]);const [newCode,setNewCode]=useState('');const [ld,setLd]=useState(true);const [reports,setReports]=useState([]);const [mods,setMods]=useState([]);
+  const [userSearch,setUserSearch]=useState('');
+  const [detailUser,setDetailUser]=useState(null);
+  const [detailMeta,setDetailMeta]=useState(null);
+  const [detailPerks,setDetailPerks]=useState([]);
+  const [detailLoading,setDetailLoading]=useState(false);
+  const [grantPick,setGrantPick]=useState('');
+  const [detailJson,setDetailJson]=useState('');
   const [adminMsg,setAdminMsg]=useState(null);
   const [repFilter,setRepFilter]=useState('all');
   const [repConvMap,setRepConvMap]=useState({});
@@ -83,7 +98,61 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
     }
     setLd(false);
   })();},[]);
+  useEffect(()=>{
+    if(detailMeta)setDetailJson(JSON.stringify(detailMeta,null,2));
+  },[detailMeta]);
   const tglBan=async u=>{await setBanStatus(u.id,!u.isBanned);setUsers(await getAllUsers());};
+  const loadUserDetail=async u=>{
+    if(!u?.id)return;
+    setDetailUser(u);
+    setDetailLoading(true);
+    setDetailMeta(null);
+    setDetailPerks([]);
+    try{
+      const [meta,perks]=await Promise.all([getProfileMeta(u.id),getUserPerks(u.id)]);
+      setDetailMeta(normalizeProfileMeta(meta||{}));
+      setDetailPerks(perks||[]);
+    }catch{
+      setAdminMsg({type:'err',text:lang==='pl'?'Nie udało się wczytać profilu użytkownika.':'Could not load user profile.'});
+      setDetailUser(null);
+    }finally{
+      setDetailLoading(false);
+    }
+  };
+  const saveUserMeta=async()=>{
+    if(!detailUser?.id)return;
+    try{
+      const parsed=JSON.parse(detailJson||'{}');
+      const safe=sanitizeProfileMetaForStorage(parsed);
+      await updateProfileMeta(detailUser.id,safe);
+      setAdminMsg({type:'ok',text:lang==='pl'?'Zapisano profile_meta.':'Saved profile_meta.'});
+      setDetailMeta(normalizeProfileMeta(safe));
+    }catch{
+      setAdminMsg({type:'err',text:lang==='pl'?'Nieprawidłowy JSON lub błąd zapisu.':'Invalid JSON or save error.'});
+    }
+  };
+  const grantPickPerk=async()=>{
+    const pid=grantPick;
+    if(!detailUser?.id||!pid)return;
+    try{
+      await grantUserPerk(detailUser.id,pid,'admin');
+      setDetailPerks(await getUserPerks(detailUser.id));
+      setGrantPick('');
+      setAdminMsg({type:'ok',text:lang==='pl'?`Nadano perk ${pid}.`:`Granted perk ${pid}.`});
+    }catch(e){
+      setAdminMsg({type:'err',text:String(e?.message||'grant_failed')});
+    }
+  };
+  const revokePickPerk=async pid=>{
+    if(!detailUser?.id||!pid)return;
+    try{
+      await revokeUserPerk(detailUser.id,pid);
+      setDetailPerks(await getUserPerks(detailUser.id));
+      setAdminMsg({type:'ok',text:lang==='pl'?`Usunięto perk ${pid}.`:`Removed perk ${pid}.`});
+    }catch(e){
+      setAdminMsg({type:'err',text:String(e?.message||'revoke_failed')});
+    }
+  };
   const setTierU=async(u,tier)=>{
     try{
       await setUserTier(u.id,tier);
@@ -236,6 +305,11 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
     return sorted.filter(r=>getRepStateMeta(r).id===repFilter);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- getRep* helpers close over latest sess/reports each render
   },[reports,repFilter,repConvMap,sess?.id,repNowTs]);
+  const filteredUsers=useMemo(()=>{
+    const q=userSearch.trim().toLowerCase();
+    if(!q)return users;
+    return users.filter(u=>String(u.username||'').toLowerCase().includes(q)||String(u.email||'').toLowerCase().includes(q));
+  },[users,userSearch]);
   const tabs=[['u',`${t.uTb} (${users.length})`],['p',`${t.pTb} (${pubR.length})`],['mod','🛡️ Moderatorzy'],['rep','🚩 Zgłoszenia'],['bat','⚔️ Battles'],['nearby','📍 Kucharze w okolicy']];
   const userTierOptions=sess?.isAdmin?['free','newsletter','basic','premium','pro','family']:['free','newsletter','basic','premium','pro'];
   return(<div style={{flex:1,overflowY:'auto',padding:20,color:C.tx}}>
@@ -245,7 +319,11 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
     </div>
     {!!adminMsg?.text&&<div style={{marginBottom:10,fontSize:12,borderRadius:8,padding:'7px 10px',background:adminMsg.type==='err'?`${C.rd}12`:`${C.gr}12`,color:adminMsg.type==='err'?C.rd:C.gr,border:`1px solid ${(adminMsg.type==='err'?C.rd:C.gr)}33`}}>{adminMsg.text}</div>}
     {ld?<div style={{textAlign:'center',color:C.mu,padding:18}}>⏳</div>
-    :tab==='u'?<div>{users.map(u=><div key={u.id} style={{display:'flex',alignItems:'center',gap:8,padding:'7px 9px',background:C.dim,borderRadius:7,marginBottom:5}}>
+    :tab==='u'?<div>
+        <div style={{marginBottom:10}}>
+          <input value={userSearch} onChange={e=>setUserSearch(e.target.value)} placeholder={lang==='pl'?'Szukaj po nicku lub e-mailu…':'Search by nickname or email…'} style={{width:'100%',maxWidth:420,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:'8px 10px',fontSize:13,fontFamily:FB,outline:'none'}}/>
+        </div>
+        {filteredUsers.map(u=><div key={u.id} style={{display:'flex',alignItems:'center',gap:8,padding:'7px 9px',background:C.dim,borderRadius:7,marginBottom:5}}>
         <div style={{flex:1}}>
           <span style={{fontWeight:600,fontSize:13,color:C.tx}}>{u.username}</span>
           {u.isAdmin&&<span style={{marginLeft:5,fontSize:10,color:C.am,fontWeight:700}}>ADMIN</span>}
@@ -253,11 +331,37 @@ export default function AdminView({C,t,lang,sess,pub,setPub,onRef,onOpenDMUser})
           {u.isBanned&&<span style={{marginLeft:5,fontSize:10,color:C.rd}}>{t.bnd}</span>}
           <div style={{fontSize:10,color:C.mu,marginTop:1}}>{u.email||'—'}</div>
         </div>
+        <button type="button" onClick={()=>loadUserDetail(u)} style={{background:`${C.bl}18`,color:C.bl,border:`1px solid ${C.bl}44`,borderRadius:6,padding:'4px 9px',cursor:'pointer',fontSize:11,fontFamily:FB,flexShrink:0}}>{lang==='pl'?'Profil':'Profile'}</button>
         <select value={u.tier||'free'} onChange={e=>setTierU(u,e.target.value)} style={{background:C.inp,color:tierColors[u.tier||'free'],border:`1px solid ${C.bd}`,borderRadius:6,padding:'4px 7px',fontSize:11,fontFamily:FB,cursor:'pointer'}}>
           {(userTierOptions.includes(u.tier)?userTierOptions:[...userTierOptions,u.tier]).map(k=><option key={k} value={k}>{TIERS[k]?.label||k}</option>)}
         </select>
         {!u.isAdmin&&<button onClick={()=>tglBan(u)} style={{background:u.isBanned?`${C.gr}18`:`${C.rd}18`,color:u.isBanned?C.gr:C.rd,border:`1px solid ${u.isBanned?C.gr:C.rd}44`,borderRadius:6,padding:'4px 9px',cursor:'pointer',fontSize:11,fontFamily:FB,flexShrink:0}}>{u.isBanned?t.unban:t.ban}</button>}
-      </div>)}</div>
+      </div>)}
+      {detailUser&&<Mdl C={C} o={()=>{setDetailUser(null);setDetailMeta(null);setDetailPerks([]);setDetailJson('');}} ti={lang==='pl'?`Użytkownik: ${detailUser.username}`:`User: ${detailUser.username}`} mW={720}>
+        <div style={{padding:'12px 14px',display:'flex',flexDirection:'column',gap:10,maxHeight:'80vh',overflow:'auto'}}>
+          {detailLoading?<div style={{color:C.mu,padding:16}}>…</div>:<>
+            <div style={{fontSize:12,color:C.mu}}>ID: {detailUser.id} · tier: {detailUser.tier||'free'}</div>
+            <div style={{fontWeight:700,color:C.am,fontSize:12}}>{lang==='pl'?'Perki (sklep / admin)':'Perks (shop / admin)'}</div>
+            <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
+              {detailPerks.length===0?<span style={{color:C.mu,fontSize:12}}>—</span>:detailPerks.map(pid=><span key={pid} style={{display:'inline-flex',alignItems:'center',gap:4,background:C.dim,border:`1px solid ${C.bd}`,borderRadius:6,padding:'3px 8px',fontSize:11}}>
+                {pid}
+                <button type="button" onClick={()=>revokePickPerk(pid)} style={{background:'none',border:'none',color:C.rd,cursor:'pointer',fontSize:12,padding:0}} title={lang==='pl'?'Usuń':'Remove'}>×</button>
+              </span>)}
+            </div>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>
+              <select value={grantPick} onChange={e=>setGrantPick(e.target.value)} style={{flex:1,minWidth:200,background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:6,padding:'6px 8px',fontSize:12,fontFamily:FB}}>
+                <option value="">{lang==='pl'?'— wybierz perk do nadania —':'— pick perk to grant —'}</option>
+                {PERKS.map(p=><option key={p.id} value={p.id}>{p.id} · {p.name}</option>)}
+              </select>
+              <button type="button" onClick={grantPickPerk} disabled={!grantPick} style={{background:grantPick?C.am:C.dim,color:grantPick?'#000':C.mu,border:'none',borderRadius:6,padding:'6px 12px',cursor:grantPick?'pointer':'default',fontWeight:700,fontSize:12,fontFamily:FB}}>{lang==='pl'?'Nadaj':'Grant'}</button>
+            </div>
+            <div style={{fontWeight:700,color:C.am,fontSize:12}}>profile_meta (JSON — sanityzacja przy zapisie)</div>
+            <textarea value={detailJson} onChange={e=>setDetailJson(e.target.value)} rows={14} style={{width:'100%',background:C.inp,color:C.tx,border:`1px solid ${C.bd}`,borderRadius:8,padding:10,fontSize:11,fontFamily:'ui-monospace,monospace',resize:'vertical'}}/>
+            <button type="button" onClick={saveUserMeta} style={{alignSelf:'flex-start',background:C.gr,color:'#000',border:'none',borderRadius:8,padding:'8px 14px',cursor:'pointer',fontWeight:700,fontSize:12,fontFamily:FB}}>{lang==='pl'?'Zapisz profile_meta':'Save profile_meta'}</button>
+          </>}
+        </div>
+      </Mdl>}
+    </div>
     :tab==='p'?<div>{pubR.map(r=><div key={r.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'7px 9px',background:C.dim,borderRadius:7,marginBottom:5}}>
         <div style={{flex:1,minWidth:0}}><div style={{fontWeight:600,fontSize:13,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:C.tx}}>{r.title}</div><div style={{fontSize:11,color:C.mu}}>👤{r.authorName} ❤️{r.likes?.length||0} 💬{r.comments?.length||0}</div></div>
         <button onClick={()=>dlPub(r.id)} style={{marginLeft:7,background:`${C.rd}18`,color:C.rd,border:`1px solid ${C.rd}33`,borderRadius:6,padding:'4px 9px',cursor:'pointer',fontSize:12,fontFamily:FB,flexShrink:0}}>🗑</button>

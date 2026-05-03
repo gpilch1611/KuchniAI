@@ -35,7 +35,7 @@ export function loginButton(page) {
 }
 
 export function logoutButton(page) {
-  return page.getByRole('button', { name: RX.logout }).first();
+  return page.getByTestId('e2e-header-logout').or(page.getByRole('button', { name: RX.logout })).first();
 }
 
 export function usernameInput(page) {
@@ -55,7 +55,10 @@ export function loginSubmitButton(page) {
 }
 
 export function myTabButton(page) {
-  return page.locator('nav button').filter({ hasText: /Moje|My/i }).first();
+  return page
+    .getByTestId('e2e-nav-my')
+    .or(page.locator('nav button').filter({ hasText: /Moje|My/i }))
+    .first();
 }
 
 export function discoverTabButton(page) {
@@ -64,8 +67,12 @@ export function discoverTabButton(page) {
 
 export function addRecipeButton(page) {
   return page
-    .locator(
-      'button:has-text("Dodaj"), button:has-text("Add"), button:has-text("+"), [role="button"]:has-text("+"), [aria-label*="Dodaj" i], [aria-label*="Add" i]',
+    .getByTestId('e2e-fab-add')
+    .or(page.getByTitle(/^\+\s*(Dodaj|Add)/))
+    .or(
+      page.locator(
+        'button:has-text("Dodaj"), button:has-text("Add"), button:has-text("+"), [role="button"]:has-text("+"), [aria-label*="Dodaj" i], [aria-label*="Add" i]',
+      ),
     )
     .first();
 }

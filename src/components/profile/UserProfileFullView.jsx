@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { FB, FT, LAYOUT, ME, TIERS } from "../../constants.js";
 import { getRecipeTitleForLang } from "../../lib/getRecipeTitleForLang.js";
 import { normalizeExtUrl } from "../../lib/profilePageThemes.js";
-import { getProfileShellChrome } from "../../lib/profileShellChrome.js";
 import { getScopedProfApp, saveScopedProfApp } from "../../lib/profileAppScopedStorage.js";
 import { getProfileMeta, updateFollowRelation } from "../../services/profile.js";
 import { avgR, normalizeProfileMeta } from "../../utils/coreHelpers.js";
@@ -57,7 +56,6 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
     };
   }, [uid, sess?.id, pl]);
   const normalizedProf = normalizeProfileMeta(remoteProf || {});
-  const shell = useMemo(() => getProfileShellChrome(normalizedProf, C), [normalizedProf, C]);
   const displayTierLabel = remoteTier === "family" ? "" : remoteTierMeta.label;
   const targetIsAdmin = !!normalizedProf?.isAdmin;
   const mods = () => {
@@ -116,8 +114,8 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
     >
       <div
         style={{
-          background: shell.hasTheme ? shell.surfaceCard : C.card,
-          borderBottom: shell.hasTheme ? `1px solid ${shell.accentBorder}` : `1px solid ${C.bd}`,
+          background: C.card,
+          borderBottom: `1px solid ${C.bd}`,
           padding: "12px 20px",
           display: "flex",
           alignItems: "center",
@@ -141,7 +139,7 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
         >
           ← {pl ? "Wróć" : "Back"}
         </button>
-        <span style={{ fontFamily: FT, fontSize: 16, color: shell.hasTheme ? shell.sectionTitleColor : C.tx }}>{pl ? "Profil użytkownika" : "User Profile"}</span>
+        <span style={{ fontFamily: FT, fontSize: 16, color: C.tx }}>{pl ? "Profil użytkownika" : "User Profile"}</span>
         {!isMe && (
           <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
             <button
@@ -197,7 +195,7 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
           maxWidth: 820,
           margin: "0 auto",
           width: "100%",
-          background: shell.pageTintSoft,
+          background: C.bg,
         }}
       >
         {loading && (
@@ -212,7 +210,7 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
           style={{
             marginBottom: 18,
             paddingBottom: 16,
-            borderBottom: `1px solid ${shell.dividerSubtle}`,
+            borderBottom: `1px solid ${C.bd}`,
           }}
         >
           <ProfileHeroCard
@@ -231,9 +229,9 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
             <span
               style={{
                 fontSize: 11,
-                color: shell.hasTheme ? "rgba(248,250,252,0.72)" : C.mu,
-                background: shell.surfaceMuted,
-                border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+                color: C.mu,
+                background: C.dim,
+                border: `1px solid ${C.bd}`,
                 borderRadius: 999,
                 padding: "4px 10px",
               }}
@@ -252,8 +250,8 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
                   style={{
                     fontSize: 11,
                     color: C.bl,
-                    background: shell.hasTheme ? "rgba(59,130,246,0.12)" : `${C.bl}12`,
-                    border: `1px solid ${shell.hasTheme ? "rgba(59,130,246,0.35)" : C.bl + "33"}`,
+                    background: `${C.bl}12`,
+                    border: `1px solid ${C.bl}33`,
                     borderRadius: 999,
                     padding: "4px 10px",
                     textDecoration: "none",
@@ -267,7 +265,7 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
         </div>
         {featuredRecipeIds.length > 0 && (
           <div style={{ marginBottom: 16 }}>
-            <div style={{ fontFamily: FT, fontSize: 14, color: shell.sectionTitleColor, marginBottom: 8 }}>{pl ? "⭐ Wyróżnione przepisy" : "⭐ Featured recipes"}</div>
+            <div style={{ fontFamily: FT, fontSize: 14, color: C.tx, marginBottom: 8 }}>{pl ? "⭐ Wyróżnione przepisy" : "⭐ Featured recipes"}</div>
             {featuredRecipesResolved.length === 0 ? (
               <div
                 style={{
@@ -275,8 +273,8 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
                   color: C.mu,
                   lineHeight: 1.45,
                   padding: "12px 14px",
-                  background: shell.surfaceMuted,
-                  border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+                  background: C.dim,
+                  border: `1px solid ${C.bd}`,
                   borderRadius: 10,
                 }}
               >
@@ -290,8 +288,8 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
                   <div
                     key={r.id}
                     style={{
-                      background: shell.surfaceCard,
-                      border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+                      background: C.card,
+                      border: `1px solid ${C.bd}`,
                       borderRadius: 10,
                       padding: "8px 10px",
                     }}
@@ -310,7 +308,7 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
         )}
         {publicCollections.length > 0 && (
           <div style={{ marginBottom: 16 }}>
-            <div style={{ fontFamily: FT, fontSize: 14, color: shell.sectionTitleColor, marginBottom: 8 }}>{pl ? "📚 Publiczne kolekcje" : "📚 Public collections"}</div>
+            <div style={{ fontFamily: FT, fontSize: 14, color: C.tx, marginBottom: 8 }}>{pl ? "📚 Publiczne kolekcje" : "📚 Public collections"}</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))", gap: 10 }}>
               {publicCollections.map((col) => {
                 const recs = (col.recipeIds || []).map((id) => userPub.find((r) => r.id === id)).filter(Boolean);
@@ -318,8 +316,8 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
                   <div
                     key={col.id || col.name}
                     style={{
-                      background: shell.surfaceCard,
-                      border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+                      background: C.card,
+                      border: `1px solid ${C.bd}`,
                       borderRadius: 10,
                       padding: "8px 10px",
                     }}
@@ -351,8 +349,8 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
               color: C.mu,
               padding: "28px 16px",
               fontSize: 14,
-              background: shell.surfaceCard,
-              border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+              background: C.card,
+              border: `1px solid ${C.bd}`,
               borderRadius: 12,
               maxWidth: 440,
               margin: "0 auto",
@@ -362,14 +360,14 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
           </div>
         ) : (
           <div style={{ marginBottom: 10 }}>
-            <div style={{ fontFamily: FT, fontSize: 14, color: shell.sectionTitleColor, marginBottom: 10 }}>{pl ? "🍳 Wszystkie przepisy" : "🍳 All recipes"}</div>
+            <div style={{ fontFamily: FT, fontSize: 14, color: C.tx, marginBottom: 10 }}>{pl ? "🍳 Wszystkie przepisy" : "🍳 All recipes"}</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: 12 }}>
             {userPub.map((r) => (
               <div
                 key={r.id}
                 style={{
-                  background: shell.surfaceCard,
-                  border: `1px solid ${shell.hasTheme ? shell.accentBorder : C.bd}`,
+                  background: C.card,
+                  border: `1px solid ${C.bd}`,
                   borderRadius: 12,
                   overflow: "hidden",
                 }}
@@ -380,7 +378,7 @@ export default function UserProfileFullView({ C, lang, uid, username, pub, onClo
                   <div
                     style={{
                       height: 60,
-                      background: shell.hasTheme ? shell.surfaceMuted : C.dim,
+                      background: C.dim,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",

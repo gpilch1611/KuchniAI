@@ -35,13 +35,16 @@ export default function MobileBottomNav({
         height: LAYOUT.navMobileHeight,
         paddingBottom: "env(safe-area-inset-bottom)",
         zIndex: 2600,
-        boxShadow: "0 -6px 20px rgba(0,0,0,0.2)",
+        boxShadow: "0 -4px 16px rgba(0,0,0,0.12)",
       }}
     >
-      {items.map(({ key: itemKey, icon: itemIcon, label: itemLabel }) => (
+      {items.map(({ key: itemKey, icon: itemIcon, label: itemLabel }) => {
+        const accent = itemKey === "prof" ? C.bl : C.am;
+        const active = view === itemKey;
+        return (
         <button
           key={itemKey}
-          aria-current={view === itemKey ? "page" : undefined}
+          aria-current={active ? "page" : undefined}
           onClick={() => {
             if (itemKey === "_login") {
               openAuth("login");
@@ -63,8 +66,8 @@ export default function MobileBottomNav({
             justifyContent: "center",
             background: "none",
             border: "none",
-            borderTop: `2px solid ${view === itemKey ? C.am : "transparent"}`,
-            color: view === itemKey ? C.am : C.mu,
+            borderTop: `1px solid ${active ? `${accent}4d` : "transparent"}`,
+            color: active ? C.tx : C.mu,
             cursor: "pointer",
             fontSize: TYPO.xs,
             gap: 2,
@@ -72,6 +75,7 @@ export default function MobileBottomNav({
             padding: `${SPACING[1]}px 2px`,
             lineHeight: 1.2,
             minHeight: LAYOUT.touchTargetMin,
+            fontWeight: active ? 600 : 500,
           }}
         >
           <span style={{ fontSize: 18 }}>{itemIcon}</span>
@@ -88,7 +92,8 @@ export default function MobileBottomNav({
             {itemLabel}
           </span>
         </button>
-      ))}
+      );
+      })}
     </nav>
   );
 }

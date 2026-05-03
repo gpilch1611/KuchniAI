@@ -59,11 +59,14 @@ export function Ip({ C, v, o, p, t = 'text', s = {}, kd, err = false, onFocus, o
 }
 
 /* przycisk */
-export function Btn({ C, ch, o, d, bg, fg, s = {} }) {
+export function Btn({ C, ch, o, d, bg, fg, s = {}, title, type = "button", ...rest }) {
   const [isFocused, setIsFocused] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
   return (
     <button
+      type={type}
+      title={title}
+      {...rest}
       onClick={o}
       disabled={d}
       onFocus={() => setIsFocused(true)}
